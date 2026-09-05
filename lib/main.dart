@@ -15,7 +15,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
-const appVersion = 'v1.0.8';
+const appVersion = 'v1.0.9';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -688,7 +688,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
 
   Future<void> _pickNewDate() async {
     final draft = _editingDraft;
-    if (!_isCreatingTransaction || draft == null) return;
+    if (draft == null) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: draft.date,
@@ -1910,6 +1910,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
                 availablePayees: _payees,
                 onEditSplitAmount: _updateInlineSplitAmount,
                 onEditAddSplit: _addInlineSplit,
+                onNewDatePressed: _pickNewDate,
               ),
             ),
           const SizedBox(height: 12),
@@ -1948,6 +1949,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
               availablePayees: _payees,
               onEditSplitAmount: _updateInlineSplitAmount,
               onEditAddSplit: _addInlineSplit,
+              onNewDatePressed: _pickNewDate,
             ),
           ),
         if (transactions.isNotEmpty)
@@ -2157,6 +2159,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
                 availablePayees: _payees,
                 onEditSplitAmount: _updateInlineSplitAmount,
                 onEditAddSplit: _addInlineSplit,
+                onNewDatePressed: _pickNewDate,
               ),
             ),
           const SizedBox(height: 12),
@@ -3800,7 +3803,7 @@ class _TransactionDisplayRow {
         DataCell(
           SizedBox(
             width: columnWidths[2],
-            child: editing && !isChild && isNewTransaction
+            child: editing && !isChild && onNewDatePressed != null
                 ? InkWell(
                     onTap: onNewDatePressed,
                     child: InputDecorator(
