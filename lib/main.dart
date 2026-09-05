@@ -15,7 +15,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
-const appVersion = 'v1.0.7';
+const appVersion = 'v1.0.8';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -3767,9 +3767,15 @@ class _TransactionDisplayRow {
         ? transaction.category
         : '${transaction.categoryGroup}: ${transaction.category}';
     return DataRow(
-      color: editing || highlightEditing
-          ? const MaterialStatePropertyAll(Color(0xFFDAD9FF))
-          : null,
+      color: MaterialStateProperty.resolveWith((states) {
+        if (editing || highlightEditing) {
+          return const Color(0xFFDAD9FF);
+        }
+        if (states.contains(MaterialState.selected)) {
+          return const Color(0xFFE7E7FF);
+        }
+        return null;
+      }),
       selected: selected,
       onSelectChanged: enabled ? (value) => onSelected(value ?? false) : null,
       cells: [
