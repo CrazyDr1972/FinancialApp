@@ -1,7 +1,10 @@
 part of '../main.dart';
 
 class FinanceHomePage extends StatefulWidget {
-  const FinanceHomePage({super.key});
+  const FinanceHomePage({super.key, required this.openDatabase});
+
+  /// Opens the local database (an in-memory one in tests).
+  final AppDatabase Function() openDatabase;
 
   @override
   State<FinanceHomePage> createState() => _FinanceHomePageState();
@@ -42,11 +45,14 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   bool _transactionSortAscending = false;
   double _sidebarWidth = 300;
   Timer? _windowSaveTimer;
+  FinanceRepository? _repository;
+  Future<void> _pendingWrite = Future.value();
 
   @override
   void initState() {
     super.initState();
-    _loadSeedRegister();
+    _loading = true;
+    _loadData();
     _loadCollapsedGroups();
     _loadSidebarWidth();
     _loadColumnWidths();
@@ -116,6 +122,10 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final bytes = result.isEmpty ? null : await result.single.readAsBytes();
     if (bytes == null || !mounted) return;
     setState(() => _transactionImages[transaction] = bytes);
+    final repository = _repository;
+    if (repository != null) {
+      _enqueueWrite(() => repository.saveImage(transaction.id, bytes));
+    }
   }
 
   void _scheduleWindowSave() {
@@ -196,6 +206,10 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     }
     _searchController.dispose();
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
+    final repository = _repository;
+    if (repository != null) {
+      _pendingWrite.whenComplete(repository.close);
+    }
     super.dispose();
   }
 
@@ -247,9 +261,11 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
 
   /// Applies [change] to a copy of the transactions and stores the result.
   void _mutateTransactions(void Function(List<Transaction> list) change) {
-    final list = [..._transactionsData];
+    final before = _transactionsData;
+    final list = [...before];
     change(list);
     _transactions = list;
+    _persistChanges(before, list);
   }
 
   /// Returns the cached value for [key] while [deps] are unchanged.
@@ -900,15 +916,16 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     setState(() {});
   }
 
-  void _cancelInlineEdit() {
-    setState(() {
-      _isCreatingTransaction = false;
-      _editingOriginal = null;
-      _editingDraft = null;
-      _editingSplitDraft = null;
-      _editingSplitOriginal = null;
-      _editingSplitKey = null;
-    });
+  void _cancelInlineEdit() => setState(_resetEditingState);
+
+  /// Clears inline editing and selection state (call inside setState).
+  void _resetEditingState() {
+    _isCreatingTransaction = false;
+    _editingOriginal = null;
+    _editingDraft = null;
+    _editingSplitDraft = null;
+    _editingSplitOriginal = null;
+    _editingSplitKey = null;
   }
 
   Transaction? _transferCounterpart(Transaction source) {
@@ -1206,10 +1223,13 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       }
       final text = registerFromZip(await file.readAsBytes());
       final imported = parseRegister(text);
+      final repository = _repository;
       final preferences = await SharedPreferences.getInstance();
       final importedExportDate = exportDateFromFileName(file.name);
       final currentExportDate = parseExportDate(
-        preferences.getString('imported-export-date') ?? seedExportDate,
+        await repository?.exportDate() ??
+            preferences.getString('imported-export-date') ??
+            seedExportDate,
       );
       if (importedExportDate != null &&
           currentExportDate != null &&
@@ -1222,14 +1242,30 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         });
         return;
       }
-      await preferences.setString('imported-register-csv', text);
-      if (importedExportDate != null) {
-        await preferences.setString(
-          'imported-export-date',
-          formatExportDate(importedExportDate),
-        );
+      final exportDate = importedExportDate == null
+          ? null
+          : formatExportDate(importedExportDate);
+      if (repository != null) {
+        // YNAB stays the master until cutover: an import replaces local data,
+        // so warn before discarding changes made in this app.
+        await _pendingWrite;
+        final changes = await repository.countLocalChanges();
+        if (changes > 0 && !await _confirmDiscardChanges(changes)) {
+          if (mounted) setState(() => _loading = false);
+          return;
+        }
+        await repository.replaceAll(imported, exportDate: exportDate);
+      } else {
+        await preferences.setString('imported-register-csv', text);
+        if (exportDate != null) {
+          await preferences.setString('imported-export-date', exportDate);
+        }
       }
+      if (!mounted) return;
       setState(() {
+        _resetEditingState();
+        _selectedTransactions.clear();
+        _transactionImages.clear();
         _transactions = imported;
         _loading = false;
         _selectedAccount = _firstAccount(imported);
@@ -1244,36 +1280,131 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     }
   }
 
-  Future<void> _loadSeedRegister() async {
-    try {
-      final seedText = await rootBundle.loadString('data/private/register.csv');
-      final seedImported = parseRegister(seedText);
-      if (!mounted) return;
-      setState(() {
-        _transactions = seedImported;
-        _selectedAccount = _firstAccount(seedImported);
-        _section = 1;
-      });
+  Future<bool> _confirmDiscardChanges(int changes) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Αντικατάσταση δεδομένων;'),
+        content: Text(
+          'Υπάρχουν $changes αλλαγές που έγιναν σε αυτή την εφαρμογή μετά την '
+          'τελευταία εισαγωγή. Η εισαγωγή του ZIP θα τις αντικαταστήσει με τα '
+          'δεδομένα του YNAB και θα χαθούν.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Αντικατάσταση'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
 
-      String? text;
+  /// Loads the data from the local database. On first run (empty database)
+  /// it migrates the last ZIP import kept by older versions, or the bundled
+  /// private seed, into the database.
+  Future<void> _loadData() async {
+    FinanceRepository? repository;
+    try {
+      repository = FinanceRepository(widget.openDatabase());
+      final stored = await repository.loadTransactions();
+      if (stored.isNotEmpty) {
+        final images = await repository.loadImages();
+        if (!mounted) return;
+        _repository = repository;
+        setState(() {
+          _transactions = stored;
+          for (final transaction in stored) {
+            final bytes = images[transaction.id];
+            if (bytes != null) _transactionImages[transaction] = bytes;
+          }
+          _selectedAccount = _firstAccount(stored);
+          _section = 1;
+          _loading = false;
+        });
+        return;
+      }
+    } catch (error) {
+      // Without a database the app still works, but changes are not kept.
+      debugPrint('Database unavailable: $error');
+      repository = null;
+    }
+    _repository = repository;
+    await _loadInitialRegister();
+  }
+
+  Future<void> _loadInitialRegister() async {
+    try {
+      SharedPreferences? preferences;
       try {
-        final preferences = await SharedPreferences.getInstance();
-        text = preferences.getString('imported-register-csv');
+        preferences = await SharedPreferences.getInstance();
       } catch (_) {
         // Native persistence is unavailable in widget tests and web fallback.
       }
-      if (text == null) return;
-      final imported = parseRegister(text);
+      final previousImport = preferences?.getString('imported-register-csv');
+      final text =
+          previousImport ??
+          await rootBundle.loadString('data/private/register.csv');
+      final transactions = parseRegister(text);
+      final repository = _repository;
+      if (repository != null) {
+        await repository.replaceAll(
+          transactions,
+          exportDate: previousImport == null
+              ? seedExportDate
+              : preferences?.getString('imported-export-date'),
+        );
+        // The database now holds the import; drop the old copy.
+        await preferences?.remove('imported-register-csv');
+      }
       if (!mounted) return;
       setState(() {
-        _transactions = imported;
-        _selectedAccount = _firstAccount(imported);
+        _transactions = transactions;
+        _selectedAccount = _firstAccount(transactions);
         _section = 1;
+        _loading = false;
       });
     } catch (error) {
-      debugPrint('Seed register load failed: $error');
+      debugPrint('Initial register load failed: $error');
       // The private seed is intentionally optional for other machines.
+      if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Writes the difference between two versions of the transaction list.
+  void _persistChanges(List<Transaction> before, List<Transaction> after) {
+    final repository = _repository;
+    if (repository == null) return;
+    final previous = {
+      for (final transaction in before) transaction.id: transaction,
+    };
+    final upserts = <Transaction>[];
+    for (final transaction in after) {
+      final old = previous.remove(transaction.id);
+      if (old == null || !old.hasSameValues(transaction)) {
+        upserts.add(transaction);
+      }
+    }
+    final deletedIds = previous.keys.toList();
+    if (upserts.isEmpty && deletedIds.isEmpty) return;
+    _enqueueWrite(
+      () => repository.saveChanges(upserts: upserts, deletedIds: deletedIds),
+    );
+  }
+
+  /// Runs database writes one after another, in the order they were made.
+  void _enqueueWrite(Future<void> Function() write) {
+    _pendingWrite = _pendingWrite.then((_) => write()).catchError((
+      Object error,
+    ) {
+      debugPrint('Save failed: $error');
+      if (mounted) _showMessage('Αποτυχία αποθήκευσης: $error');
+    });
   }
 
   String? _firstAccount(List<Transaction> transactions) {

@@ -12,6 +12,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'data/database.dart';
+import 'data/finance_repository.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/ids.dart';
@@ -26,7 +28,7 @@ part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.1.1';
+const appVersion = 'v1.1.2';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -58,7 +60,10 @@ Future<void> main() async {
 }
 
 class FinancialApp extends StatelessWidget {
-  const FinancialApp({super.key});
+  const FinancialApp({super.key, this.openDatabase = AppDatabase.open});
+
+  /// Opens the local database; tests pass an in-memory one.
+  final AppDatabase Function() openDatabase;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +104,7 @@ class FinancialApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const FinanceHomePage(),
+      home: FinanceHomePage(openDatabase: openDatabase),
     );
   }
 }

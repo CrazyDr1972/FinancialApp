@@ -29,14 +29,26 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 
 ## Data flow
 
-- Data comes from a YNAB ZIP export: `Register.csv` is extracted and parsed.
-  Older exports than the currently loaded one are rejected.
-- The imported CSV is stored in `SharedPreferences` (`imported-register-csv`);
-  on startup the bundled seed loads first, then the stored import overrides it.
+- Source of truth is a local SQLite database (drift, `lib/data/database.dart`,
+  file `financial_app.sqlite` in the app support dir, on Windows under
+  `%APPDATA%`). Tables: accounts, category groups, categories, payees,
+  transactions, transaction images, meta. Synced tables have UUID `id`,
+  `updatedAt` (ms) and a soft-delete `deleted` flag.
+- `FinanceRepository` maps rows to/from the name-based `Transaction` model,
+  creating entities on first use. After editing `database.dart` run
+  `dart run build_runner build` and bump `schemaVersion` with a migration.
+- The page keeps an in-memory list; every change goes through
+  `_mutateTransactions`, which diffs old/new lists and queues the writes
+  (`_persistChanges`/`_enqueueWrite`). Never mutate the list another way.
+- YNAB import (`lib/data/ynab_import.dart`): Register.csv from the ZIP.
+  Until cutover YNAB is master: an import replaces all local data, after a
+  warning if `countLocalChanges()` > 0. Older exports are rejected.
+- First run with an empty database migrates the legacy
+  `imported-register-csv` preference, or the bundled seed, into the database.
 - UI state (window geometry, sidebar/column widths, sort, collapsed groups)
-  is also persisted in `SharedPreferences`.
-- Transaction edits, additions, deletions and attached images currently live
-  in memory only and are lost on restart.
+  is persisted in `SharedPreferences`.
+- Tests open `AppDatabase(NativeDatabase.memory())` via
+  `FinancialApp(openDatabase: ...)`.
 
 ## Roadmap
 
@@ -46,7 +58,7 @@ per device, changes synced through Supabase.
 
 1. Foundations — UUIDs + cents, split `main.dart`, tests (done).
 2. Local SQLite database (drift) with account/category/payee entities;
-   edits survive restarts. Until cutover YNAB stays master: Import ZIP
+   edits survive restarts (done). Until cutover YNAB stays master: Import ZIP
    replaces local data, warning first if local changes would be lost.
 3. Sync via Supabase (change log, last-writer-wins per field).
 4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
