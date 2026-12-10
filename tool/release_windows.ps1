@@ -1,6 +1,8 @@
 param(
-  [string]$Version = '1.1.7',
-  [int]$BuildNumber = 95
+  [string]$Version = '1.1.8',
+  [int]$BuildNumber = 96,
+  # Skip copying the build to Dropbox for the other Windows machines.
+  [switch]$NoPublish
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,5 +40,43 @@ $link.WorkingDirectory = $project
 $link.IconLocation = "$icon,0"
 $link.Description = "Financial App v$Version"
 $link.Save()
+
+# Publish the build to <Dropbox>\FinancialApp for the other Windows machines,
+# which start the app through start_financial_app.ps1 (see there).
+function Get-DropboxPath {
+  foreach ($folder in @($env:LOCALAPPDATA, $env:APPDATA)) {
+    $info = Join-Path $folder 'Dropbox\info.json'
+    if (Test-Path -LiteralPath $info) {
+      $json = Get-Content -LiteralPath $info -Raw | ConvertFrom-Json
+      if ($json.personal) { return $json.personal.path }
+      if ($json.business) { return $json.business.path }
+    }
+  }
+  return $null
+}
+
+$dropbox = if ($NoPublish) { $null } else { Get-DropboxPath }
+if ($dropbox) {
+  $release = Split-Path -Parent $exe
+  $root = Join-Path $dropbox 'FinancialApp'
+  $id = "v$Version+$BuildNumber-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+  $target = Join-Path $root "releases\$id"
+  New-Item -ItemType Directory -Force $target | Out-Null
+  # The private seed stays out: other machines get the data through sync.
+  robocopy $release $target /E /XF register.csv /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Copy to Dropbox failed (robocopy $LASTEXITCODE)." }
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'start_financial_app.ps1') -Destination $root -Force
+  $manifest = Get-ChildItem -LiteralPath $target -Recurse -File | ForEach-Object {
+    "$($_.FullName.Substring($target.Length + 1))|$($_.Length)"
+  }
+  # Written last: names the newest build and lists its files, so a machine
+  # can tell when Dropbox has brought all of them.
+  Set-Content -LiteralPath (Join-Path $root 'latest.txt') -Value (@($id) + $manifest) -Encoding UTF8
+  # Keep the three newest builds.
+  Get-ChildItem -LiteralPath (Join-Path $root 'releases') -Directory |
+    Sort-Object CreationTime -Descending | Select-Object -Skip 3 |
+    Remove-Item -Recurse -Force
+  Write-Host "Published $id to $root"
+}
 
 Start-Process -FilePath $exe -WorkingDirectory $project

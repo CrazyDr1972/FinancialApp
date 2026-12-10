@@ -26,7 +26,13 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `test/` — unit tests for models and import (synthetic data only) plus a
   widget smoke test that loads the private seed register.
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
-  shortcut and launches the exe.
+  shortcut, publishes the build (without the private seed) to
+  `<Dropbox>\FinancialApp` and launches the exe (`-NoPublish` skips Dropbox).
+- `tool/start_financial_app.ps1` — launcher for the other Windows machines,
+  run from the Dropbox folder: copies the newest complete build (checked
+  against the file list in `latest.txt`) to `%LOCALAPPDATA%\FinancialApp\app`
+  and starts it. `-Install` creates the desktop shortcut. Keep it UTF-8 with
+  BOM (Windows PowerShell 5.1).
 - `data/private/register.csv` — private seed data, bundled as an asset,
   git-ignored. Never commit financial data (`*.csv`, `*.zip`, `*.db`, …).
 
