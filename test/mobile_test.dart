@@ -1,0 +1,117 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:financial_app/data/database.dart';
+import 'package:financial_app/data/finance_repository.dart';
+import 'package:financial_app/main.dart';
+import 'package:financial_app/models/transaction.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+// Synthetic data only.
+Transaction tx(
+  String payee, {
+  String account = 'Πορτοφόλι',
+  String memo = '',
+  int outflowCents = 240,
+}) => Transaction(
+  account: account,
+  flag: '',
+  date: DateTime(2026, 9, 1),
+  payee: payee,
+  category: 'Τρόφιμα',
+  categoryGroup: 'Καθημερινά',
+  memo: memo,
+  outflowCents: outflowCents,
+  inflowCents: 0,
+  cleared: 'Uncleared',
+);
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late AppDatabase db;
+
+  setUp(() async {
+    await initializeDateFormatting('el_GR');
+    db = AppDatabase(NativeDatabase.memory());
+  });
+
+  Future<void> pumpPhone(WidgetTester tester, List<Transaction> data) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => FinanceRepository(db).replaceAll(data));
+    await tester.pumpWidget(FinancialApp(openDatabase: () => db));
+    for (var i = 0; i < 50 && find.text('Working').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Waits for the queued database writes.
+  Future<List<Transaction>> stored(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    return (await tester.runAsync(
+      () => FinanceRepository(db).loadTransactions(),
+    ))!;
+  }
+
+  testWidgets('a phone shows a list, and edits are saved', (tester) async {
+    await pumpPhone(tester, [tx('Φούρνος', memo: 'ψωμί')]);
+    expect(find.text('Φούρνος'), findsOneWidget);
+    expect(find.text('ψωμί'), findsOneWidget);
+    expect(find.textContaining('2,40'), findsWidgets);
+
+    await tester.tap(find.text('Φούρνος'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'ψωμί'), 'κουλούρι');
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('κουλούρι'), findsOneWidget);
+    expect((await stored(tester)).single.memo, 'κουλούρι');
+  });
+
+  testWidgets('the + button adds a transaction', (tester) async {
+    await pumpPhone(tester, [tx('Φούρνος')]);
+    await tester.tap(find.byTooltip('Νέα συναλλαγή'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Ποσό'), '12,50');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Δικαιούχος'),
+      'Νέος',
+    );
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Νέος'), findsOneWidget);
+    final added = (await stored(tester)).firstWhere((t) => t.payee == 'Νέος');
+    expect(added.outflowCents, 1250);
+    expect(added.account, 'Πορτοφόλι');
+  });
+
+  testWidgets('a new transfer gets its counterpart', (tester) async {
+    await pumpPhone(tester, [tx('Φούρνος'), tx('Μισθός', account: 'Τράπεζα')]);
+    await tester.tap(find.byTooltip('Νέα συναλλαγή'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Ποσό'), '20');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Δικαιούχος'),
+      'Transfer : Τράπεζα',
+    );
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+
+    final all = await stored(tester);
+    final counterpart = all.singleWhere(
+      (t) => t.account == 'Τράπεζα' && t.payee.startsWith('Transfer'),
+    );
+    expect(counterpart.inflowCents, 2000);
+    expect(counterpart.payee, 'Transfer: Πορτοφόλι');
+  });
+}

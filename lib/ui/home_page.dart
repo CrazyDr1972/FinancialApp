@@ -947,10 +947,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   }
 
   Transaction? _transferCounterpart(Transaction source) {
-    final match = RegExp(
-      r'^Transfer:\s*(.+)$',
-      caseSensitive: false,
-    ).firstMatch(source.payee.trim());
+    // YNAB writes `Transfer : Account`; this app wrote `Transfer: Account`.
+    final match = _transferPayee.firstMatch(source.payee.trim());
     if (match == null) return null;
     final target = match.group(1)!.trim();
     if (target.isEmpty ||
@@ -1821,8 +1819,17 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 900;
+    final compact = width < _compactWidth;
     return Scaffold(
+      floatingActionButton: compact && _section == 1 && _transactions.isNotEmpty
+          ? FloatingActionButton(
+              tooltip: 'Νέα συναλλαγή',
+              onPressed: () => _openMobileEditor(null),
+              child: const Icon(Icons.add),
+            )
+          : null,
       appBar: wide ? null : AppBar(title: const Text('Financial App')),
       drawer: wide
           ? null
@@ -1938,7 +1945,16 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   }
 
   Widget _buildContent(bool wide) {
+    final compact = MediaQuery.sizeOf(context).width < _compactWidth;
+    if (compact && _section == 1) {
+      return CustomScrollView(
+        slivers: [
+          SliverMainAxisGroup(slivers: _buildMobileTransactionSlivers()),
+        ],
+      );
+    }
     final showHeader =
+        !compact &&
         !(_section == 2 && _reportMode == 1) &&
         !(_section == 1 && _selectedAccount != null);
     final horizontalPadding = wide ? 38.0 : 18.0;
@@ -1984,6 +2000,191 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     );
   }
 
+  List<_MobileEntry> get _mobileEntriesList => _memo('_mobileEntries', [
+    _filteredTransactions,
+  ], () => _mobileEntries(_filteredTransactions, _splitKeys));
+
+  /// The transaction list on a phone (see mobile.dart).
+  List<Widget> _buildMobileTransactionSlivers() {
+    if (_transactions.isEmpty) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.all(18),
+          sliver: SliverToBoxAdapter(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Δεν υπάρχουν δεδομένα ακόμη. Συνδεθείτε στον '
+                        'συγχρονισμό από το μενού (☰).',
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ];
+    }
+    final account = _selectedAccount;
+    var clearedCents = 0;
+    var workingCents = 0;
+    if (account != null) {
+      final now = DateTime.now();
+      for (final transaction in _transactions) {
+        if (transaction.account != account || transaction.date.isAfter(now)) {
+          continue;
+        }
+        workingCents += transaction.netCents;
+        final status = transaction.cleared.toLowerCase();
+        if (status == 'cleared' || status == 'reconciled') {
+          clearedCents += transaction.netCents;
+        }
+      }
+    }
+    final entries = _mobileEntriesList;
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            children: [
+              _MobileAccountHeader(
+                account: account,
+                accounts: _accounts,
+                currency: _currency,
+                clearedCents: clearedCents,
+                workingCents: workingCents,
+                onAccountChanged: (value) => setState(() {
+                  _selectedAccount = value;
+                  _selectedCategory = null;
+                }),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: 'Αναζήτηση...',
+                  isDense: true,
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () =>
+                              setState(() => _searchController.clear()),
+                        ),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                _ErrorBanner(message: _error!),
+              ],
+            ],
+          ),
+        ),
+      ),
+      if (entries.isEmpty)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(30),
+            child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
+          ),
+        ),
+      SliverList.builder(
+        itemCount: entries.length,
+        itemBuilder: (context, index) => switch (entries[index]) {
+          final _MobileDayHeader header => _MobileDayHeaderRow(
+            header: header,
+            currency: _currency,
+          ),
+          final _MobileTransactionEntry entry => _MobileTransactionTile(
+            entry: entry,
+            currency: _currency,
+            showAccount: account == null,
+            hasImage: _transactionImages.containsKey(entry.transaction),
+            onTap: () => entry.splitParts == null
+                ? _openMobileEditor(entry.transaction)
+                : _openMobileSplit(entry.splitParts!),
+            onClearedTap: entry.splitParts == null
+                ? () => _toggleTransactionCleared(entry.transaction)
+                : null,
+          ),
+        },
+      ),
+      // Room for the floating button over the last row.
+      const SliverToBoxAdapter(child: SizedBox(height: 88)),
+    ];
+  }
+
+  /// Adds ([transaction] null) or edits a transaction in a full-screen form.
+  /// Saving goes through the inline-edit logic, so transfers get their
+  /// counterpart as on the desktop.
+  Future<void> _openMobileEditor(Transaction? transaction) async {
+    final isNew = transaction == null;
+    final initial =
+        transaction ??
+        Transaction(
+          account: _selectedAccount ?? _firstAccount(_transactions) ?? '',
+          flag: '',
+          date: DateUtils.dateOnly(DateTime.now()),
+          payee: '',
+          category: '',
+          categoryGroup: '',
+          memo: '',
+          outflowCents: 0,
+          inflowCents: 0,
+          cleared: 'Uncleared',
+        );
+    final result = await Navigator.of(context).push<_MobileEditResult>(
+      MaterialPageRoute(
+        fullscreenDialog: isNew,
+        builder: (context) => _MobileTransactionEditor(
+          initial: initial,
+          isNew: isNew,
+          accounts: _accounts,
+          payees: _payees,
+          categories: _categories,
+          image: isNew ? null : _transactionImages[initial],
+          onPickImage: isNew
+              ? null
+              : () async {
+                  await _pickTransactionImage(initial);
+                  return _transactionImages[initial];
+                },
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case _MobileDeleted():
+        await _deleteTransaction(initial, null);
+      case _MobileSaved(:final transaction):
+        setState(() {
+          _resetEditingState();
+          _isCreatingTransaction = isNew;
+          _editingOriginal = initial;
+          _editingDraft = transaction;
+        });
+        _saveInlineEdit();
+        setState(_selectedTransactions.clear);
+    }
+  }
+
+  Future<void> _openMobileSplit(List<Transaction> parts) async {
+    final delete = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => _MobileSplitSheet(
+        parts: parts,
+        currency: _currency,
+        onDelete: () => Navigator.pop(sheetContext, true),
+      ),
+    );
+    if (delete == true && mounted) await _deleteTransaction(parts.first, parts);
+  }
+
   Widget _buildDashboard() {
     if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
     final groupedBalances = _groupedBalances;
@@ -2003,23 +2204,26 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
               crossAxisCount: columns,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
-              childAspectRatio: columns == 1 ? 3.2 : 1.65,
+              childAspectRatio: columns == 1 ? 3.6 : 1.65,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 _MetricCard(
+                  horizontal: columns == 1,
                   label: 'Καθαρή μεταβολή',
                   value: _currency.format(_netChange),
                   icon: Icons.account_balance_wallet_outlined,
                   color: const Color(0xFF159A9C),
                 ),
                 _MetricCard(
+                  horizontal: columns == 1,
                   label: 'Συνολικές εισροές',
                   value: _currency.format(_totalInflow),
                   icon: Icons.arrow_downward_rounded,
                   color: const Color(0xFF2D8A5F),
                 ),
                 _MetricCard(
+                  horizontal: columns == 1,
                   label: 'Συνολικές εκροές',
                   value: _currency.format(_totalOutflow),
                   icon: Icons.arrow_upward_rounded,

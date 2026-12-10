@@ -23,6 +23,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `lib/ui/transaction_grid.dart` / `transaction_row.dart` — the lazy
   transaction grid (`_TransactionTable`, `_GridRow`) and row cells/editors.
 - `lib/ui/navigation.dart`, `reports.dart`, `common_widgets.dart`.
+- `lib/ui/mobile.dart` — phone layout (width < `_compactWidth`): day-grouped
+  transaction list, full-screen editor (saves through `_saveInlineEdit`, so
+  transfers behave as on the desktop), read-only split sheet.
 - `test/` — unit tests for models and import (synthetic data only) plus a
   widget smoke test that loads the private seed register.
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
@@ -95,7 +98,8 @@ per device, changes synced through Supabase.
    replaces local data, warning first if local changes would be lost.
 3. Sync via Supabase (done for data and images; last writer wins per row).
 4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
-5. Mobile layout.
+5. Mobile layout (in progress: transaction list and editor done; split
+   editing and budgeting screens to come).
 6. Scheduled transactions, reconciliation, reports, bank CSV import.
 7. Parallel run with YNAB, then cutover.
 

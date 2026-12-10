@@ -25,12 +25,13 @@ import 'models/transaction.dart';
 
 part 'ui/common_widgets.dart';
 part 'ui/home_page.dart';
+part 'ui/mobile.dart';
 part 'ui/navigation.dart';
 part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.1.9';
+const appVersion = 'v1.2.0';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

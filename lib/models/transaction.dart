@@ -43,6 +43,7 @@ class Transaction {
   /// Pass `id: newId()` when the copy is a new transaction (e.g. duplicate).
   Transaction copyWith({
     String? id,
+    String? account,
     String? cleared,
     String? flag,
     DateTime? date,
@@ -55,7 +56,7 @@ class Transaction {
     String? transferLinkId,
   }) => Transaction(
     id: id ?? this.id,
-    account: account,
+    account: account ?? this.account,
     date: date ?? this.date,
     payee: payee ?? this.payee,
     category: category ?? this.category,

@@ -4,8 +4,8 @@
 # The APK is signed with this machine's debug key: Android installs an update
 # only over an app signed with the same key, so build the phone's updates here.
 param(
-  [string]$Version = '1.1.9',
-  [int]$BuildNumber = 97
+  [string]$Version = '1.2.0',
+  [int]$BuildNumber = 98
 )
 
 $ErrorActionPreference = 'Stop'

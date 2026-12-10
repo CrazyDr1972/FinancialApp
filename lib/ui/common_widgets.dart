@@ -99,46 +99,65 @@ class _MetricCard extends StatelessWidget {
     required this.value,
     required this.icon,
     required this.color,
+    this.horizontal = false,
   });
   final String label;
   final String value;
   final IconData icon;
   final Color color;
+
+  /// Icon beside the text, for one card per row on narrow screens.
+  final bool horizontal;
+
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: .12),
-            foregroundColor: color,
-            child: Icon(icon),
+  Widget build(BuildContext context) {
+    final avatar = CircleAvatar(
+      backgroundColor: color.withValues(alpha: .12),
+      foregroundColor: color,
+      child: Icon(icon),
+    );
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 13),
+        ),
+      ],
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: horizontal
+            ? Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 14),
+                  Expanded(child: text),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [avatar, text],
               ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _AccountRow extends StatelessWidget {
