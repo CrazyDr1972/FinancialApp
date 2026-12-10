@@ -1,0 +1,109 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
+import 'package:financial_app/data/ynab_import.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Synthetic data only: never put real exports in tests.
+const _header =
+    '"Account","Flag","Date","Payee","Category Group/Category",'
+    '"Category Group","Category","Memo","Outflow","Inflow","Cleared"';
+
+String _csv(List<String> rows) => '﻿$_header\n${rows.join('\n')}\n';
+
+void main() {
+  group('parseRegister', () {
+    test('parses rows into cents, newest first, with unique ids', () {
+      final transactions = parseRegister(
+        _csv([
+          '"Πορτοφόλι","","01/09/2026","Φούρνος","Καθημερινά: Τρόφιμα",'
+              '"Καθημερινά","Τρόφιμα","ψωμί","€2.40","€0.00","Cleared"',
+          '"Τράπεζα","Red","15/09/2026","Εργοδότης","Inflow: Ready to Assign",'
+              '"Inflow","Ready to Assign","","€0.00","€1,500.00","Uncleared"',
+        ]),
+      );
+
+      expect(transactions, hasLength(2));
+      final salary = transactions.first;
+      expect(salary.date, DateTime(2026, 9, 15));
+      expect(salary.inflowCents, 150000);
+      expect(salary.outflowCents, 0);
+      expect(salary.flag, 'Red');
+
+      final bread = transactions.last;
+      expect(bread.account, 'Πορτοφόλι');
+      expect(bread.outflowCents, 240);
+      expect(bread.category, 'Τρόφιμα');
+      expect(bread.categoryGroup, 'Καθημερινά');
+      expect(bread.memo, 'ψωμί');
+      expect(bread.cleared, 'Cleared');
+
+      expect(salary.id, isNot(bread.id));
+    });
+
+    test('skips rows with unparseable dates', () {
+      final transactions = parseRegister(
+        _csv([
+          '"A","","not a date","P","","","","","€1.00","€0.00","Cleared"',
+          '"A","","2026-09-02","P","","","","","€1.00","€0.00","Cleared"',
+        ]),
+      );
+      expect(transactions, hasLength(1));
+      expect(transactions.single.date, DateTime(2026, 9, 2));
+    });
+
+    test('rejects files missing required columns', () {
+      expect(
+        () => parseRegister('"Account","Date"\n"A","01/09/2026"\n'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('tolerates a missing optional Flag column', () {
+      final transactions = parseRegister(
+        '"Account","Date","Payee","Category Group","Category","Memo",'
+        '"Outflow","Inflow","Cleared"\n'
+        '"A","01/09/2026","P","G","C","","€1.00","€0.00","Cleared"\n',
+      );
+      expect(transactions.single.flag, '');
+    });
+  });
+
+  group('registerFromZip', () {
+    List<int> zipWith(String name, String content) {
+      final archive = Archive()
+        ..addFile(ArchiveFile.bytes(name, utf8.encode(content)));
+      return ZipEncoder().encode(archive);
+    }
+
+    test('extracts Register.csv from the export', () {
+      final csv = '$_header\n';
+      final text = registerFromZip(
+        zipWith('My Budget as of 2026-08-27 14-24 - Register.csv', csv),
+      );
+      expect(text, csv);
+    });
+
+    test('fails when the ZIP has no register', () {
+      expect(
+        () => registerFromZip(zipWith('Plan.csv', 'x')),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('export dates', () {
+    test('reads the timestamp from a YNAB file name', () {
+      final date = exportDateFromFileName(
+        'My Budget as of 2026-08-27 14-24.zip',
+      );
+      expect(date, DateTime(2026, 8, 27, 14, 24));
+      expect(formatExportDate(date!), '2026-08-27 14:24');
+    });
+
+    test('returns null for unrelated names', () {
+      expect(exportDateFromFileName('backup.zip'), isNull);
+      expect(parseExportDate('yesterday'), isNull);
+    });
+  });
+}

@@ -1,10 +1,7 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:archive/archive.dart';
-import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -15,7 +12,14 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
-const appVersion = 'v1.0.9';
+import 'data/ynab_import.dart';
+import 'models/account_type.dart';
+import 'models/ids.dart';
+import 'models/money.dart';
+import 'models/net_worth_point.dart';
+import 'models/transaction.dart';
+
+const appVersion = 'v1.1.0';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -93,148 +97,6 @@ class FinancialApp extends StatelessWidget {
   }
 }
 
-class Transaction {
-  const Transaction({
-    required this.account,
-    required this.flag,
-    required this.date,
-    required this.payee,
-    required this.category,
-    required this.categoryGroup,
-    required this.memo,
-    required this.outflow,
-    required this.inflow,
-    required this.cleared,
-    this.transferLinkId,
-  });
-
-  final String account;
-  final String flag;
-  final DateTime date;
-  final String payee;
-  final String category;
-  final String categoryGroup;
-  final String memo;
-  final double outflow;
-  final double inflow;
-  final String cleared;
-  final String? transferLinkId;
-
-  double get net => inflow - outflow;
-
-  Transaction copyWith({
-    String? cleared,
-    String? flag,
-    DateTime? date,
-    String? memo,
-    String? payee,
-    String? category,
-    String? categoryGroup,
-    double? outflow,
-    double? inflow,
-    String? transferLinkId,
-  }) => Transaction(
-    account: account,
-    date: date ?? this.date,
-    payee: payee ?? this.payee,
-    category: category ?? this.category,
-    categoryGroup: categoryGroup ?? this.categoryGroup,
-    memo: memo ?? this.memo,
-    outflow: outflow ?? this.outflow,
-    inflow: inflow ?? this.inflow,
-    cleared: cleared ?? this.cleared,
-    flag: flag ?? this.flag,
-    transferLinkId: transferLinkId ?? this.transferLinkId,
-  );
-}
-
-class NetWorthPoint {
-  const NetWorthPoint({
-    required this.month,
-    required this.assets,
-    required this.debts,
-    required this.netWorth,
-  });
-
-  final DateTime month;
-  final double assets;
-  final double debts;
-  final double netWorth;
-}
-
-enum AccountType {
-  liquid,
-  creditCard,
-  investment,
-  asset,
-  personalDebts,
-  inactive,
-}
-
-const accountTypeOrder = [
-  AccountType.liquid,
-  AccountType.creditCard,
-  AccountType.investment,
-  AccountType.asset,
-  AccountType.personalDebts,
-  AccountType.inactive,
-];
-
-AccountType classifyAccount(String account) {
-  final name = account.toLowerCase();
-  if (name.contains('diners') ||
-      name.contains('highlow') ||
-      name.contains('neteller') ||
-      name == '3. εμπορική' ||
-      name == 'εθνική' ||
-      name == 'σπίτι 2' ||
-      name == 'tdm900') {
-    return AccountType.inactive;
-  }
-  if (name == 'δανεικά') return AccountType.personalDebts;
-  if (name.contains('prepaid')) return AccountType.creditCard;
-  if (name.contains('visa')) {
-    return AccountType.creditCard;
-  }
-  if (name.contains('degiro')) {
-    return AccountType.investment;
-  }
-  if (name.contains('kawasaki') ||
-      name.contains('tdm900') ||
-      name.contains('διαμέρισμα') ||
-      name == 'σπίτι 2') {
-    return AccountType.asset;
-  }
-  return AccountType.liquid;
-}
-
-String accountTypeLabel(AccountType type) => switch (type) {
-  AccountType.liquid => 'Ρευστά & Καταθέσεις',
-  AccountType.creditCard => 'Πιστωτικές Κάρτες',
-  AccountType.investment => 'Επενδύσεις',
-  AccountType.asset => 'Περιουσιακά Στοιχεία',
-  AccountType.personalDebts => 'Δανεικά & Ιδιωτικές Οφειλές',
-  AccountType.inactive => 'Μη Ενεργά',
-};
-
-IconData accountTypeIcon(AccountType type) => switch (type) {
-  AccountType.liquid => Icons.account_balance,
-  AccountType.creditCard => Icons.credit_card,
-  AccountType.investment => Icons.trending_up,
-  AccountType.asset => Icons.home_work_outlined,
-  AccountType.personalDebts => Icons.people_outline,
-  AccountType.inactive => Icons.archive_outlined,
-};
-
-Color accountTypeColor(AccountType type) => switch (type) {
-  AccountType.liquid => const Color(0xFF159A9C),
-  AccountType.creditCard => const Color(0xFFD45D4C),
-  AccountType.investment => const Color(0xFF356AE6),
-  AccountType.asset => const Color(0xFF8A5A44),
-  AccountType.personalDebts => const Color(0xFF8A63B8),
-  AccountType.inactive => const Color(0xFF718096),
-};
-
 String uppercaseWithoutGreekTones(String value) {
   const replacements = {
     'Ά': 'Α',
@@ -270,7 +132,12 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   final _currency = NumberFormat.currency(locale: 'el_GR', symbol: '€');
   final _dateFormat = DateFormat('dd/MM/yyyy');
   final _searchController = TextEditingController();
-  List<Transaction> _transactions = const [];
+  // The transaction list is immutable: every change assigns a new list via
+  // the setter, which bumps [_dataRevision] so cached derived data
+  // (balances, categories, filtered rows, ...) is recomputed only then.
+  List<Transaction> _transactionsData = const [];
+  int _dataRevision = 0;
+  final Map<String, (List<Object?>, Object?)> _memoCache = {};
   int _section = 0;
   String? _selectedAccount;
   String? _selectedCategory;
@@ -289,6 +156,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   List<Transaction>? _editingSplitOriginal;
   String? _editingSplitKey;
   bool _isCreatingTransaction = false;
+  // Bumped when a field of the edited draft is set from outside its editor.
+  int _editVersion = 0;
   final Set<String> _collapsedSplits = {};
   int _transactionSortColumn = 0;
   bool _transactionSortAscending = false;
@@ -303,6 +172,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     _loadSidebarWidth();
     _loadColumnWidths();
     _loadTransactionSort();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.addListener(this);
     }
@@ -446,13 +316,82 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       windowManager.removeListener(this);
     }
     _searchController.dispose();
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     super.dispose();
   }
 
-  List<String> get _accounts =>
-      _transactions.map((t) => t.account).toSet().toList()..sort();
+  List<Transaction> get _transactions => _transactionsData;
+
+  // Cached views of the data; recomputed only when their inputs change.
+  List<String> get _accounts => _memo('_accounts', _dataDeps, _computeAccounts);
 
   List<String> get _categories =>
+      _memo('_categories', _dataDeps, _computeCategories);
+
+  List<String> get _payees => _memo('_payees', _dataDeps, _computePayees);
+
+  Set<String> get _splitKeys =>
+      _memo('_splitKeys', _dataDeps, _computeSplitKeys);
+
+  double get _totalInflow =>
+      _memo('_totalInflow', _dataDeps, _computeTotalInflow);
+
+  double get _totalOutflow =>
+      _memo('_totalOutflow', _dataDeps, _computeTotalOutflow);
+
+  Map<String, double> get _accountBalances =>
+      _memo('_accountBalances', _dataDeps, _computeAccountBalances);
+
+  Map<AccountType, List<MapEntry<String, double>>> get _groupedBalances =>
+      _memo('_groupedBalances', _dataDeps, _computeGroupedBalances);
+
+  Map<String, double> get _categoryOutflows =>
+      _memo('_categoryOutflows', _dataDeps, _computeCategoryOutflows);
+
+  List<NetWorthPoint> get _netWorthPoints =>
+      _memo('_netWorthPoints', _dataDeps, _computeNetWorthPoints);
+
+  List<Transaction> get _filteredTransactions =>
+      _memo('_filteredTransactions', [
+        ..._dataDeps,
+        _searchController.text,
+        _selectedAccount,
+        _selectedCategory,
+        _transactionSortColumn,
+        _transactionSortAscending,
+      ], _computeFilteredTransactions);
+
+  set _transactions(List<Transaction> value) {
+    _transactionsData = List.unmodifiable(value);
+    _dataRevision++;
+  }
+
+  /// Applies [change] to a copy of the transactions and stores the result.
+  void _mutateTransactions(void Function(List<Transaction> list) change) {
+    final list = [..._transactionsData];
+    change(list);
+    _transactions = list;
+  }
+
+  /// Returns the cached value for [key] while [deps] are unchanged.
+  T _memo<T>(String key, List<Object?> deps, T Function() compute) {
+    final cached = _memoCache[key];
+    if (cached != null && listEquals(cached.$1, deps)) return cached.$2 as T;
+    final value = compute();
+    _memoCache[key] = (deps, value);
+    return value;
+  }
+
+  /// Balances exclude future-dated rows, so cached data also depends on today.
+  List<Object?> get _dataDeps {
+    final now = DateTime.now();
+    return [_dataRevision, now.year, now.month, now.day];
+  }
+
+  List<String> _computeAccounts() =>
+      _transactions.map((t) => t.account).toSet().toList()..sort();
+
+  List<String> _computeCategories() =>
       _transactions
           .map(
             (t) => t.categoryGroup.isEmpty
@@ -464,7 +403,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           .toList()
         ..sort();
 
-  List<String> get _payees =>
+  List<String> _computePayees() =>
       _transactions
           .map((transaction) => transaction.payee.trim())
           .where((payee) => payee.isNotEmpty)
@@ -475,7 +414,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
               first.toLowerCase().compareTo(second.toLowerCase()),
         );
 
-  List<Transaction> get _filteredTransactions {
+  List<Transaction> _computeFilteredTransactions() {
     final query = _searchController.text.trim().toLowerCase();
     final filtered = _transactions.where((transaction) {
       final category = transaction.categoryGroup.isEmpty
@@ -516,9 +455,9 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       case 5:
         return compareText(first.memo, second.memo);
       case 6:
-        return first.outflow.compareTo(second.outflow);
+        return first.outflowCents.compareTo(second.outflowCents);
       case 7:
-        return first.inflow.compareTo(second.inflow);
+        return first.inflowCents.compareTo(second.inflowCents);
       case 8:
         int statusRank(String status) => switch (status.toLowerCase()) {
           'uncleared' => 0,
@@ -566,8 +505,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       category: '',
       categoryGroup: '',
       memo: '',
-      outflow: 0,
-      inflow: 0,
+      outflowCents: 0,
+      inflowCents: 0,
       cleared: 'Uncleared',
     );
     setState(() {
@@ -584,8 +523,14 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final draft = _editingDraft;
     if (draft == null || !_isCreatingTransaction) return;
     final parts = [
-      draft.copyWith(category: '', memo: 'Split (1/2)', outflow: 0, inflow: 0),
-      draft.copyWith(category: '', memo: 'Split (2/2)', outflow: 0, inflow: 0),
+      for (final memo in ['Split (1/2)', 'Split (2/2)'])
+        draft.copyWith(
+          id: newId(),
+          category: '',
+          memo: memo,
+          outflowCents: 0,
+          inflowCents: 0,
+        ),
     ];
     setState(() {
       _editingDraft = draft.copyWith(
@@ -664,6 +609,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         ),
       );
       if (target == null || !mounted) return;
+      _editVersion++;
       _updateInlineEdit(
         _editingDraft!.copyWith(
           payee: 'Transfer: $target',
@@ -719,7 +665,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     });
   }
 
-  Set<String> get _splitKeys {
+  Set<String> _computeSplitKeys() {
     final pattern = RegExp(r'^Split \(\d+/\d+\)\s*(.*)$');
     final counts = <String, int>{};
     for (final transaction in _transactions) {
@@ -781,9 +727,11 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     List<Transaction>? splitParts,
   ) async {
     final parts = splitParts ?? [transaction];
-    final initialAmount = parts.fold<double>(
-      0,
-      (sum, item) => sum + item.outflow + item.inflow,
+    final initialAmount = fromCents(
+      parts.fold<int>(
+        0,
+        (sum, item) => sum + item.outflowCents + item.inflowCents,
+      ),
     );
     final date = await showDatePicker(
       context: context,
@@ -822,30 +770,21 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     );
     amountController.dispose();
     if (amount == null || amount < 0 || !mounted) return;
-    final targetCents = (amount * 100).round();
-    final initialCents = (initialAmount * 100).round();
-    var assignedCents = 0;
-    final duplicates = <Transaction>[];
-    for (var index = 0; index < parts.length; index++) {
-      final item = parts[index];
-      final itemCents = ((item.outflow + item.inflow) * 100).round();
-      final cents = index == parts.length - 1
-          ? targetCents - assignedCents
-          : initialCents == 0
-          ? 0
-          : (itemCents * targetCents / initialCents).round();
-      assignedCents += cents;
-      final itemAmount = cents / 100;
-      duplicates.add(
-        item.copyWith(
+    final allocated = allocateCents(toCents(amount), [
+      for (final item in parts) item.outflowCents + item.inflowCents,
+    ]);
+    final duplicates = <Transaction>[
+      for (var index = 0; index < parts.length; index++)
+        parts[index].copyWith(
+          // A duplicate is a new transaction, so it needs its own identity.
+          id: newId(),
           date: date,
-          memo: _memoWithTotal(item.memo, amount),
-          outflow: item.outflow > 0 ? itemAmount : 0,
-          inflow: item.inflow > 0 ? itemAmount : 0,
+          memo: _memoWithTotal(parts[index].memo, amount),
+          outflowCents: parts[index].outflowCents > 0 ? allocated[index] : 0,
+          inflowCents: parts[index].inflowCents > 0 ? allocated[index] : 0,
         ),
-      );
-    }
-    setState(() => _transactions.addAll(duplicates));
+    ];
+    setState(() => _mutateTransactions((list) => list.addAll(duplicates)));
   }
 
   String _memoWithTotal(String memo, double amount) {
@@ -905,91 +844,68 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     );
     if (confirmed != true || !mounted) return;
     setState(() {
-      _transactions.removeWhere(parts.contains);
+      _mutateTransactions((list) => list.removeWhere(parts.contains));
       _selectedTransactions.removeAll(parts);
     });
   }
 
-  Future<void> _editTransaction(Transaction transaction) async {
-    DateTime editDate = transaction.date;
-    final payee = TextEditingController(text: transaction.payee);
-    final memo = TextEditingController(text: transaction.memo);
-    final amount = TextEditingController(
-      text: (transaction.outflow + transaction.inflow).toStringAsFixed(2),
-    );
-    final edited = await showDialog<Transaction>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Edit transaction'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(DateFormat('dd/MM/yyyy').format(editDate)),
-                  trailing: const Icon(Icons.calendar_today_outlined),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: editDate,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
-                    );
-                    if (picked != null) setDialogState(() => editDate = picked);
-                  },
-                ),
-                TextField(
-                  controller: payee,
-                  decoration: const InputDecoration(labelText: 'Payee'),
-                ),
-                TextField(
-                  controller: memo,
-                  decoration: const InputDecoration(labelText: 'Memo'),
-                ),
-                TextField(
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(labelText: 'Amount'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final value = double.tryParse(amount.text.replaceAll(',', '.'));
-                if (value == null || value < 0) return;
-                Navigator.pop(
-                  dialogContext,
-                  transaction.copyWith(
-                    date: editDate,
-                    payee: payee.text,
-                    memo: memo.text,
-                    outflow: transaction.outflow > 0 ? value : 0,
-                    inflow: transaction.inflow > 0 ? value : 0,
-                  ),
-                );
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
-    payee.dispose();
-    memo.dispose();
-    amount.dispose();
-    if (edited == null || !mounted) return;
-    final index = _transactions.indexOf(transaction);
-    if (index >= 0) setState(() => _transactions[index] = edited);
+  /// Esc cancels the inline edit wherever focus is (but not inside dialogs).
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _editingDraft == null ||
+        !mounted ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    _cancelInlineEdit();
+    return true;
+  }
+
+  /// Opens [transaction] for editing, first saving the row being edited.
+  /// Stays on the current row if it cannot be saved.
+  void _requestInlineEdit(Transaction transaction, [String? splitKey]) {
+    if (_editingDraft != null) {
+      final sameRow = splitKey != null
+          ? splitKey == _editingSplitKey
+          : _editingSplitKey == null && transaction == _editingDraft;
+      if (sameRow) return;
+      if (_isEditDirty) {
+        // Unsaved changes stay put; the row shows Save/Cancel for them.
+        _showMessage('Υπάρχουν αλλαγές που δεν αποθηκεύτηκαν: Save ή Cancel.');
+        return;
+      }
+      _cancelInlineEdit();
+    }
+    _beginInlineEdit(transaction, splitKey);
+  }
+
+  /// Whether the row being edited differs from what it was when editing
+  /// started. Reverting every change makes it clean again.
+  bool get _isEditDirty {
+    final original = _editingOriginal;
+    final draft = _editingDraft;
+    if (original == null || draft == null) return false;
+    if (!draft.hasSameValues(original)) return true;
+    final parts = _editingSplitDraft;
+    if (parts == null) return false;
+    final originalParts = _editingSplitOriginal;
+    if (originalParts == null || parts.length != originalParts.length) {
+      return true;
+    }
+    for (var index = 0; index < parts.length; index++) {
+      if (parts[index] != originalParts[index] ||
+          !parts[index].hasSameValues(originalParts[index])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _beginInlineEdit(Transaction transaction, [String? splitKey]) {
@@ -1039,55 +955,36 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   void _logSplitEditState(String source) {
     final parts = _editingSplitDraft ?? _editingSplitOriginal;
     if (parts == null || parts.isEmpty || _editingDraft == null) return;
-    final parentNet = _editingDraft!.inflow - _editingDraft!.outflow;
-    final childrenNet = parts.fold<double>(
-      0,
-      (sum, part) => sum + part.inflow - part.outflow,
-    );
+    final parentNet = _editingDraft!.netCents;
+    final childrenNet = parts.fold<int>(0, (sum, part) => sum + part.netCents);
     final remaining = parentNet - childrenNet;
     debugPrint(
       '[SplitEdit] source=$source '
-      'parentNet=${parentNet.toStringAsFixed(2)} '
-      'childrenNet=${childrenNet.toStringAsFixed(2)} '
-      'remaining=${remaining.toStringAsFixed(2)} '
-      'outflow=${remaining < 0 ? remaining.abs().toStringAsFixed(2) : '0.00'} '
-      'inflow=${remaining > 0 ? remaining.toStringAsFixed(2) : '0.00'} '
-      'canSave=${remaining.abs() < 0.005} '
-      'parts=${parts.map((part) => (part.inflow - part.outflow).toStringAsFixed(2)).join(',')}',
+      'parentNetCents=$parentNet childrenNetCents=$childrenNet '
+      'remainingCents=$remaining canSave=${remaining == 0} '
+      'partsCents=${parts.map((part) => part.netCents).join(',')}',
     );
   }
 
   void _updateInlineSplitAmount(List<Transaction> parts, double amount) {
     setState(() {
       _editingSplitOriginal ??= parts;
-      final totalCents = (amount.abs() * 100).round();
-      final weights = parts
-          .map((part) => ((part.outflow + part.inflow) * 100).round())
-          .toList();
-      final weightTotal = weights.fold<int>(0, (sum, value) => sum + value);
-      var assigned = 0;
-      final updated = <Transaction>[];
-      for (var index = 0; index < parts.length; index++) {
-        final cents = index == parts.length - 1
-            ? totalCents - assigned
-            : weightTotal == 0
-            ? 0
-            : (weights[index] * totalCents / weightTotal).round();
-        assigned += cents;
-        final value = cents / 100;
-        updated.add(
+      final totalCents = toCents(amount.abs());
+      final isOutflow = amount >= 0;
+      final allocated = allocateCents(totalCents, [
+        for (final part in parts) part.outflowCents + part.inflowCents,
+      ]);
+      final updated = <Transaction>[
+        for (var index = 0; index < parts.length; index++)
           parts[index].copyWith(
-            outflow: amount >= 0 ? value : 0,
-            inflow: amount < 0 ? value : 0,
+            outflowCents: isOutflow ? allocated[index] : 0,
+            inflowCents: isOutflow ? 0 : allocated[index],
           ),
-        );
-      }
-      _editingDraft = _editingDraft == null
-          ? null
-          : _editingDraft!.copyWith(
-              outflow: amount >= 0 ? amount : 0,
-              inflow: amount < 0 ? amount.abs() : 0,
-            );
+      ];
+      _editingDraft = _editingDraft?.copyWith(
+        outflowCents: isOutflow ? totalCents : 0,
+        inflowCents: isOutflow ? 0 : totalCents,
+      );
       _editingSplitDraft = updated;
     });
     _logSplitEditState('parent-amount');
@@ -1106,8 +1003,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       category: '',
       categoryGroup: '',
       memo: '',
-      outflow: 0,
-      inflow: 0,
+      outflowCents: 0,
+      inflowCents: 0,
       cleared: first.cleared,
     );
     final updated = [...parts, next];
@@ -1155,51 +1052,65 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       category: 'Category not needed',
       categoryGroup: '',
       memo: source.memo,
-      outflow: source.inflow,
-      inflow: source.outflow,
+      outflowCents: source.inflowCents,
+      inflowCents: source.outflowCents,
       cleared: source.cleared,
       transferLinkId: source.transferLinkId,
     );
   }
 
-  void _saveInlineEdit() {
+  /// Saves the row being edited. Returns false, with a message, when it
+  /// cannot be saved (an unbalanced split); an empty new row is discarded.
+  bool _saveInlineEdit() {
     final original = _editingOriginal;
     final draft = _editingDraft;
-    if (original == null || draft == null) return;
+    if (original == null || draft == null) return true;
+    final parts = _editingSplitDraft ?? _editingSplitOriginal;
+    if (_editingSplitKey != null && parts != null) {
+      final remaining =
+          draft.netCents -
+          parts.fold<int>(0, (sum, part) => sum + part.netCents);
+      if (remaining != 0) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Το split δεν ισοσκελίζεται: απομένουν '
+                '${_currency.format(fromCents(remaining.abs()))}.',
+              ),
+            ),
+          );
+        return false;
+      }
+    }
+    if (!_isEditDirty) {
+      // Nothing changed (or an untouched new row): just close the editor.
+      _cancelInlineEdit();
+      return true;
+    }
     setState(() {
       if (_isCreatingTransaction &&
           _editingSplitDraft != null &&
           _editingSplitOriginal != null) {
-        final savedParts = _editingSplitDraft!
-            .map(
-              (part) => part.copyWith(
-                outflow: double.parse(part.outflow.toStringAsFixed(2)),
-                inflow: double.parse(part.inflow.toStringAsFixed(2)),
-              ),
-            )
-            .toList();
-        _transactions.addAll(savedParts);
+        final savedParts = [..._editingSplitDraft!];
+        _mutateTransactions((list) => list.addAll(savedParts));
         _selectedTransactions
           ..clear()
           ..addAll(savedParts);
       } else if (_isCreatingTransaction) {
-        final saved = draft.copyWith(
-          outflow: double.parse(draft.outflow.toStringAsFixed(2)),
-          inflow: double.parse(draft.inflow.toStringAsFixed(2)),
-        );
-        final hasTransferAmount = saved.outflow > 0 || saved.inflow > 0;
+        final saved = draft;
+        final hasTransferAmount =
+            saved.outflowCents > 0 || saved.inflowCents > 0;
         final transferTarget = _transferCounterpart(saved);
         final linked = transferTarget != null && hasTransferAmount
-            ? saved.copyWith(
-                transferLinkId:
-                    '${DateTime.now().microsecondsSinceEpoch}-${saved.account}',
-              )
+            ? saved.copyWith(transferLinkId: newId())
             : saved;
         final counterpart = _transferCounterpart(linked);
-        _transactions.add(linked);
-        if (counterpart != null && hasTransferAmount) {
-          _transactions.add(counterpart);
-        }
+        _mutateTransactions((list) {
+          list.add(linked);
+          if (counterpart != null && hasTransferAmount) list.add(counterpart);
+        });
         _selectedTransactions
           ..clear()
           ..add(linked);
@@ -1207,27 +1118,27 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           _selectedTransactions.add(counterpart);
         }
       } else if (_editingSplitDraft != null && _editingSplitOriginal != null) {
-        _transactions.removeWhere(_editingSplitOriginal!.contains);
-        final savedParts = _editingSplitDraft!
-            .map(
-              (part) => part.copyWith(
-                outflow: double.parse(part.outflow.toStringAsFixed(2)),
-                inflow: double.parse(part.inflow.toStringAsFixed(2)),
-              ),
-            )
-            .toList();
-        _transactions.addAll(savedParts);
+        final originalParts = _editingSplitOriginal!;
+        final savedParts = [..._editingSplitDraft!];
+        _mutateTransactions(
+          (list) => list
+            ..removeWhere(originalParts.contains)
+            ..addAll(savedParts),
+        );
         _selectedTransactions
           ..clear()
           ..addAll(savedParts);
         debugPrint(
-          '[SplitEdit] save parts=${savedParts.map((part) => '${part.outflow.toStringAsFixed(2)}/${part.inflow.toStringAsFixed(2)}').join(',')}',
+          '[SplitEdit] save partsCents='
+          '${savedParts.map((part) => '${part.outflowCents}/${part.inflowCents}').join(',')}',
         );
       } else {
         final index = _transactions.indexOf(original);
         if (index >= 0) {
-          _transactions[index] = draft;
-          _syncTransferMetadata(draft);
+          _mutateTransactions((list) {
+            list[index] = draft;
+            _syncTransferMetadata(list, draft);
+          });
           _selectedTransactions
             ..clear()
             ..add(draft);
@@ -1240,6 +1151,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       _editingSplitOriginal = null;
       _editingSplitKey = null;
     });
+    return true;
   }
 
   void _cycleFlag(Transaction transaction) {
@@ -1248,29 +1160,35 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final next = flags[(current < 0 ? 0 : current + 1) % flags.length];
     final index = _transactions.indexOf(transaction);
     if (index < 0) return;
-    setState(() => _transactions[index] = transaction.copyWith(flag: next));
+    setState(
+      () => _mutateTransactions(
+        (list) => list[index] = transaction.copyWith(flag: next),
+      ),
+    );
   }
 
-  double get _totalInflow =>
-      _transactions.fold(0, (sum, item) => sum + item.inflow);
-  double get _totalOutflow =>
-      _transactions.fold(0, (sum, item) => sum + item.outflow);
+  double _computeTotalInflow() =>
+      fromCents(_transactions.fold(0, (sum, item) => sum + item.inflowCents));
+  double _computeTotalOutflow() =>
+      fromCents(_transactions.fold(0, (sum, item) => sum + item.outflowCents));
   double get _netChange => _totalInflow - _totalOutflow;
 
-  Map<String, double> get _accountBalances {
-    final balances = <String, double>{};
+  Map<String, double> _computeAccountBalances() {
+    final balances = <String, int>{};
     for (final transaction in _transactions) {
       if (transaction.date.isAfter(DateTime.now())) continue;
       balances.update(
         transaction.account,
-        (value) => value + transaction.net,
-        ifAbsent: () => transaction.net,
+        (value) => value + transaction.netCents,
+        ifAbsent: () => transaction.netCents,
       );
     }
-    return balances;
+    return balances.map(
+      (account, cents) => MapEntry(account, fromCents(cents)),
+    );
   }
 
-  Map<AccountType, List<MapEntry<String, double>>> get _groupedBalances {
+  Map<AccountType, List<MapEntry<String, double>>> _computeGroupedBalances() {
     final grouped = <AccountType, List<MapEntry<String, double>>>{};
     for (final entry in _accountBalances.entries) {
       final type = classifyAccount(entry.key);
@@ -1317,10 +1235,10 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     return first.toLowerCase().compareTo(second.toLowerCase());
   }
 
-  Map<String, double> get _categoryOutflows {
-    final values = <String, double>{};
+  Map<String, double> _computeCategoryOutflows() {
+    final values = <String, int>{};
     for (final transaction in _transactions) {
-      if (transaction.outflow == 0) continue;
+      if (transaction.outflowCents == 0) continue;
       final name = transaction.categoryGroup.isEmpty
           ? (transaction.category.isEmpty
                 ? 'Χωρίς κατηγορία'
@@ -1328,14 +1246,14 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           : transaction.categoryGroup;
       values.update(
         name,
-        (value) => value + transaction.outflow,
-        ifAbsent: () => transaction.outflow,
+        (value) => value + transaction.outflowCents,
+        ifAbsent: () => transaction.outflowCents,
       );
     }
-    return values;
+    return values.map((name, cents) => MapEntry(name, fromCents(cents)));
   }
 
-  List<NetWorthPoint> get _netWorthPoints {
+  List<NetWorthPoint> _computeNetWorthPoints() {
     final relevant = _transactions.where((transaction) {
       return !transaction.date.isAfter(DateTime.now());
     }).toList();
@@ -1353,36 +1271,40 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
 
     // Rebuild each account's balance first. This preserves Starting Balance
     // rows and prevents unrelated accounts from masking negative balances.
-    final balances = <String, double>{};
+    final balances = <String, int>{};
     final points = <NetWorthPoint>[];
     for (
       var month = firstMonth;
       !month.isAfter(lastMonth);
       month = DateTime(month.year, month.month + 1)
     ) {
-      for (final transaction in monthlyChanges[month] ?? const []) {
+      for (final transaction
+          in monthlyChanges[month] ?? const <Transaction>[]) {
         balances.update(
           transaction.account,
-          (value) => value + transaction.net,
-          ifAbsent: () => transaction.net,
+          (value) => value + transaction.netCents,
+          ifAbsent: () => transaction.netCents,
         );
       }
 
-      var assets = 0.0;
-      var debts = 0.0;
+      var assetsCents = 0;
+      var debtsCents = 0;
       for (final entry in balances.entries) {
         // YNAB's All Accounts Net Worth includes receivables and inactive
         // accounts too; the sign of the reconstructed balance determines
         // whether it is an asset or a debt.
-        assets += math.max(0, entry.value);
-        debts += math.max(0, -entry.value);
+        if (entry.value > 0) {
+          assetsCents += entry.value;
+        } else {
+          debtsCents -= entry.value;
+        }
       }
       points.add(
         NetWorthPoint(
           month: month,
-          assets: assets,
-          debts: debts,
-          netWorth: assets - debts,
+          assets: fromCents(assetsCents),
+          debts: fromCents(debtsCents),
+          netWorth: fromCents(assetsCents - debtsCents),
         ),
       );
     }
@@ -1403,11 +1325,11 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         setState(() => _loading = false);
         return;
       }
-      final text = _registerFromZip(await file.readAsBytes());
-      final imported = _parseRegister(text);
+      final text = registerFromZip(await file.readAsBytes());
+      final imported = parseRegister(text);
       final preferences = await SharedPreferences.getInstance();
-      final importedExportDate = _exportDateFromFileName(file.name);
-      final currentExportDate = _parseExportDate(
+      final importedExportDate = exportDateFromFileName(file.name);
+      final currentExportDate = parseExportDate(
         preferences.getString('imported-export-date') ?? seedExportDate,
       );
       if (importedExportDate != null &&
@@ -1417,7 +1339,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           _loading = false;
           _error =
               'Το ZIP είναι παλαιότερο από τα ήδη φορτωμένα δεδομένα '
-              '(${_formatExportDate(currentExportDate)}). Δεν έγινε αντικατάσταση.';
+              '(${formatExportDate(currentExportDate)}). Δεν έγινε αντικατάσταση.';
         });
         return;
       }
@@ -1425,7 +1347,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       if (importedExportDate != null) {
         await preferences.setString(
           'imported-export-date',
-          _formatExportDate(importedExportDate),
+          formatExportDate(importedExportDate),
         );
       }
       setState(() {
@@ -1446,7 +1368,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   Future<void> _loadSeedRegister() async {
     try {
       final seedText = await rootBundle.loadString('data/private/register.csv');
-      final seedImported = _parseRegister(seedText);
+      final seedImported = parseRegister(seedText);
       if (!mounted) return;
       setState(() {
         _transactions = seedImported;
@@ -1462,7 +1384,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         // Native persistence is unavailable in widget tests and web fallback.
       }
       if (text == null) return;
-      final imported = _parseRegister(text);
+      final imported = parseRegister(text);
       if (!mounted) return;
       setState(() {
         _transactions = imported;
@@ -1475,17 +1397,6 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     }
   }
 
-  String _registerFromZip(List<int> bytes) {
-    final archive = ZipDecoder().decodeBytes(bytes);
-    final register = archive.files.where((file) {
-      return file.isFile && file.name.toLowerCase().endsWith('register.csv');
-    }).firstOrNull;
-    if (register == null) {
-      throw const FormatException('Το ZIP δεν περιέχει Register.csv.');
-    }
-    return utf8.decode(register.content);
-  }
-
   String? _firstAccount(List<Transaction> transactions) {
     final accounts = transactions.map((t) => t.account).toSet().toList()
       ..sort((first, second) {
@@ -1495,97 +1406,6 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         return _compareAccounts(first, second);
       });
     return accounts.isEmpty ? null : accounts.first;
-  }
-
-  DateTime? _exportDateFromFileName(String fileName) {
-    final match = RegExp(
-      r'as of (\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})',
-      caseSensitive: false,
-    ).firstMatch(fileName);
-    if (match == null) return null;
-    return _parseExportDate(
-      '${match.group(1)} ${match.group(2)}:${match.group(3)}',
-    );
-  }
-
-  DateTime? _parseExportDate(String value) {
-    try {
-      return DateFormat('yyyy-MM-dd HH:mm').parseStrict(value);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _formatExportDate(DateTime value) =>
-      DateFormat('yyyy-MM-dd HH:mm').format(value);
-
-  List<Transaction> _parseRegister(String rawText) {
-    final text = rawText.replaceFirst('\uFEFF', '');
-    final rows = Csv().decode(text);
-    if (rows.isEmpty) {
-      throw const FormatException('Το αρχείο δεν περιέχει γραμμές.');
-    }
-    final headers = rows.first.map((value) => value.toString().trim()).toList();
-    final index = {for (var i = 0; i < headers.length; i++) headers[i]: i};
-    const required = [
-      'Account',
-      'Date',
-      'Payee',
-      'Category Group',
-      'Category',
-      'Memo',
-      'Outflow',
-      'Inflow',
-      'Cleared',
-    ];
-    final missing = required
-        .where((header) => !index.containsKey(header))
-        .toList();
-    if (missing.isNotEmpty) {
-      throw FormatException('Δεν βρέθηκαν οι στήλες: ${missing.join(', ')}');
-    }
-    String value(List<dynamic> row, String key) =>
-        row[index[key]!].toString().trim();
-    final imported = <Transaction>[];
-    for (final row in rows.skip(1)) {
-      if (row.length < headers.length) {
-        continue;
-      }
-      final date = _parseDate(value(row, 'Date'));
-      if (date == null) continue;
-      imported.add(
-        Transaction(
-          account: value(row, 'Account'),
-          flag: value(row, 'Flag'),
-          date: date,
-          payee: value(row, 'Payee'),
-          category: value(row, 'Category'),
-          categoryGroup: value(row, 'Category Group'),
-          memo: value(row, 'Memo'),
-          outflow: _parseMoney(value(row, 'Outflow')),
-          inflow: _parseMoney(value(row, 'Inflow')),
-          cleared: value(row, 'Cleared'),
-        ),
-      );
-    }
-    imported.sort((a, b) => b.date.compareTo(a.date));
-    return imported;
-  }
-
-  DateTime? _parseDate(String value) {
-    for (final pattern in ['dd/MM/yyyy', 'd/M/yyyy', 'yyyy-MM-dd']) {
-      try {
-        return DateFormat(pattern).parseStrict(value);
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  double _parseMoney(String value) {
-    var normalized = value.replaceAll('€', '').replaceAll(' ', '').trim();
-    if (normalized.isEmpty) return 0;
-    normalized = normalized.replaceAll(',', '');
-    return double.tryParse(normalized) ?? 0;
   }
 
   void _clearFilters() {
@@ -1685,23 +1505,26 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         : 'Cleared';
     setState(() {
       final updated = transaction.copyWith(cleared: nextStatus);
-      _transactions[index] = updated;
-      _syncTransferMetadata(updated);
+      _mutateTransactions((list) {
+        list[index] = updated;
+        _syncTransferMetadata(list, updated);
+      });
     });
   }
 
-  void _syncTransferMetadata(Transaction source) {
+  /// Mirrors [source]'s shared fields onto its linked transfer in [list].
+  void _syncTransferMetadata(List<Transaction> list, Transaction source) {
     final linkId = source.transferLinkId;
     if (linkId == null) return;
-    for (var index = 0; index < _transactions.length; index++) {
-      final item = _transactions[index];
+    for (var index = 0; index < list.length; index++) {
+      final item = list[index];
       if (item.transferLinkId == linkId && item != source) {
-        _transactions[index] = item.copyWith(
+        list[index] = item.copyWith(
           date: source.date,
           memo: source.memo,
           cleared: source.cleared,
-          outflow: source.inflow,
-          inflow: source.outflow,
+          outflowCents: source.inflowCents,
+          inflowCents: source.outflowCents,
         );
       }
     }
@@ -1711,23 +1534,46 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final showHeader =
         !(_section == 2 && _reportMode == 1) &&
         !(_section == 1 && _selectedAccount != null);
-    return CustomScrollView(
+    final horizontalPadding = wide ? 38.0 : 18.0;
+    final scrollView = CustomScrollView(
       slivers: [
         if (showHeader)
           SliverToBoxAdapter(
             child: _Header(onImport: _importRegister, loading: _loading),
           ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(wide ? 38 : 18, 24, wide ? 38 : 18, 32),
-          sliver: SliverToBoxAdapter(
-            child: _section == 0
-                ? _buildDashboard()
-                : _section == 1
-                ? _buildTransactions()
-                : _buildReports(),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            24,
+            horizontalPadding,
+            32,
           ),
+          sliver: _section == 1
+              ? SliverMainAxisGroup(slivers: _buildTransactionSlivers())
+              : SliverToBoxAdapter(
+                  child: _section == 0 ? _buildDashboard() : _buildReports(),
+                ),
         ),
       ],
+    );
+    if (_section != 1) return scrollView;
+    // The transaction grid has fixed column widths; on narrow windows the
+    // whole page scrolls sideways so the vertical list can stay lazy.
+    final minWidth = _gridWidth(_columnWidths) + horizontalPadding * 2;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= minWidth) return scrollView;
+        return Scrollbar(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: minWidth,
+              height: constraints.maxHeight,
+              child: scrollView,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1799,8 +1645,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     );
   }
 
-  Widget _buildTransactions() {
-    if (_selectedAccount != null) return _buildAccountPage();
+  List<Widget> _buildTransactionSlivers() {
+    if (_selectedAccount != null) return _buildAccountSlivers();
     final transactions = _filteredTransactions;
     final futureTransactions = transactions
         .where((transaction) => transaction.date.isAfter(DateTime.now()))
@@ -1808,163 +1654,175 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final pastTransactions = transactions
         .where((transaction) => !transaction.date.isAfter(DateTime.now()))
         .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _PageTitle(
-          title: 'Συναλλαγές',
-          subtitle: 'Αναζήτηση και έλεγχος του ιστορικού σου.',
-        ),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 280,
-              child: TextField(
-                controller: _searchController,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Αναζήτηση...',
+            const _PageTitle(
+              title: 'Συναλλαγές',
+              subtitle: 'Αναζήτηση και έλεγχος του ιστορικού σου.',
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Αναζήτηση...',
+                    ),
+                  ),
                 ),
+                _FilterDropdown(
+                  label: 'Λογαριασμός',
+                  value: _selectedAccount,
+                  values: _accounts,
+                  onChanged: (value) =>
+                      setState(() => _selectedAccount = value),
+                ),
+                _FilterDropdown(
+                  label: 'Κατηγορία',
+                  value: _selectedCategory,
+                  values: _categories,
+                  onChanged: (value) =>
+                      setState(() => _selectedCategory = value),
+                ),
+                if (_searchController.text.isNotEmpty ||
+                    _selectedAccount != null ||
+                    _selectedCategory != null)
+                  OutlinedButton.icon(
+                    onPressed: _clearFilters,
+                    icon: const Icon(Icons.clear),
+                    label: const Text('Καθαρισμός'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (_error != null) _ErrorBanner(message: _error!),
+            if (_selectedTransactions.isNotEmpty)
+              _SelectionActionBar(
+                count: _selectedTransactions.length,
+                onClear: _clearSelection,
               ),
-            ),
-            _FilterDropdown(
-              label: 'Λογαριασμός',
-              value: _selectedAccount,
-              values: _accounts,
-              onChanged: (value) => setState(() => _selectedAccount = value),
-            ),
-            _FilterDropdown(
-              label: 'Κατηγορία',
-              value: _selectedCategory,
-              values: _categories,
-              onChanged: (value) => setState(() => _selectedCategory = value),
-            ),
-            if (_searchController.text.isNotEmpty ||
-                _selectedAccount != null ||
-                _selectedCategory != null)
-              OutlinedButton.icon(
-                onPressed: _clearFilters,
-                icon: const Icon(Icons.clear),
-                label: const Text('Καθαρισμός'),
-              ),
+            const SizedBox(height: 10),
           ],
         ),
-        const SizedBox(height: 14),
-        if (_error != null) _ErrorBanner(message: _error!),
-        if (_selectedTransactions.isNotEmpty)
-          _SelectionActionBar(
-            count: _selectedTransactions.length,
-            onClear: _clearSelection,
-          ),
-        const SizedBox(height: 10),
-        if (transactions.isEmpty)
-          const Card(
+      ),
+      if (transactions.isEmpty)
+        const SliverToBoxAdapter(
+          child: Card(
             child: Padding(
               padding: EdgeInsets.all(30),
               child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
             ),
           ),
-        if (futureTransactions.isNotEmpty) ...[
-          _TransactionGroupHeader(
+        ),
+      if (futureTransactions.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: _TransactionGroupHeader(
             title: 'Μελλοντικές συναλλαγές',
             count: futureTransactions.length,
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
                 _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),
           ),
-          if (!_futureTransactionsCollapsed)
-            Card(
-              child: _TransactionTable(
-                transactions: futureTransactions,
-                currency: _currency,
-                dateFormat: _dateFormat,
-                onStatusChanged: _toggleTransactionCleared,
-                columnWidths: _columnWidths,
-                onColumnWidthChanged: _setColumnWidth,
-                sortColumnIndex: _transactionSortColumn,
-                sortAscending: _transactionSortAscending,
-                onSort: _sortTransactions,
-                selectedTransactions: _selectedTransactions,
-                onTransactionSelected: _setTransactionSelected,
-                onSplitSelected: _setSplitSelected,
-                onFlagPressed: _cycleFlag,
-                collapsedSplits: _collapsedSplits,
-                onSplitToggled: _setSplitCollapsed,
-                scheduled: true,
-                transactionImages: _transactionImages,
-                onImageDoubleTap: _pickTransactionImage,
-                onContextMenu: _showTransactionMenu,
-                editingTransaction: _editingDraft,
-                onEdit: _beginInlineEdit,
-                editingSplitKey: _editingSplitKey,
-                editingSplitDraft: _editingSplitDraft,
-                onEditChanged: _updateInlineEdit,
-                onEditSave: _saveInlineEdit,
-                onEditCancel: _cancelInlineEdit,
-                highlightEditing: false,
-                availableCategories: _categories,
-                availablePayees: _payees,
-                onEditSplitAmount: _updateInlineSplitAmount,
-                onEditAddSplit: _addInlineSplit,
-                onNewDatePressed: _pickNewDate,
-              ),
-            ),
-          const SizedBox(height: 12),
-        ],
-        if (pastTransactions.isNotEmpty)
-          Card(
-            child: _TransactionTable(
-              transactions: pastTransactions,
-              currency: _currency,
-              dateFormat: _dateFormat,
-              onStatusChanged: _toggleTransactionCleared,
-              columnWidths: _columnWidths,
-              onColumnWidthChanged: _setColumnWidth,
-              sortColumnIndex: _transactionSortColumn,
-              sortAscending: _transactionSortAscending,
-              onSort: _sortTransactions,
-              selectedTransactions: _selectedTransactions,
-              onTransactionSelected: _setTransactionSelected,
-              onSplitSelected: _setSplitSelected,
-              onFlagPressed: _cycleFlag,
-              collapsedSplits: _collapsedSplits,
-              onSplitToggled: _setSplitCollapsed,
-              scheduled: false,
-              transactionImages: _transactionImages,
-              onImageDoubleTap: _pickTransactionImage,
-              onContextMenu: _showTransactionMenu,
-              editingTransaction: _editingDraft,
-              onEdit: _beginInlineEdit,
-              editingSplitKey: _editingSplitKey,
-              editingSplitDraft: _editingSplitDraft,
-              onEditChanged: _updateInlineEdit,
-              onEditSave: _saveInlineEdit,
-              onEditCancel: _cancelInlineEdit,
-              highlightEditing: false,
-              availableCategories: _categories,
-              availablePayees: _payees,
-              onEditSplitAmount: _updateInlineSplitAmount,
-              onEditAddSplit: _addInlineSplit,
-              onNewDatePressed: _pickNewDate,
-            ),
+        ),
+        if (!_futureTransactionsCollapsed)
+          _TransactionTable(
+            transactions: futureTransactions,
+            currency: _currency,
+            dateFormat: _dateFormat,
+            onStatusChanged: _toggleTransactionCleared,
+            columnWidths: _columnWidths,
+            onColumnWidthChanged: _setColumnWidth,
+            sortColumnIndex: _transactionSortColumn,
+            sortAscending: _transactionSortAscending,
+            onSort: _sortTransactions,
+            selectedTransactions: _selectedTransactions,
+            onTransactionSelected: _setTransactionSelected,
+            onSplitSelected: _setSplitSelected,
+            onFlagPressed: _cycleFlag,
+            collapsedSplits: _collapsedSplits,
+            onSplitToggled: _setSplitCollapsed,
+            scheduled: true,
+            transactionImages: _transactionImages,
+            onImageDoubleTap: _pickTransactionImage,
+            onContextMenu: _showTransactionMenu,
+            editingTransaction: _editingDraft,
+            onEdit: _requestInlineEdit,
+            editingSplitKey: _editingSplitKey,
+            editingSplitDraft: _editingSplitDraft,
+            onEditChanged: _updateInlineEdit,
+            onEditSave: _saveInlineEdit,
+            onEditCancel: _cancelInlineEdit,
+            highlightEditing: false,
+            availableCategories: _categories,
+            availablePayees: _payees,
+            onEditSplitAmount: _updateInlineSplitAmount,
+            onEditAddSplit: _addInlineSplit,
+            onNewDatePressed: _pickNewDate,
+            editVersion: _editVersion,
+            editingDirty: _isEditDirty,
           ),
-        if (transactions.isNotEmpty)
-          Padding(
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+      if (pastTransactions.isNotEmpty)
+        _TransactionTable(
+          transactions: pastTransactions,
+          currency: _currency,
+          dateFormat: _dateFormat,
+          onStatusChanged: _toggleTransactionCleared,
+          columnWidths: _columnWidths,
+          onColumnWidthChanged: _setColumnWidth,
+          sortColumnIndex: _transactionSortColumn,
+          sortAscending: _transactionSortAscending,
+          onSort: _sortTransactions,
+          selectedTransactions: _selectedTransactions,
+          onTransactionSelected: _setTransactionSelected,
+          onSplitSelected: _setSplitSelected,
+          onFlagPressed: _cycleFlag,
+          collapsedSplits: _collapsedSplits,
+          onSplitToggled: _setSplitCollapsed,
+          scheduled: false,
+          transactionImages: _transactionImages,
+          onImageDoubleTap: _pickTransactionImage,
+          onContextMenu: _showTransactionMenu,
+          editingTransaction: _editingDraft,
+          onEdit: _requestInlineEdit,
+          editingSplitKey: _editingSplitKey,
+          editingSplitDraft: _editingSplitDraft,
+          onEditChanged: _updateInlineEdit,
+          onEditSave: _saveInlineEdit,
+          onEditCancel: _cancelInlineEdit,
+          highlightEditing: false,
+          availableCategories: _categories,
+          availablePayees: _payees,
+          onEditSplitAmount: _updateInlineSplitAmount,
+          onEditAddSplit: _addInlineSplit,
+          onNewDatePressed: _pickNewDate,
+          editVersion: _editVersion,
+          editingDirty: _isEditDirty,
+        ),
+      if (transactions.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               '${transactions.length} από ${_transactions.length} συναλλαγών',
               style: TextStyle(color: Colors.blueGrey.shade600),
             ),
           ),
-      ],
-    );
+        ),
+    ];
   }
 
-  Widget _buildAccountPage() {
+  List<Widget> _buildAccountSlivers() {
     final account = _selectedAccount!;
     final transactions = _filteredTransactions;
     final current = transactions
@@ -1973,245 +1831,261 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     final future = transactions
         .where((transaction) => transaction.date.isAfter(DateTime.now()))
         .toList();
-    final cleared = current
+    final clearedCents = current
         .where(
           (transaction) =>
               transaction.cleared.toLowerCase() == 'cleared' ||
               transaction.cleared.toLowerCase() == 'reconciled',
         )
-        .fold<double>(0, (sum, transaction) => sum + transaction.net);
-    final working = current.fold<double>(
+        .fold<int>(0, (sum, transaction) => sum + transaction.netCents);
+    final workingCents = current.fold<int>(
       0,
-      (sum, transaction) => sum + transaction.net,
+      (sum, transaction) => sum + transaction.netCents,
     );
-    final uncleared = working - cleared;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    final uncleared = fromCents(workingCents - clearedCents);
+    final cleared = fromCents(clearedCents);
+    final working = fromCents(workingCents);
+    return [
+      SliverToBoxAdapter(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        account,
-                        style: const TextStyle(
-                          fontSize: 25,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF102A43),
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            account,
+                            style: const TextStyle(
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF102A43),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.star_border,
+                            color: Colors.blueGrey.shade400,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Icon(Icons.star_border, color: Colors.blueGrey.shade400),
+                      const SizedBox(height: 6),
+                      Text(
+                        accountTypeLabel(classifyAccount(account)),
+                        style: TextStyle(color: Colors.blueGrey.shade600),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    accountTypeLabel(classifyAccount(account)),
-                    style: TextStyle(color: Colors.blueGrey.shade600),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {},
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Επεξεργασία'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: () {}, child: const Text('Reconcile')),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _AccountBalanceMetric(
+                        label: 'Cleared Balance',
+                        value: _currency.format(cleared),
+                      ),
+                      const _BalanceOperator(operator: '+'),
+                      _AccountBalanceMetric(
+                        label: 'Uncleared Balance',
+                        value: _currency.format(uncleared),
+                      ),
+                      const _BalanceOperator(operator: '='),
+                      _AccountBalanceMetric(
+                        label: 'Working Balance',
+                        value: _currency.format(working),
+                        emphasized: true,
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Επεξεργασία'),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(onPressed: () {}, child: const Text('Reconcile')),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _AccountBalanceMetric(
-                    label: 'Cleared Balance',
-                    value: _currency.format(cleared),
-                  ),
-                  const _BalanceOperator(operator: '+'),
-                  _AccountBalanceMetric(
-                    label: 'Uncleared Balance',
-                    value: _currency.format(uncleared),
-                  ),
-                  const _BalanceOperator(operator: '='),
-                  _AccountBalanceMetric(
-                    label: 'Working Balance',
-                    value: _currency.format(working),
-                    emphasized: true,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton.icon(
-              onPressed: _beginAddTransaction,
-              icon: const Icon(Icons.add),
-              label: const Text('Προσθήκη συναλλαγής'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _loading ? null : _importRegister,
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Import ZIP'),
-            ),
-            TextButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.undo),
-              label: const Text('Undo'),
-            ),
-            TextButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.redo),
-              label: const Text('Redo'),
-            ),
-            OutlinedButton.icon(
-              onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
-              icon: Icon(
-                _splitKeys.isNotEmpty &&
-                        _splitKeys.every(_collapsedSplits.contains)
-                    ? Icons.unfold_more
-                    : Icons.unfold_less,
-              ),
-              label: Text(
-                _splitKeys.isNotEmpty &&
-                        _splitKeys.every(_collapsedSplits.contains)
-                    ? 'Expand splits'
-                    : 'Collapse splits',
-              ),
-            ),
-            SizedBox(
-              width: 250,
-              child: TextField(
-                controller: _searchController,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Αναζήτηση λογαριασμού...',
-                  isDense: true,
                 ),
               ),
             ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: _beginAddTransaction,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Προσθήκη συναλλαγής'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _loading ? null : _importRegister,
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Import ZIP'),
+                ),
+                TextButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.undo),
+                  label: const Text('Undo'),
+                ),
+                TextButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.redo),
+                  label: const Text('Redo'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
+                  icon: Icon(
+                    _splitKeys.isNotEmpty &&
+                            _splitKeys.every(_collapsedSplits.contains)
+                        ? Icons.unfold_more
+                        : Icons.unfold_less,
+                  ),
+                  label: Text(
+                    _splitKeys.isNotEmpty &&
+                            _splitKeys.every(_collapsedSplits.contains)
+                        ? 'Expand splits'
+                        : 'Collapse splits',
+                  ),
+                ),
+                SizedBox(
+                  width: 250,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Αναζήτηση λογαριασμού...',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_error != null) _ErrorBanner(message: _error!),
+            if (_selectedTransactions.isNotEmpty)
+              _SelectionActionBar(
+                count: _selectedTransactions.length,
+                onClear: _clearSelection,
+              ),
           ],
         ),
-        const SizedBox(height: 16),
-        if (_error != null) _ErrorBanner(message: _error!),
-        if (_selectedTransactions.isNotEmpty)
-          _SelectionActionBar(
-            count: _selectedTransactions.length,
-            onClear: _clearSelection,
-          ),
-        if (future.isNotEmpty) ...[
-          _TransactionGroupHeader(
+      ),
+      if (future.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: _TransactionGroupHeader(
             title: 'Μελλοντικές συναλλαγές',
             count: future.length,
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
                 _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),
           ),
-          if (!_futureTransactionsCollapsed)
-            Card(
-              child: _TransactionTable(
-                transactions: future,
-                currency: _currency,
-                dateFormat: _dateFormat,
-                onStatusChanged: _toggleTransactionCleared,
-                columnWidths: _columnWidths,
-                onColumnWidthChanged: _setColumnWidth,
-                sortColumnIndex: _transactionSortColumn,
-                sortAscending: _transactionSortAscending,
-                onSort: _sortTransactions,
-                selectedTransactions: _selectedTransactions,
-                onTransactionSelected: _setTransactionSelected,
-                onSplitSelected: _setSplitSelected,
-                onFlagPressed: _cycleFlag,
-                collapsedSplits: _collapsedSplits,
-                onSplitToggled: _setSplitCollapsed,
-                scheduled: true,
-                transactionImages: _transactionImages,
-                onImageDoubleTap: _pickTransactionImage,
-                onContextMenu: _showTransactionMenu,
-                editingTransaction: _editingDraft,
-                onEdit: _beginInlineEdit,
-                editingSplitKey: _editingSplitKey,
-                editingSplitDraft: _editingSplitDraft,
-                onEditChanged: _updateInlineEdit,
-                onEditSave: _saveInlineEdit,
-                onEditCancel: _cancelInlineEdit,
-                highlightEditing: false,
-                availableCategories: _categories,
-                availablePayees: _payees,
-                onEditSplitAmount: _updateInlineSplitAmount,
-                onEditAddSplit: _addInlineSplit,
-                onNewDatePressed: _pickNewDate,
-              ),
-            ),
-          const SizedBox(height: 12),
-        ],
-        if (current.isEmpty && !_isCreatingTransaction)
-          const Card(
+        ),
+        if (!_futureTransactionsCollapsed)
+          _TransactionTable(
+            transactions: future,
+            currency: _currency,
+            dateFormat: _dateFormat,
+            onStatusChanged: _toggleTransactionCleared,
+            columnWidths: _columnWidths,
+            onColumnWidthChanged: _setColumnWidth,
+            sortColumnIndex: _transactionSortColumn,
+            sortAscending: _transactionSortAscending,
+            onSort: _sortTransactions,
+            selectedTransactions: _selectedTransactions,
+            onTransactionSelected: _setTransactionSelected,
+            onSplitSelected: _setSplitSelected,
+            onFlagPressed: _cycleFlag,
+            collapsedSplits: _collapsedSplits,
+            onSplitToggled: _setSplitCollapsed,
+            scheduled: true,
+            transactionImages: _transactionImages,
+            onImageDoubleTap: _pickTransactionImage,
+            onContextMenu: _showTransactionMenu,
+            editingTransaction: _editingDraft,
+            onEdit: _requestInlineEdit,
+            editingSplitKey: _editingSplitKey,
+            editingSplitDraft: _editingSplitDraft,
+            onEditChanged: _updateInlineEdit,
+            onEditSave: _saveInlineEdit,
+            onEditCancel: _cancelInlineEdit,
+            highlightEditing: false,
+            availableCategories: _categories,
+            availablePayees: _payees,
+            onEditSplitAmount: _updateInlineSplitAmount,
+            onEditAddSplit: _addInlineSplit,
+            onNewDatePressed: _pickNewDate,
+            editVersion: _editVersion,
+            editingDirty: _isEditDirty,
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+      if (current.isEmpty && !_isCreatingTransaction)
+        const SliverToBoxAdapter(
+          child: Card(
             child: Padding(
               padding: EdgeInsets.all(30),
               child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
             ),
-          )
-        else
-          Card(
-            child: _TransactionTable(
-              transactions: current,
-              currency: _currency,
-              dateFormat: _dateFormat,
-              onStatusChanged: _toggleTransactionCleared,
-              columnWidths: _columnWidths,
-              onColumnWidthChanged: _setColumnWidth,
-              sortColumnIndex: _transactionSortColumn,
-              sortAscending: _transactionSortAscending,
-              onSort: _sortTransactions,
-              selectedTransactions: _selectedTransactions,
-              onTransactionSelected: _setTransactionSelected,
-              onSplitSelected: _setSplitSelected,
-              onFlagPressed: _cycleFlag,
-              collapsedSplits: _collapsedSplits,
-              onSplitToggled: _setSplitCollapsed,
-              scheduled: false,
-              transactionImages: _transactionImages,
-              onImageDoubleTap: _pickTransactionImage,
-              onContextMenu: _showTransactionMenu,
-              editingTransaction: _editingDraft,
-              onEdit: _beginInlineEdit,
-              editingSplitKey: _editingSplitKey,
-              editingSplitDraft: _editingSplitDraft,
-              onEditChanged: _updateInlineEdit,
-              onEditSave: _saveInlineEdit,
-              onEditCancel: _cancelInlineEdit,
-              highlightEditing: false,
-              availableCategories: _categories,
-              availablePayees: _payees,
-              onEditSplitAmount: _updateInlineSplitAmount,
-              onEditAddSplit: _addInlineSplit,
-              showNewTransaction: true,
-              onNewDatePressed: _pickNewDate,
-              onNewCategoryPressed: _chooseNewCategory,
-            ),
           ),
-      ],
-    );
+        )
+      else
+        _TransactionTable(
+          transactions: current,
+          currency: _currency,
+          dateFormat: _dateFormat,
+          onStatusChanged: _toggleTransactionCleared,
+          columnWidths: _columnWidths,
+          onColumnWidthChanged: _setColumnWidth,
+          sortColumnIndex: _transactionSortColumn,
+          sortAscending: _transactionSortAscending,
+          onSort: _sortTransactions,
+          selectedTransactions: _selectedTransactions,
+          onTransactionSelected: _setTransactionSelected,
+          onSplitSelected: _setSplitSelected,
+          onFlagPressed: _cycleFlag,
+          collapsedSplits: _collapsedSplits,
+          onSplitToggled: _setSplitCollapsed,
+          scheduled: false,
+          transactionImages: _transactionImages,
+          onImageDoubleTap: _pickTransactionImage,
+          onContextMenu: _showTransactionMenu,
+          editingTransaction: _editingDraft,
+          onEdit: _requestInlineEdit,
+          editingSplitKey: _editingSplitKey,
+          editingSplitDraft: _editingSplitDraft,
+          onEditChanged: _updateInlineEdit,
+          onEditSave: _saveInlineEdit,
+          onEditCancel: _cancelInlineEdit,
+          highlightEditing: false,
+          availableCategories: _categories,
+          availablePayees: _payees,
+          onEditSplitAmount: _updateInlineSplitAmount,
+          onEditAddSplit: _addInlineSplit,
+          showNewTransaction: true,
+          onNewDatePressed: _pickNewDate,
+          editVersion: _editVersion,
+          editingDirty: _isEditDirty,
+          onNewCategoryPressed: _chooseNewCategory,
+        ),
+    ];
   }
 
   Widget _buildReports() {
@@ -3160,6 +3034,8 @@ class _TransactionTable extends StatelessWidget {
     this.onNewDatePressed,
     this.onNewCategoryPressed,
     this.availablePayees = const [],
+    this.editVersion = 0,
+    this.editingDirty = false,
   });
   final List<Transaction> transactions;
   final NumberFormat currency;
@@ -3197,6 +3073,17 @@ class _TransactionTable extends StatelessWidget {
   final bool showNewTransaction;
   final VoidCallback? onNewDatePressed;
   final VoidCallback? onNewCategoryPressed;
+  final int editVersion;
+
+  /// The edited row has unsaved changes: show its Save/Cancel footer.
+  final bool editingDirty;
+
+  // Click state shared by the grid: the anchor row for Shift+click ranges and
+  // the last plain click, used to detect double clicks without a gesture
+  // recognizer (which would delay every single click).
+  static String? _anchorKey;
+  static String? _lastClickKey;
+  static DateTime? _lastClickTime;
 
   List<_TransactionDisplayRow> _displayRows() {
     final rows = <_TransactionDisplayRow>[];
@@ -3255,15 +3142,17 @@ class _TransactionTable extends StatelessWidget {
       final parentMemo = children
           .map((child) => _displaySplitMemo(child.memo))
           .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
-      final totalInflow = children.fold<double>(
+      final totalInflow = children.fold<int>(
         0,
-        (sum, transaction) => sum + transaction.inflow,
+        (sum, transaction) => sum + transaction.inflowCents,
       );
-      final totalOutflow = children.fold<double>(
+      final totalOutflow = children.fold<int>(
         0,
-        (sum, transaction) => sum + transaction.outflow,
+        (sum, transaction) => sum + transaction.outflowCents,
       );
       final parent = Transaction(
+        // Stable id so the synthesized parent row is the same across builds.
+        id: 'split:$key',
         account: first.account,
         flag: first.flag,
         date: first.date,
@@ -3271,8 +3160,8 @@ class _TransactionTable extends StatelessWidget {
         category: 'Split (Multiple Categories)...',
         categoryGroup: '',
         memo: parentMemo,
-        outflow: totalOutflow,
-        inflow: totalInflow,
+        outflowCents: totalOutflow,
+        inflowCents: totalInflow,
         cleared: children.every((item) => item.cleared == 'Reconciled')
             ? 'Reconciled'
             : children.every((item) => item.cleared == 'Cleared')
@@ -3297,188 +3186,250 @@ class _TransactionTable extends StatelessWidget {
     return orderedIndexes.map((index) => rows[index]).toList();
   }
 
-  List<_TransactionDisplayRow> _renderRows() {
-    final rendered = <_TransactionDisplayRow>[];
-    for (final row in _displayRows()) {
-      rendered.add(row);
-      if (row.isSplit && !row.collapsed) {
-        rendered.addAll(
-          row.children!.map(
-            (child) => _TransactionDisplayRow(
-              child,
-              childOnly: true,
-              splitKey: row.splitKey,
+  /// Every grid row in display order: parents, expanded split children and
+  /// editor footers. Only the rows on screen are built into widgets.
+  List<_GridEntry> _gridEntries() {
+    final entries = <_GridEntry>[];
+    final editingIsNew =
+        showNewTransaction &&
+        editingTransaction != null &&
+        !transactions.contains(editingTransaction);
+    for (final displayRow in _displayRows()) {
+      final isEditingRow = editingTransaction == displayRow.transaction;
+      entries.add(
+        _GridEntry(
+          displayRow.toDataRow(
+            columnWidths: columnWidths,
+            dateFormat: dateFormat,
+            currency: currency,
+            onStatusChanged: onStatusChanged,
+            onFlagPressed: onFlagPressed,
+            transactionImages: transactionImages,
+            onImageDoubleTap: onImageDoubleTap,
+            onContextMenu: onContextMenu,
+            editingTransaction: editingTransaction,
+            editingSplitKey: editingSplitKey,
+            highlightEditing: displayRow.isSplit && isEditingRow,
+            onEditChanged: onEditChanged,
+            onEditSave: onEditSave,
+            onEditCancel: onEditCancel,
+            availableCategories: availableCategories,
+            availablePayees: availablePayees,
+            onEditSplitAmount: onEditSplitAmount,
+            isNewTransaction: editingIsNew && isEditingRow,
+            onNewDatePressed: onNewDatePressed,
+            onNewCategoryPressed: onNewCategoryPressed,
+            selected: displayRow.isSplit
+                ? displayRow.children!.every(selectedTransactions.contains)
+                : selectedTransactions.contains(displayRow.transaction),
+            onSelected: (selected) => displayRow.isSplit
+                ? onSplitSelected(displayRow.children!, selected)
+                : onTransactionSelected(displayRow.transaction, selected),
+            enabled: true,
+            onSplitToggled: displayRow.isSplit
+                ? () => onSplitToggled(
+                    displayRow.splitKey!,
+                    !displayRow.collapsed,
+                  )
+                : null,
+            editVersion: editVersion,
+          ),
+          source: displayRow,
+          editTarget: displayRow,
+        ),
+      );
+      if (!displayRow.isSplit || displayRow.collapsed) {
+        if (isEditingRow && (editingIsNew || editingDirty)) {
+          entries.addAll(
+            _newEditFooterRows(
+              onSave: onEditSave,
+              onCancel: onEditCancel,
+            ).map((row) => _GridEntry(row, spans: const {6: 3})),
+          );
+        }
+        continue;
+      }
+      for (final child in displayRow.children!) {
+        final childRow = _TransactionDisplayRow(
+          child,
+          childOnly: true,
+          splitKey: displayRow.splitKey,
+        );
+        entries.add(
+          _GridEntry(
+            childRow.toDataRow(
+              columnWidths: columnWidths,
+              currency: currency,
+              dateFormat: dateFormat,
+              onStatusChanged: onStatusChanged,
+              onFlagPressed: onFlagPressed,
+              transactionImages: transactionImages,
+              onImageDoubleTap: onImageDoubleTap,
+              onContextMenu: onContextMenu,
+              editingTransaction: editingTransaction,
+              editingSplitKey: editingSplitKey,
+              highlightEditing: isEditingRow,
+              onEditChanged: onEditChanged,
+              onEditSave: onEditSave,
+              onEditCancel: onEditCancel,
+              availableCategories: availableCategories,
+              availablePayees: availablePayees,
+              onEditSplitAmount: onEditSplitAmount,
+              isNewTransaction: false,
+              onNewDatePressed: null,
+              onNewCategoryPressed: null,
+              selected: selectedTransactions.contains(child),
+              onSelected: (selected) => onTransactionSelected(child, selected),
+              enabled: true,
+              onSplitToggled: null,
+              editVersion: editVersion,
+            ),
+            source: childRow,
+            // Editing a split part edits the whole split from its parent row.
+            editTarget: displayRow,
+          ),
+        );
+      }
+      if (editingSplitKey == displayRow.splitKey) {
+        entries.addAll(
+          _splitEditFooterRows(
+            columnWidths: columnWidths,
+            parent: displayRow.transaction,
+            parts: displayRow.children!,
+            onAddSplit: onEditAddSplit,
+            onSave: onEditSave,
+            onCancel: onEditCancel,
+          ).indexed.map(
+            // The second footer row holds Save/Cancel, which need room.
+            (item) => _GridEntry(
+              item.$2,
+              spans: item.$1 == 1 ? const {6: 3} : const {},
             ),
           ),
         );
       }
     }
-    return rendered;
+    return entries;
+  }
+
+  static String _rowKey(_TransactionDisplayRow row) =>
+      '${row.transaction.id}|${row.childOnly}';
+
+  /// Plain click: edits (double click, or switching while editing).
+  /// Ctrl+click toggles selection; Shift+click selects from the anchor row.
+  void _handleRowClick(List<_GridEntry> entries, int index) {
+    final entry = entries[index];
+    final source = entry.source;
+    if (source == null) return;
+    final key = _rowKey(source);
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed) {
+      final anchor = entries.indexWhere(
+        (item) => item.source != null && _rowKey(item.source!) == _anchorKey,
+      );
+      if (anchor >= 0) {
+        final from = math.min(anchor, index);
+        final to = math.max(anchor, index);
+        for (final item in entries.sublist(from, to + 1)) {
+          if (!item.row.selected) item.row.onSelectChanged?.call(true);
+        }
+        return;
+      }
+    }
+    if (keyboard.isShiftPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed) {
+      entry.row.onSelectChanged?.call(!entry.row.selected);
+      _anchorKey = key;
+      return;
+    }
+    final now = DateTime.now();
+    final previous = _lastClickTime;
+    final isDoubleClick =
+        _lastClickKey == key &&
+        previous != null &&
+        now.difference(previous) <= const Duration(milliseconds: 500);
+    _lastClickKey = isDoubleClick ? null : key;
+    _lastClickTime = isDoubleClick ? null : now;
+    if (isDoubleClick || editingTransaction != null) {
+      final target = entry.editTarget ?? source;
+      onEdit(target.transaction, target.splitKey);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scrollbar(
-    thumbVisibility: false,
-    interactive: true,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Listener(
-        onPointerDown: (event) {
-          if (event.buttons != kSecondaryMouseButton) return;
-          final rowIndex = ((event.localPosition.dy - 34) / 34).floor();
-          final rows = _renderRows();
-          if (rowIndex < 0 || rowIndex >= rows.length) return;
-          final row = rows[rowIndex];
-          onContextMenu(event.position, row.transaction, row.children);
-        },
-        child: GestureDetector(
-          onDoubleTapDown: (details) {
-            final rowIndex = ((details.localPosition.dy - 34) / 34).floor();
-            final rows = _renderRows();
-            if (rowIndex < 0 || rowIndex >= rows.length) return;
-            onEdit(rows[rowIndex].transaction, rows[rowIndex].splitKey);
-          },
-          child: DataTable(
-            headingRowHeight: 34,
-            dataRowMinHeight: 34,
-            dataRowMaxHeight: 34,
-            horizontalMargin: 8,
-            columnSpacing: 12,
-            checkboxHorizontalMargin: 8,
-            dataRowColor: scheduled
-                ? const MaterialStatePropertyAll(Color(0xFFFBF8F0))
-                : null,
-            headingRowColor: scheduled
-                ? const MaterialStatePropertyAll(Color(0xFFF3F0E7))
-                : null,
-            sortColumnIndex: sortColumnIndex,
-            sortAscending: sortAscending,
-            columns: [
-              DataColumn(label: _iconColumnHeader(0, Icons.flag_outlined)),
-              DataColumn(label: _iconColumnHeader(1, Icons.image_outlined)),
-              DataColumn(label: _columnHeader(2, 'Ημερομηνία')),
-              DataColumn(label: _columnHeader(3, 'Πληρωτής / Έμπορος')),
-              DataColumn(label: _columnHeader(4, 'Κατηγορία')),
-              DataColumn(label: _columnHeader(5, 'Memo')),
-              DataColumn(label: _columnHeader(6, 'Outflow')),
-              DataColumn(label: _columnHeader(7, 'Inflow')),
-              DataColumn(label: _columnHeader(8, 'Κατάσταση')),
-            ],
-            rows: _displayRows().expand((displayRow) {
-              final parent = displayRow.toDataRow(
-                columnWidths: columnWidths,
-                dateFormat: dateFormat,
-                currency: currency,
-                onStatusChanged: onStatusChanged,
-                onFlagPressed: onFlagPressed,
-                transactionImages: transactionImages,
-                onImageDoubleTap: onImageDoubleTap,
-                onContextMenu: onContextMenu,
-                editingTransaction: editingTransaction,
-                editingSplitKey: editingSplitKey,
-                highlightEditing:
-                    displayRow.isSplit &&
-                    editingTransaction == displayRow.transaction,
-                onEditChanged: onEditChanged,
-                onEditSave: onEditSave,
-                onEditCancel: onEditCancel,
-                availableCategories: availableCategories,
-                availablePayees: availablePayees,
-                onEditSplitAmount: onEditSplitAmount,
-                isNewTransaction:
-                    showNewTransaction &&
-                    editingTransaction == displayRow.transaction &&
-                    !transactions.contains(displayRow.transaction),
-                onNewDatePressed: onNewDatePressed,
-                onNewCategoryPressed: onNewCategoryPressed,
-                selected: displayRow.isSplit
-                    ? displayRow.children!.every(selectedTransactions.contains)
-                    : selectedTransactions.contains(displayRow.transaction),
-                onSelected: (selected) => displayRow.isSplit
-                    ? onSplitSelected(displayRow.children!, selected)
-                    : onTransactionSelected(displayRow.transaction, selected),
-                enabled: true,
-                onSplitToggled: displayRow.isSplit
-                    ? () => onSplitToggled(
-                        displayRow.splitKey!,
-                        !displayRow.collapsed,
-                      )
-                    : null,
-              );
-              final isNewTransaction =
-                  showNewTransaction &&
-                  editingTransaction == displayRow.transaction &&
-                  !transactions.contains(displayRow.transaction);
-              if (!displayRow.isSplit || displayRow.collapsed) {
-                if (isNewTransaction) {
-                  return [
-                    parent,
-                    ..._newEditFooterRows(
-                      onSave: onEditSave,
-                      onCancel: onEditCancel,
-                    ),
-                  ];
-                }
-                return [parent];
-              }
-              final childRows = [
-                parent,
-                ...displayRow.children!.map(
-                  (child) =>
-                      _TransactionDisplayRow(
-                        child,
-                        childOnly: true,
-                        splitKey: displayRow.splitKey,
-                      ).toDataRow(
-                        columnWidths: columnWidths,
-                        currency: currency,
-                        dateFormat: dateFormat,
-                        onStatusChanged: onStatusChanged,
-                        onFlagPressed: onFlagPressed,
-                        transactionImages: transactionImages,
-                        onImageDoubleTap: onImageDoubleTap,
-                        onContextMenu: onContextMenu,
-                        editingTransaction: editingTransaction,
-                        editingSplitKey: editingSplitKey,
-                        highlightEditing:
-                            displayRow.isSplit &&
-                            editingTransaction == displayRow.transaction,
-                        onEditChanged: onEditChanged,
-                        onEditSave: onEditSave,
-                        onEditCancel: onEditCancel,
-                        availableCategories: availableCategories,
-                        availablePayees: availablePayees,
-                        onEditSplitAmount: onEditSplitAmount,
-                        isNewTransaction: false,
-                        onNewDatePressed: null,
-                        onNewCategoryPressed: null,
-                        selected: selectedTransactions.contains(child),
-                        onSelected: (selected) =>
-                            onTransactionSelected(child, selected),
-                        enabled: true,
-                        onSplitToggled: null,
-                      ),
-                ),
-              ];
-              final isEditingSplit = editingSplitKey == displayRow.splitKey;
-              if (!isEditingSplit) return childRows;
-              return [
-                ...childRows,
-                ..._splitEditFooterRows(
-                  columnWidths: columnWidths,
-                  parent: displayRow.transaction,
-                  parts: displayRow.children!,
-                  onAddSplit: onEditAddSplit,
-                  onSave: onEditSave,
-                  onCancel: onEditCancel,
-                ),
-              ];
-            }).toList(),
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final entries = _gridEntries();
+    final selectable = entries.where(
+      (entry) => entry.row.onSelectChanged != null,
+    );
+    final allSelected =
+        selectable.isNotEmpty &&
+        selectable.every((entry) => entry.row.selected);
+    final anySelected = selectable.any((entry) => entry.row.selected);
+    void selectAll(bool? _) {
+      final target = !allSelected;
+      for (final entry in selectable) {
+        if (entry.row.selected != target) entry.row.onSelectChanged!(target);
+      }
+    }
+
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EAF0)),
       ),
-    ),
-  );
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: _GridHeader(
+              color: scheduled ? const Color(0xFFF3F0E7) : null,
+              selectAllValue: allSelected ? true : (anySelected ? null : false),
+              onSelectAll: selectable.isEmpty ? null : selectAll,
+              columns: [
+                _iconColumnHeader(0, Icons.flag_outlined),
+                _iconColumnHeader(1, Icons.image_outlined),
+                _columnHeader(2, 'Ημερομηνία'),
+                _columnHeader(3, 'Πληρωτής / Έμπορος'),
+                _columnHeader(4, 'Κατηγορία'),
+                _columnHeader(5, 'Memo'),
+                _columnHeader(6, 'Outflow'),
+                _columnHeader(7, 'Inflow'),
+                _columnHeader(8, 'Κατάσταση'),
+              ],
+            ),
+          ),
+          SliverFixedExtentList.builder(
+            itemExtent: _kGridRowHeight,
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              final source = entry.source;
+              return _GridRow(
+                row: entry.row,
+                spans: entry.spans,
+                columnWidths: columnWidths,
+                defaultColor: scheduled ? const Color(0xFFFBF8F0) : null,
+                onClick: () => _handleRowClick(entries, index),
+                onCheckboxChanged: (value) {
+                  if (source != null) _anchorKey = _rowKey(source);
+                  entry.row.onSelectChanged?.call(value);
+                },
+                onSecondaryTap: source == null
+                    ? null
+                    : (position) => onContextMenu(
+                        position,
+                        source.transaction,
+                        source.children,
+                      ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
 
   List<DataRow> _splitEditFooterRows({
     required List<double> columnWidths,
@@ -3488,15 +3439,13 @@ class _TransactionTable extends StatelessWidget {
     required VoidCallback onSave,
     required VoidCallback onCancel,
   }) {
-    final parentNet = parent.inflow - parent.outflow;
-    final childrenNet = parts.fold<double>(
-      0,
-      (sum, part) => sum + part.inflow - part.outflow,
+    final childrenNet = parts.fold<int>(0, (sum, part) => sum + part.netCents);
+    final remainingCents = parent.netCents - childrenNet;
+    final remainingOutflow = fromCents(
+      remainingCents < 0 ? -remainingCents : 0,
     );
-    final remaining = parentNet - childrenNet;
-    final remainingOutflow = remaining < 0 ? remaining.abs() : 0.0;
-    final remainingInflow = remaining > 0 ? remaining : 0.0;
-    final canSave = remaining.abs() < 0.005;
+    final remainingInflow = fromCents(remainingCents > 0 ? remainingCents : 0);
+    final canSave = remainingCents == 0;
     final amount = (double value) => Text(
       _formatAmountInput(value),
       style: TextStyle(
@@ -3671,6 +3620,156 @@ class _TransactionTable extends StatelessWidget {
   );
 }
 
+// Layout of the lazy transaction grid. Mirrors the old DataTable settings.
+const double _kGridRowHeight = 34;
+const double _kGridEdgeMargin = 8;
+const double _kGridCheckboxWidth = 40;
+const double _kGridColumnSpacing = 12;
+
+/// Total width of a grid row for the given column widths.
+double _gridWidth(List<double> columnWidths) =>
+    _kGridEdgeMargin * 2 +
+    _kGridCheckboxWidth +
+    columnWidths.fold<double>(0, (sum, width) => sum + width) +
+    _kGridColumnSpacing * columnWidths.length;
+
+/// One grid row: its cells plus the transaction row it came from (null for
+/// editor footers, which have no context menu or double-tap edit).
+class _GridEntry {
+  _GridEntry(this.row, {this.source, this.editTarget, this.spans = const {}});
+  final DataRow row;
+  final _TransactionDisplayRow? source;
+
+  /// The row to open for editing (a split part opens its whole split).
+  final _TransactionDisplayRow? editTarget;
+
+  /// Cells that extend over following (empty) columns: index -> column count.
+  final Map<int, int> spans;
+}
+
+class _GridHeader extends StatelessWidget {
+  const _GridHeader({
+    required this.columns,
+    required this.color,
+    required this.selectAllValue,
+    required this.onSelectAll,
+  });
+
+  final List<Widget> columns;
+  final Color? color;
+  final bool? selectAllValue;
+  final ValueChanged<bool?>? onSelectAll;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: _kGridRowHeight,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+      border: Border(bottom: Divider.createBorderSide(context)),
+    ),
+    child: DefaultTextStyle.merge(
+      style: Theme.of(context).textTheme.titleSmall,
+      child: Row(
+        children: [
+          const SizedBox(width: _kGridEdgeMargin),
+          SizedBox(
+            width: _kGridCheckboxWidth,
+            child: Checkbox(
+              tristate: true,
+              value: selectAllValue,
+              onChanged: onSelectAll,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          for (final column in columns) ...[
+            const SizedBox(width: _kGridColumnSpacing),
+            column,
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+/// Renders a [DataRow] as a fixed-height row with fixed column widths, so
+/// rows can be built lazily instead of laying out the whole table.
+class _GridRow extends StatelessWidget {
+  const _GridRow({
+    required this.row,
+    required this.spans,
+    required this.columnWidths,
+    required this.defaultColor,
+    required this.onClick,
+    required this.onCheckboxChanged,
+    required this.onSecondaryTap,
+  });
+
+  final DataRow row;
+  final Map<int, int> spans;
+  final List<double> columnWidths;
+  final Color? defaultColor;
+  final VoidCallback onClick;
+  final ValueChanged<bool?> onCheckboxChanged;
+  final ValueChanged<Offset>? onSecondaryTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final states = <WidgetState>{if (row.selected) WidgetState.selected};
+    final cells = <Widget>[];
+    for (var index = 0; index < row.cells.length;) {
+      final span = spans[index] ?? 1;
+      var width = 0.0;
+      for (var column = index; column < index + span; column++) {
+        width += columnWidths[column];
+      }
+      width += _kGridColumnSpacing * (span - 1);
+      cells
+        ..add(const SizedBox(width: _kGridColumnSpacing))
+        ..add(
+          SizedBox(
+            width: width,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: row.cells[index].child,
+            ),
+          ),
+        );
+      index += span;
+    }
+    // Spanned columns still take their space so later columns line up.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onClick,
+      onSecondaryTapDown: onSecondaryTap == null
+          ? null
+          : (details) => onSecondaryTap!(details.globalPosition),
+      child: Container(
+        decoration: BoxDecoration(
+          color: row.color?.resolve(states) ?? defaultColor,
+          border: Border(bottom: Divider.createBorderSide(context)),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(width: _kGridEdgeMargin),
+            SizedBox(
+              width: _kGridCheckboxWidth,
+              child: row.onSelectChanged == null
+                  ? null
+                  : Checkbox(
+                      value: row.selected,
+                      onChanged: onCheckboxChanged,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+            ),
+            ...cells,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TransactionDisplayRow {
   _TransactionDisplayRow(
     this.transaction, {
@@ -3714,7 +3813,13 @@ class _TransactionDisplayRow {
     required ValueChanged<bool> onSelected,
     required bool enabled,
     required VoidCallback? onSplitToggled,
+    required int editVersion,
   }) {
+    // While a row is edited, build it from the draft so that each field's
+    // change starts from the other fields' edits, not the saved values.
+    final transaction = editingTransaction == this.transaction
+        ? editingTransaction!
+        : this.transaction;
     final editing =
         editingTransaction == transaction ||
         (editingSplitKey != null && editingSplitKey == splitKey);
@@ -3727,11 +3832,14 @@ class _TransactionDisplayRow {
       String value,
       ValueChanged<String> onChanged, {
       TextAlign textAlign = TextAlign.left,
+      bool autofocus = false,
     }) => TextFormField(
       initialValue: value,
+      autofocus: autofocus,
       textAlign: textAlign,
       style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
       onChanged: onChanged,
+      onFieldSubmitted: (_) => onEditSave(),
       decoration: const InputDecoration(
         isDense: true,
         contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
@@ -3748,8 +3856,8 @@ class _TransactionDisplayRow {
         onEditChanged(
           transaction.copyWith(
             // The edited column owns the amount; the opposite column is zero.
-            outflow: outflowColumn ? amount : 0,
-            inflow: outflowColumn ? 0 : amount,
+            outflowCents: outflowColumn ? toCents(amount) : 0,
+            inflowCents: outflowColumn ? 0 : toCents(amount),
           ),
         );
       }
@@ -3843,7 +3951,9 @@ class _TransactionDisplayRow {
             width: columnWidths[3],
             child: editing && isNewTransaction && !isSplit
                 ? Autocomplete<String>(
-                    key: ValueKey('new-payee-${transaction.payee}'),
+                    // Recreated only when the payee is set from outside the
+                    // field (e.g. picking a transfer), not on every keystroke.
+                    key: ValueKey('new-payee-${transaction.id}-$editVersion'),
                     initialValue: TextEditingValue(text: transaction.payee),
                     optionsBuilder: (value) {
                       final query = value.text.toLowerCase();
@@ -3853,10 +3963,21 @@ class _TransactionDisplayRow {
                     },
                     onSelected: (value) =>
                         onEditChanged(transaction.copyWith(payee: value)),
-                    fieldViewBuilder: (context, controller, focusNode, _) =>
-                        TextField(
+                    fieldViewBuilder:
+                        (
+                          context,
+                          controller,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) => TextField(
                           controller: controller,
                           focusNode: focusNode,
+                          autofocus: true,
+                          onSubmitted: (_) {
+                            // Enter picks the highlighted suggestion, then saves.
+                            onFieldSubmitted();
+                            onEditSave();
+                          },
                           style: const TextStyle(
                             fontSize: 13,
                             color: Color(0xFF102A43),
@@ -3886,6 +4007,8 @@ class _TransactionDisplayRow {
                     transaction.payee,
                     (value) =>
                         onEditChanged(transaction.copyWith(payee: value)),
+                    // Focus the edited row so Enter/Esc work right away.
+                    autofocus: !isChild,
                   )
                 : Text(
                     transaction.payee.isEmpty
@@ -3946,10 +4069,20 @@ class _TransactionDisplayRow {
                         ),
                       );
                     },
-                    fieldViewBuilder: (context, controller, focusNode, _) =>
-                        TextField(
+                    fieldViewBuilder:
+                        (
+                          context,
+                          controller,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) => TextField(
                           controller: controller,
                           focusNode: focusNode,
+                          onSubmitted: (_) {
+                            // Enter picks the highlighted suggestion, then saves.
+                            onFieldSubmitted();
+                            onEditSave();
+                          },
                           style: const TextStyle(
                             fontSize: 13,
                             color: Color(0xFF102A43),
@@ -4015,6 +4148,7 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.outflow),
                     onChanged: (value) => updateColumnAmount(value, true),
+                    onSubmitted: onEditSave,
                   )
                 : displayAmount(transaction.outflow, const Color(0xFFD45D4C)),
           ),
@@ -4026,6 +4160,7 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.inflow),
                     onChanged: (value) => updateColumnAmount(value, false),
+                    onSubmitted: onEditSave,
                   )
                 : displayAmount(transaction.inflow, const Color(0xFF2D8A5F)),
           ),
@@ -4048,10 +4183,15 @@ class _TransactionDisplayRow {
 }
 
 class _AmountEditor extends StatefulWidget {
-  const _AmountEditor({required this.initialValue, required this.onChanged});
+  const _AmountEditor({
+    required this.initialValue,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
 
   final String initialValue;
   final ValueChanged<String> onChanged;
+  final VoidCallback onSubmitted;
 
   @override
   State<_AmountEditor> createState() => _AmountEditorState();
@@ -4096,6 +4236,7 @@ class _AmountEditorState extends State<_AmountEditor> {
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
     onChanged: widget.onChanged,
+    onSubmitted: (_) => widget.onSubmitted(),
     decoration: const InputDecoration(
       isDense: true,
       contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),

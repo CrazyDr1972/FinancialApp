@@ -1,0 +1,95 @@
+import 'ids.dart';
+import 'money.dart';
+
+/// A single register line. Identity is the [id]: two instances with the same
+/// id are the same transaction (possibly in different edit states).
+class Transaction {
+  Transaction({
+    String? id,
+    required this.account,
+    required this.flag,
+    required this.date,
+    required this.payee,
+    required this.category,
+    required this.categoryGroup,
+    required this.memo,
+    required this.outflowCents,
+    required this.inflowCents,
+    required this.cleared,
+    this.transferLinkId,
+  }) : id = id ?? newId();
+
+  final String id;
+  final String account;
+  final String flag;
+  final DateTime date;
+  final String payee;
+  final String category;
+  final String categoryGroup;
+  final String memo;
+  final int outflowCents;
+  final int inflowCents;
+  final String cleared;
+  final String? transferLinkId;
+
+  int get netCents => inflowCents - outflowCents;
+
+  /// Display helpers; do arithmetic on the `*Cents` fields instead.
+  double get outflow => fromCents(outflowCents);
+  double get inflow => fromCents(inflowCents);
+  double get net => fromCents(netCents);
+
+  /// Returns a modified copy that keeps the same [id] unless one is given.
+  /// Pass `id: newId()` when the copy is a new transaction (e.g. duplicate).
+  Transaction copyWith({
+    String? id,
+    String? cleared,
+    String? flag,
+    DateTime? date,
+    String? memo,
+    String? payee,
+    String? category,
+    String? categoryGroup,
+    int? outflowCents,
+    int? inflowCents,
+    String? transferLinkId,
+  }) => Transaction(
+    id: id ?? this.id,
+    account: account,
+    date: date ?? this.date,
+    payee: payee ?? this.payee,
+    category: category ?? this.category,
+    categoryGroup: categoryGroup ?? this.categoryGroup,
+    memo: memo ?? this.memo,
+    outflowCents: outflowCents ?? this.outflowCents,
+    inflowCents: inflowCents ?? this.inflowCents,
+    cleared: cleared ?? this.cleared,
+    flag: flag ?? this.flag,
+    transferLinkId: transferLinkId ?? this.transferLinkId,
+  );
+
+  /// True when every field except [id] matches, i.e. an edit changed nothing.
+  bool hasSameValues(Transaction other) =>
+      account == other.account &&
+      flag == other.flag &&
+      date == other.date &&
+      payee == other.payee &&
+      category == other.category &&
+      categoryGroup == other.categoryGroup &&
+      memo == other.memo &&
+      outflowCents == other.outflowCents &&
+      inflowCents == other.inflowCents &&
+      cleared == other.cleared &&
+      transferLinkId == other.transferLinkId;
+
+  @override
+  bool operator ==(Object other) => other is Transaction && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  String toString() =>
+      'Transaction($id, $account, ${date.toIso8601String()}, $payee, '
+      'out=$outflowCents, in=$inflowCents)';
+}

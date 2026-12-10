@@ -1,0 +1,78 @@
+@AGENTS.md
+
+# FinancialApp — notes for Claude
+
+Personal finance desktop app (Flutter), modelled on YNAB. Primary target is
+Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
+
+## Layout
+
+- `lib/models/` — pure domain code: `Transaction` (UUID `id`, amounts in
+  integer cents), `money.dart` (cents helpers, `allocateCents`), `ids.dart`
+  (`newId()` UUID v4), `account_type.dart` (`classifyAccount`),
+  `NetWorthPoint`.
+- `lib/data/ynab_import.dart` — YNAB ZIP/`Register.csv` parsing.
+- `lib/main.dart` — UI (~4.2k lines): `FinanceHomePage` state, sidebar,
+  Net Worth report/chart, transaction grid (`_TransactionTable`), split and
+  inline editors. Still to be split into smaller files.
+- `test/` — unit tests for models and import (synthetic data only) plus a
+  widget smoke test that loads the private seed register.
+- `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
+  shortcut and launches the exe.
+- `data/private/register.csv` — private seed data, bundled as an asset,
+  git-ignored. Never commit financial data (`*.csv`, `*.zip`, `*.db`, …).
+
+## Data flow
+
+- Data comes from a YNAB ZIP export: `Register.csv` is extracted and parsed.
+  Older exports than the currently loaded one are rejected.
+- The imported CSV is stored in `SharedPreferences` (`imported-register-csv`);
+  on startup the bundled seed loads first, then the stored import overrides it.
+- UI state (window geometry, sidebar/column widths, sort, collapsed groups)
+  is also persisted in `SharedPreferences`.
+- Transaction edits, additions, deletions and attached images currently live
+  in memory only and are lost on restart.
+
+## Roadmap
+
+Goal: replace YNAB on 3 devices (Windows desktop, Windows laptop, Android
+phone) that are rarely online together. Offline-first: local SQLite (drift)
+per device, changes synced through Supabase.
+
+1. Foundations — UUIDs + cents (done), entities for accounts/categories/
+   payees, split `main.dart`, tests.
+2. Local SQLite database; edits survive restarts.
+3. Sync via Supabase (change log, last-writer-wins per field).
+4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
+5. Mobile layout.
+6. Scheduled transactions, reconciliation, reports, bank CSV import.
+7. Parallel run with YNAB, then cutover.
+
+## Model rules
+
+- Money is `int` cents (`outflowCents`, `inflowCents`, `netCents`). Do all
+  arithmetic in cents; the `double` getters are for display only. Use
+  `toCents`/`fromCents` at UI boundaries.
+- `Transaction` equality is by `id`. `copyWith` keeps the id (an edit is the
+  same transaction); pass `id: newId()` when creating a new transaction from
+  an existing one (duplicate, new split part).
+
+## Commands
+
+```text
+flutter pub get
+flutter run -d windows
+flutter analyze
+flutter test
+pwsh tool/release_windows.ps1   # release build + desktop shortcut
+```
+
+## Conventions
+
+- Every commit so far bumps the version: `appVersion` in `lib/main.dart`,
+  `version:` in `pubspec.yaml` (also increment the `+build` number) and the
+  defaults in `tool/release_windows.ps1`. Follow the rollover rule in
+  AGENTS.md.
+- User-facing strings are Greek; amounts use thousands separators and
+  right alignment, matching YNAB's look.
+- Commit messages: short imperative English sentence.
