@@ -79,7 +79,10 @@ void main() {
     expect(await db.select(db.accounts).get(), hasLength(1));
     expect(await db.select(db.categories).get(), hasLength(1));
     final loaded = await FinanceRepository(db).loadTransactions();
-    expect(loaded.where((t) => t.payee.isEmpty && t.category.isEmpty), hasLength(1));
+    expect(
+      loaded.where((t) => t.payee.isEmpty && t.category.isEmpty),
+      hasLength(1),
+    );
   });
 
   test('saveChanges upserts, creates entities and soft-deletes', () async {
@@ -137,6 +140,54 @@ void main() {
     expect(images[transaction.id], bytes);
   });
 
+  group('import with stable ids', () {
+    Future<TransactionRow> row(String id) =>
+        (db.select(db.transactions)..where((t) => t.id.equals(id))).getSingle();
+
+    test('leaves unchanged rows alone and writes only differences', () async {
+      final same = tx(id: 'same');
+      final changed = tx(id: 'changed', payee: 'Άλλος');
+      final gone = tx(id: 'gone', payee: 'Τρίτος');
+      await repository.replaceAll([same, changed, gone]);
+      await repository.saveImage(same.id, Uint8List.fromList([1]));
+
+      now = 2000;
+      final result = await repository.replaceAll([
+        tx(id: 'same'),
+        changed.copyWith(memo: 'νέο'),
+        tx(id: 'new', payee: 'Νέος'),
+      ]);
+
+      expect((await row('same')).updatedAt, 1000);
+      expect((await row('changed')).updatedAt, 2000);
+      expect((await row('gone')).deleted, isTrue);
+      expect((await row('new')).updatedAt, 2000);
+      // The image stayed with its row: nothing to report.
+      expect(result, (restoredImages: 0, lostImages: 0));
+      expect((await repository.loadImages()).keys, ['same']);
+    });
+
+    test('a deleted row comes back when the import has it again', () async {
+      await repository.replaceAll([tx(id: 'a')]);
+      await repository.saveChanges(deletedIds: ['a']);
+      await repository.replaceAll([tx(id: 'a')]);
+      expect((await row('a')).deleted, isFalse);
+    });
+
+    test('entities get the same id on every device', () async {
+      final otherDb = AppDatabase(NativeDatabase.memory());
+      final other = FinanceRepository(otherDb);
+      await repository.replaceAll([tx()]);
+      await other.saveChanges(upserts: [tx()]);
+      final here = await row((await repository.loadTransactions()).single.id);
+      final otherRow = await otherDb.select(otherDb.transactions).getSingle();
+      expect(otherRow.accountId, here.accountId);
+      expect(otherRow.payeeId, here.payeeId);
+      expect(otherRow.categoryId, here.categoryId);
+      await other.close();
+    });
+  });
+
   group('import re-links images', () {
     Future<Map<String, Uint8List>> imagesAfterImport(
       List<Transaction> imported,
@@ -158,7 +209,9 @@ void main() {
         tx(payee: 'Άλλος'),
         reimported,
       ], (r) => expect(r, (restoredImages: 1, lostImages: 0)));
-      expect(images, {reimported.id: Uint8List.fromList([7])});
+      expect(images, {
+        reimported.id: Uint8List.fromList([7]),
+      });
       // Re-linked images are not local changes.
       expect(await repository.countLocalChanges(), 0);
     });
@@ -185,10 +238,7 @@ void main() {
 
       // Memo differs in YNAB, but only one row has that account/date/amount.
       final single = tx(memo: 'από YNAB');
-      expect(
-        (await imagesAfterImport([single], (_) {})).keys,
-        [single.id],
-      );
+      expect((await imagesAfterImport([single], (_) {})).keys, [single.id]);
 
       // Two equally good candidates: leave the image out rather than guess.
       final current = (await repository.loadTransactions()).single;

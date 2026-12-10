@@ -46,9 +46,13 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   export date comes from the ZIP name, else an entry name, else the
   Register.csv modification time. With none the user confirms, and the stored
   date is cleared.
-  Imported rows get new ids; `replaceAll` re-links attached images by an
-  exact key (account, date, amounts, payee, category, memo), then a loose key
-  (without category/memo) only when one candidate is left.
+  Import ids are content-based (`importIds`: account, date, amounts, payee,
+  category, memo, plus an occurrence number; not cleared/flag), so an
+  unchanged row keeps its id and `replaceAll` writes only differences and
+  soft-deletes missing rows. Entity ids are `stableId(name)` (UUID v5), so
+  devices agree on them. Images of deleted rows move to a new row by an
+  exact key (account, date, amounts, payee, category, memo), then a loose
+  key (without category/memo) only when one candidate is left.
 - First run with an empty database migrates the legacy
   `imported-register-csv` preference, or the bundled seed, into the database.
 - UI state (window geometry, sidebar/column widths, sort, collapsed groups)

@@ -28,7 +28,7 @@ part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.1.4';
+const appVersion = 'v1.1.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

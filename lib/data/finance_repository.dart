@@ -48,44 +48,64 @@ class FinanceRepository {
     return [for (final row in rows) _toModel(row)];
   }
 
-  /// Replaces every record with [transactions] (a fresh YNAB import).
+  /// Makes the data match [transactions] (a fresh YNAB import).
   ///
-  /// Imported rows get new ids, so attached images are moved to the imported
-  /// transaction that matches theirs: exactly (account, date, amounts, payee,
-  /// category, memo), or else loosely (account, date, amounts, payee) when
-  /// only one candidate is left. Images without a match are dropped.
+  /// Import ids are derived from the row content ([importIds]), so a row that
+  /// did not change in YNAB keeps its id and is left untouched; changed rows
+  /// are written, and rows missing from the import are deleted. Only real
+  /// differences are recorded as changes, which keeps sync traffic small.
+  ///
+  /// An image whose transaction was deleted moves to the new transaction that
+  /// matches it: exactly (account, date, amounts, payee, category, memo), or
+  /// else loosely (account, date, amounts, payee) when only one candidate is
+  /// left. Images without a match are dropped.
   Future<ImportResult> replaceAll(
     List<Transaction> transactions, {
     String? exportDate,
   }) async {
     final now = _clock();
     return _db.transaction(() async {
+      await _loadEntities();
+      final existing = {
+        for (final row in await _db.select(_db.transactions).get()) row.id: row,
+      };
       final images = await _imagesWithTransactions();
-      // Children before parents, for the foreign keys.
-      await _db.delete(_db.transactionImages).go();
-      await _db.delete(_db.transactions).go();
-      await _db.delete(_db.categories).go();
-      await _db.delete(_db.categoryGroups).go();
-      await _db.delete(_db.payees).go();
-      await _db.delete(_db.accounts).go();
-      _clearCaches();
+      final importedIds = {for (final t in transactions) t.id};
       await _db.batch((batch) {
         for (final transaction in transactions) {
+          final row = existing[transaction.id];
+          if (row != null &&
+              !row.deleted &&
+              _toModel(row).hasSameValues(transaction)) {
+            continue;
+          }
           _queueTransaction(batch, transaction, now);
         }
+        for (final row in existing.values) {
+          if (!row.deleted && !importedIds.contains(row.id)) {
+            _queueDelete(batch, row.id, now);
+          }
+        }
       });
-      final relinked = _relinkImages(images, transactions);
+      final orphans = [
+        for (final image in images)
+          if (!importedIds.contains(image.$1.id)) image,
+      ];
+      final withImage = {for (final image in images) image.$1.id};
+      final relinked = _relinkImages(orphans, [
+        for (final t in transactions)
+          if (!withImage.contains(t.id)) t,
+      ]);
       await _db.batch((batch) {
-        for (final entry in relinked.entries) {
-          batch.insert(
-            _db.transactionImages,
+        batch.insertAllOnConflictUpdate(_db.transactionImages, [
+          for (final entry in relinked.entries)
             TransactionImagesCompanion.insert(
               transactionId: entry.key,
               bytes: entry.value,
               updatedAt: now,
+              deleted: const Value(false),
             ),
-          );
-        }
+        ]);
       });
       await _setMeta(_importedAtKey, '$now');
       // A missing date clears the old one: a stale date would wrongly reject
@@ -99,7 +119,7 @@ class FinanceRepository {
       }
       return (
         restoredImages: relinked.length,
-        lostImages: images.length - relinked.length,
+        lostImages: orphans.length - relinked.length,
       );
     });
   }
@@ -193,25 +213,27 @@ class FinanceRepository {
           _queueTransaction(batch, transaction, now);
         }
         for (final id in deletedIds) {
-          batch.update(
-            _db.transactions,
-            TransactionsCompanion(
-              deleted: const Value(true),
-              updatedAt: Value(now),
-            ),
-            where: (t) => t.id.equals(id),
-          );
-          batch.update(
-            _db.transactionImages,
-            TransactionImagesCompanion(
-              deleted: const Value(true),
-              updatedAt: Value(now),
-            ),
-            where: (t) => t.transactionId.equals(id),
-          );
+          _queueDelete(batch, id, now);
         }
       });
     });
+  }
+
+  /// Soft-deletes a transaction and its image.
+  void _queueDelete(Batch batch, String id, int now) {
+    batch.update(
+      _db.transactions,
+      TransactionsCompanion(deleted: const Value(true), updatedAt: Value(now)),
+      where: (t) => t.id.equals(id),
+    );
+    batch.update(
+      _db.transactionImages,
+      TransactionImagesCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+      ),
+      where: (t) => t.transactionId.equals(id) & t.deleted.equals(false),
+    );
   }
 
   /// Number of transactions changed locally since the last import (images
@@ -316,7 +338,7 @@ class FinanceRepository {
   /// Adds [transaction] (and any entity it names for the first time).
   void _queueTransaction(Batch batch, Transaction transaction, int now) {
     final accountId = _accountIds.putIfAbsent(transaction.account, () {
-      final id = newId();
+      final id = stableId('account\u0000${transaction.account}');
       _accountNames[id] = transaction.account;
       batch.insert(
         _db.accounts,
@@ -325,13 +347,14 @@ class FinanceRepository {
           name: transaction.account,
           updatedAt: now,
         ),
+        mode: InsertMode.insertOrIgnore,
       );
       return id;
     });
     String? payeeId;
     if (transaction.payee.isNotEmpty) {
       payeeId = _payeeIds.putIfAbsent(transaction.payee, () {
-        final id = newId();
+        final id = stableId('payee\u0000${transaction.payee}');
         _payeeNames[id] = transaction.payee;
         batch.insert(
           _db.payees,
@@ -340,6 +363,7 @@ class FinanceRepository {
             name: transaction.payee,
             updatedAt: now,
           ),
+          mode: InsertMode.insertOrIgnore,
         );
         return id;
       });
@@ -352,7 +376,7 @@ class FinanceRepository {
         String? groupId;
         if (group.isNotEmpty) {
           groupId = _groupIds.putIfAbsent(group, () {
-            final id = newId();
+            final id = stableId('category-group\u0000$group');
             batch.insert(
               _db.categoryGroups,
               CategoryGroupsCompanion.insert(
@@ -360,11 +384,12 @@ class FinanceRepository {
                 name: group,
                 updatedAt: now,
               ),
+              mode: InsertMode.insertOrIgnore,
             );
             return id;
           });
         }
-        final id = newId();
+        final id = stableId('category\u0000$group\u0000$name');
         _categoryById[id] = (group: group, name: name);
         batch.insert(
           _db.categories,
@@ -374,6 +399,7 @@ class FinanceRepository {
             name: name,
             updatedAt: now,
           ),
+          mode: InsertMode.insertOrIgnore,
         );
         return id;
       });

@@ -16,9 +16,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      FinancialApp(
-        openDatabase: () => AppDatabase(NativeDatabase.memory()),
-      ),
+      FinancialApp(openDatabase: () => AppDatabase(NativeDatabase.memory())),
     );
     // The first run copies the seed into the database; wait for it.
     final accounts = find.byWidgetPredicate(

@@ -69,6 +69,47 @@ void main() {
     });
   });
 
+  group('import ids', () {
+    const bread =
+        '"Πορτοφόλι","","01/09/2026","Φούρνος","Καθημερινά: Τρόφιμα",'
+        '"Καθημερινά","Τρόφιμα","ψωμί","€2.40","€0.00","Cleared"';
+
+    test('the same row gets the same id in every import', () {
+      final first = parseRegister(_csv([bread])).single;
+      final again = parseRegister(_csv([bread])).single;
+      expect(again.id, first.id);
+    });
+
+    test('cleared state and flag do not change the id', () {
+      final first = parseRegister(_csv([bread])).single;
+      final reconciled = parseRegister(
+        _csv([bread.replaceFirst('"Cleared"', '"Reconciled"')]),
+      ).single;
+      final flagged = parseRegister(
+        _csv([bread.replaceFirst('""', '"Red"')]),
+      ).single;
+      expect(reconciled.id, first.id);
+      expect(flagged.id, first.id);
+    });
+
+    test('a changed memo or amount makes a different row', () {
+      final first = parseRegister(_csv([bread])).single;
+      expect(
+        parseRegister(_csv([bread.replaceFirst('ψωμί', 'κουλούρι')])).single.id,
+        isNot(first.id),
+      );
+      expect(
+        parseRegister(_csv([bread.replaceFirst('€2.40', '€2.50')])).single.id,
+        isNot(first.id),
+      );
+    });
+
+    test('identical rows stay distinct', () {
+      final twins = parseRegister(_csv([bread, bread]));
+      expect(twins.map((t) => t.id).toSet(), hasLength(2));
+    });
+  });
+
   group('readYnabZip', () {
     // [modified] is written as the entry's local modification time.
     List<int> zipWith(String name, String content, {DateTime? modified}) {

@@ -2,20 +2,23 @@ import 'package:financial_app/models/ids.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Transaction sample({String? id, int outflowCents = 1250, int inflowCents = 0}) =>
-    Transaction(
-      id: id,
-      account: 'Πορτοφόλι',
-      flag: '',
-      date: DateTime(2026, 9, 1),
-      payee: 'Σούπερ Μάρκετ',
-      category: 'Τρόφιμα',
-      categoryGroup: 'Καθημερινά',
-      memo: '',
-      outflowCents: outflowCents,
-      inflowCents: inflowCents,
-      cleared: 'Uncleared',
-    );
+Transaction sample({
+  String? id,
+  int outflowCents = 1250,
+  int inflowCents = 0,
+}) => Transaction(
+  id: id,
+  account: 'Πορτοφόλι',
+  flag: '',
+  date: DateTime(2026, 9, 1),
+  payee: 'Σούπερ Μάρκετ',
+  category: 'Τρόφιμα',
+  categoryGroup: 'Καθημερινά',
+  memo: '',
+  outflowCents: outflowCents,
+  inflowCents: inflowCents,
+  cleared: 'Uncleared',
+);
 
 void main() {
   test('newId produces distinct version 4 UUIDs', () {

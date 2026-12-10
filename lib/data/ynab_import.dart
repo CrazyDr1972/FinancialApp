@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:csv/csv.dart';
 import 'package:intl/intl.dart';
 
+import '../models/ids.dart';
 import '../models/money.dart';
 import '../models/transaction.dart';
 
@@ -21,6 +22,7 @@ const ynabRequiredColumns = [
 ];
 
 final _exportDateFormat = DateFormat('yyyy-MM-dd HH:mm');
+final _dayFormat = DateFormat('yyyy-MM-dd');
 
 /// The contents of a YNAB export ZIP that the app uses.
 typedef YnabExport = ({String register, DateTime? exportDate});
@@ -40,7 +42,9 @@ YnabExport readYnabZip(List<int> bytes, {String fileName = ''}) {
   }
   final exportDate =
       exportDateFromFileName(fileName) ??
-      archive.files.map((file) => exportDateFromFileName(file.name)).nonNulls
+      archive.files
+          .map((file) => exportDateFromFileName(file.name))
+          .nonNulls
           .firstOrNull ??
       _zipEntryTime(register);
   return (register: utf8.decode(register.content), exportDate: exportDate);
@@ -62,7 +66,8 @@ DateTime? _zipEntryTime(ArchiveFile file) {
 
 /// Parses a YNAB `Register.csv` into transactions, newest first.
 ///
-/// Each row gets a fresh id: YNAB's register export carries no stable ids.
+/// YNAB's register carries no ids, so each row gets [importIds]: the same row
+/// keeps its id across imports and devices.
 List<Transaction> parseRegister(String rawText) {
   final text = rawText.replaceFirst('﻿', '');
   final rows = Csv().decode(text);
@@ -103,7 +108,32 @@ List<Transaction> parseRegister(String rawText) {
     );
   }
   imported.sort((a, b) => b.date.compareTo(a.date));
-  return imported;
+  return importIds(imported);
+}
+
+/// Gives each transaction an id derived from its content: account, date,
+/// amounts, payee, category and memo. Cleared state and flag are left out,
+/// since they change in YNAB without making it a different transaction.
+/// Identical rows are numbered in order, so they stay distinct.
+List<Transaction> importIds(List<Transaction> transactions) {
+  final seen = <String, int>{};
+  return [
+    for (final t in transactions)
+      () {
+        final key = [
+          t.account,
+          _dayFormat.format(t.date),
+          t.outflowCents,
+          t.inflowCents,
+          t.payee,
+          t.categoryGroup,
+          t.category,
+          t.memo,
+        ].join('\u0000');
+        final occurrence = seen[key] = (seen[key] ?? -1) + 1;
+        return t.copyWith(id: stableId('ynab-row\u0000$key\u0000$occurrence'));
+      }(),
+  ];
 }
 
 DateTime? parseRegisterDate(String value) {
