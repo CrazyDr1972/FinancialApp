@@ -8,3 +8,53 @@
 - When `Z` is `9`, carry to `Y` and reset `Z` to `0` (for example, `0.8.9` -> `0.9.0`).
 - When `Y` is also `9`, carry to `X` and reset `Y` and `Z` to `0` (for example, `0.9.9` -> `1.0.0`).
 - Keep the app version, `pubspec.yaml`, and the release scripts (Windows and Android) in sync.
+
+## Working with the user
+
+- The user writes in Greek; reply in Greek.
+- When the Android phone is connected by USB, install new releases on it
+  directly (`tool/release_android.ps1` does this). `adb` is not on PATH: use
+  `$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe`. On the Xiaomi phone
+  the user must accept the on-screen install prompt; otherwise the install fails
+  with `INSTALL_FAILED_USER_RESTRICTED`, so tell them before you install.
+- Never commit personal financial data or signing secrets (`android/key.properties`,
+  the keystore in `%USERPROFILE%\.financialapp\`).
+- If the Windows build fails with missing `cpp_client_wrapper` files, delete
+  `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
+  (all git-ignored), then rebuild.
+
+## Current status (2026-12-10, v1.2.1)
+
+Done and in daily use on all three devices:
+
+- Supabase sync of data and images, last writer wins per row. The Windows
+  desktop, the Windows laptop and the Android phone are all signed in and in
+  sync.
+- The desktop is updated with `tool/release_windows.ps1`, which publishes to
+  Dropbox. The laptop updates itself from Dropbox through
+  `tool/start_financial_app.ps1`.
+- On Android, the app id is `com.financialapp.personal` and releases are
+  signed with the permanent release key. The phone has been migrated to it:
+  the old `com.example.financial_app` was synced and uninstalled, and v1.2.1
+  is installed.
+- The phone layout covers the transaction list, the full-screen editor, the
+  read-only split sheet and pull-to-refresh. The app syncs whenever it
+  returns to the foreground.
+- Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
+
+- The new phone app is signed in and synced.
+- At the user's request, the release keystore and `key.properties` are also
+  copied to `<Dropbox>\FinancialApp\signing`. If the key is lost on this
+  machine, restore it from there: `release.jks` to
+  `%USERPROFILE%\.financialapp\` and `key.properties` to `android\`.
+
+## Next steps (ask the user which to start; do not start without confirmation)
+
+1. Receipt photo from the phone camera (attach an image to a transaction).
+2. Budgeting (roadmap step 4): monthly assignments, Ready to Assign,
+   rollover, targets, plus management of accounts, categories and payees.
+3. Reconciliation.
+4. Scheduled / recurring transactions.
+5. Split editing on the phone.
+6. Bank CSV import, more reports, Undo/Redo.
+7. Parallel run with YNAB, then cutover (until then YNAB stays master).
