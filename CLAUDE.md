@@ -12,9 +12,14 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`newId()` UUID v4), `account_type.dart` (`classifyAccount`),
   `NetWorthPoint`.
 - `lib/data/ynab_import.dart` — YNAB ZIP/`Register.csv` parsing.
-- `lib/main.dart` — UI (~4.2k lines): `FinanceHomePage` state, sidebar,
-  Net Worth report/chart, transaction grid (`_TransactionTable`), split and
-  inline editors. Still to be split into smaller files.
+- `lib/main.dart` — entry point, app theme and imports. The UI lives in
+  `lib/ui/*.dart` as `part` files of this library, so private `_Widget`
+  classes are shared across them (part files cannot have imports; add them
+  to `main.dart`).
+- `lib/ui/home_page.dart` — `FinanceHomePage` state: data, editing, pages.
+- `lib/ui/transaction_grid.dart` / `transaction_row.dart` — the lazy
+  transaction grid (`_TransactionTable`, `_GridRow`) and row cells/editors.
+- `lib/ui/navigation.dart`, `reports.dart`, `common_widgets.dart`.
 - `test/` — unit tests for models and import (synthetic data only) plus a
   widget smoke test that loads the private seed register.
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
@@ -39,9 +44,10 @@ Goal: replace YNAB on 3 devices (Windows desktop, Windows laptop, Android
 phone) that are rarely online together. Offline-first: local SQLite (drift)
 per device, changes synced through Supabase.
 
-1. Foundations — UUIDs + cents (done), entities for accounts/categories/
-   payees, split `main.dart`, tests.
-2. Local SQLite database; edits survive restarts.
+1. Foundations — UUIDs + cents, split `main.dart`, tests (done).
+2. Local SQLite database (drift) with account/category/payee entities;
+   edits survive restarts. Until cutover YNAB stays master: Import ZIP
+   replaces local data, warning first if local changes would be lost.
 3. Sync via Supabase (change log, last-writer-wins per field).
 4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
 5. Mobile layout.

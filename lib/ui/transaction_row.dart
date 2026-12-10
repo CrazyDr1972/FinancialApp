@@ -1,0 +1,570 @@
+part of '../main.dart';
+
+class _TransactionDisplayRow {
+  _TransactionDisplayRow(
+    this.transaction, {
+    this.children,
+    this.childOnly = false,
+    this.collapsed = false,
+    this.splitKey,
+  });
+  final Transaction transaction;
+  final List<Transaction>? children;
+  final bool childOnly;
+  final bool collapsed;
+  final String? splitKey;
+
+  bool get isChild => childOnly;
+  bool get isSplit => children != null;
+
+  DataRow toDataRow({
+    required List<double> columnWidths,
+    required NumberFormat currency,
+    required DateFormat dateFormat,
+    required ValueChanged<Transaction> onStatusChanged,
+    required ValueChanged<Transaction> onFlagPressed,
+    required Map<Transaction, Uint8List> transactionImages,
+    required ValueChanged<Transaction> onImageDoubleTap,
+    required void Function(Offset, Transaction, List<Transaction>?)
+    onContextMenu,
+    required Transaction? editingTransaction,
+    required String? editingSplitKey,
+    required ValueChanged<Transaction> onEditChanged,
+    required VoidCallback onEditSave,
+    required VoidCallback onEditCancel,
+    required bool highlightEditing,
+    required List<String> availableCategories,
+    required List<String> availablePayees,
+    required void Function(List<Transaction>, double) onEditSplitAmount,
+    required bool isNewTransaction,
+    required VoidCallback? onNewDatePressed,
+    required VoidCallback? onNewCategoryPressed,
+    required bool selected,
+    required ValueChanged<bool> onSelected,
+    required bool enabled,
+    required VoidCallback? onSplitToggled,
+    required int editVersion,
+  }) {
+    // While a row is edited, build it from the draft so that each field's
+    // change starts from the other fields' edits, not the saved values.
+    final transaction = editingTransaction == this.transaction
+        ? editingTransaction!
+        : this.transaction;
+    final editing =
+        editingTransaction == transaction ||
+        (editingSplitKey != null && editingSplitKey == splitKey);
+    final splitPrefix =
+        RegExp(
+          r'^(Split \(\d+/\d+\)\s*)',
+        ).firstMatch(transaction.memo)?.group(1) ??
+        '';
+    Widget editor(
+      String value,
+      ValueChanged<String> onChanged, {
+      TextAlign textAlign = TextAlign.left,
+      bool autofocus = false,
+    }) => TextFormField(
+      initialValue: value,
+      autofocus: autofocus,
+      textAlign: textAlign,
+      style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
+      onChanged: onChanged,
+      onFieldSubmitted: (_) => onEditSave(),
+      decoration: const InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      ),
+    );
+    void updateColumnAmount(String value, bool outflowColumn) {
+      final parsed = _parseAmountInput(value);
+      if (parsed == null) return;
+      final amount = parsed.abs();
+      final signed = outflowColumn ? amount : -amount;
+      if (children != null) {
+        onEditSplitAmount(children!, signed);
+      } else {
+        onEditChanged(
+          transaction.copyWith(
+            // The edited column owns the amount; the opposite column is zero.
+            outflowCents: outflowColumn ? toCents(amount) : 0,
+            inflowCents: outflowColumn ? 0 : toCents(amount),
+          ),
+        );
+      }
+    }
+
+    String editAmount(double value) => _formatAmountInput(value);
+    Widget displayAmount(double value, Color color) => value == 0
+        ? const SizedBox.shrink()
+        : Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              currency.format(value),
+              textAlign: TextAlign.right,
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+            ),
+          );
+    final category = transaction.categoryGroup.isEmpty
+        ? transaction.category
+        : '${transaction.categoryGroup}: ${transaction.category}';
+    return DataRow(
+      color: MaterialStateProperty.resolveWith((states) {
+        if (editing || highlightEditing) {
+          return const Color(0xFFDAD9FF);
+        }
+        if (states.contains(MaterialState.selected)) {
+          return const Color(0xFFE7E7FF);
+        }
+        return null;
+      }),
+      selected: selected,
+      onSelectChanged: enabled ? (value) => onSelected(value ?? false) : null,
+      cells: [
+        DataCell(
+          SizedBox(
+            width: columnWidths[0],
+            child: _TransactionFlagIcon(
+              flag: transaction.flag,
+              onPressed: () => onFlagPressed(transaction),
+            ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[1],
+            child: _TransactionImageCell(
+              bytes: transactionImages[transaction],
+              onDoubleTap: () => onImageDoubleTap(transaction),
+            ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[2],
+            child: editing && !isChild && onNewDatePressed != null
+                ? InkWell(
+                    onTap: onNewDatePressed,
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        constraints: BoxConstraints(
+                          minHeight: 0,
+                          maxHeight: 28,
+                        ),
+                        suffixIconConstraints: BoxConstraints.tightFor(
+                          width: 24,
+                          height: 24,
+                        ),
+                        suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+                      ),
+                      child: Text(dateFormat.format(transaction.date)),
+                    ),
+                  )
+                : editing && !isChild
+                ? editor(dateFormat.format(transaction.date), (value) {
+                    final parsed = DateTime.tryParse(
+                      value.split('/').reversed.join('-'),
+                    );
+                    if (parsed != null) {
+                      onEditChanged(transaction.copyWith(date: parsed));
+                    }
+                  })
+                : Text(isChild ? '' : dateFormat.format(transaction.date)),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[3],
+            child: editing && isNewTransaction && !isSplit
+                ? Autocomplete<String>(
+                    // Recreated only when the payee is set from outside the
+                    // field (e.g. picking a transfer), not on every keystroke.
+                    key: ValueKey('new-payee-${transaction.id}-$editVersion'),
+                    initialValue: TextEditingValue(text: transaction.payee),
+                    optionsBuilder: (value) {
+                      final query = value.text.toLowerCase();
+                      return availablePayees.where(
+                        (payee) => payee.toLowerCase().contains(query),
+                      );
+                    },
+                    onSelected: (value) =>
+                        onEditChanged(transaction.copyWith(payee: value)),
+                    fieldViewBuilder:
+                        (
+                          context,
+                          controller,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) => TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          autofocus: true,
+                          onSubmitted: (_) {
+                            // Enter picks the highlighted suggestion, then saves.
+                            onFieldSubmitted();
+                            onEditSave();
+                          },
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF102A43),
+                          ),
+                          onChanged: (value) =>
+                              onEditChanged(transaction.copyWith(payee: value)),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            constraints: BoxConstraints(
+                              minHeight: 0,
+                              maxHeight: 28,
+                            ),
+                            suffixIconConstraints: BoxConstraints.tightFor(
+                              width: 24,
+                              height: 24,
+                            ),
+                            suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+                          ),
+                        ),
+                  )
+                : editing
+                ? editor(
+                    transaction.payee,
+                    (value) =>
+                        onEditChanged(transaction.copyWith(payee: value)),
+                    // Focus the edited row so Enter/Esc work right away.
+                    autofocus: !isChild,
+                  )
+                : Text(
+                    transaction.payee.isEmpty
+                        ? 'Χωρίς όνομα'
+                        : transaction.payee,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[4],
+            child: editing && isNewTransaction && !isSplit
+                ? InkWell(
+                    onTap: onNewCategoryPressed,
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        constraints: BoxConstraints(
+                          minHeight: 0,
+                          maxHeight: 28,
+                        ),
+                        suffixIconConstraints: BoxConstraints.tightFor(
+                          width: 24,
+                          height: 24,
+                        ),
+                        suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+                      ),
+                      child: Text(
+                        category.isEmpty ? 'category' : category,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                : editing
+                ? Autocomplete<String>(
+                    initialValue: TextEditingValue(text: category),
+                    optionsBuilder: (value) {
+                      final query = value.text.toLowerCase();
+                      return availableCategories.where(
+                        (item) => item.toLowerCase().contains(query),
+                      );
+                    },
+                    onSelected: (value) {
+                      final separator = value.indexOf(':');
+                      onEditChanged(
+                        transaction.copyWith(
+                          categoryGroup: separator < 0
+                              ? ''
+                              : value.substring(0, separator).trim(),
+                          category: separator < 0
+                              ? value
+                              : value.substring(separator + 1).trim(),
+                        ),
+                      );
+                    },
+                    fieldViewBuilder:
+                        (
+                          context,
+                          controller,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) => TextField(
+                          controller: controller,
+                          focusNode: focusNode,
+                          onSubmitted: (_) {
+                            // Enter picks the highlighted suggestion, then saves.
+                            onFieldSubmitted();
+                            onEditSave();
+                          },
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF102A43),
+                          ),
+                          onChanged: (value) => onEditChanged(
+                            transaction.copyWith(category: value),
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            constraints: BoxConstraints(
+                              minHeight: 0,
+                              maxHeight: 28,
+                            ),
+                            suffixIconConstraints: BoxConstraints.tightFor(
+                              width: 24,
+                              height: 24,
+                            ),
+                            suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+                          ),
+                        ),
+                  )
+                : Row(
+                    children: [
+                      if (isSplit)
+                        GestureDetector(
+                          onTap: onSplitToggled,
+                          child: Icon(
+                            collapsed ? Icons.chevron_right : Icons.expand_more,
+                            size: 18,
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(category, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[5],
+            child: editing
+                ? editor(
+                    transaction.memo.replaceFirst(splitPrefix, ''),
+                    (value) => onEditChanged(
+                      transaction.copyWith(memo: '$splitPrefix$value'),
+                    ),
+                  )
+                : Text(
+                    _displaySplitMemo(transaction.memo),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[6],
+            child: editing
+                ? _AmountEditor(
+                    initialValue: editAmount(transaction.outflow),
+                    onChanged: (value) => updateColumnAmount(value, true),
+                    onSubmitted: onEditSave,
+                  )
+                : displayAmount(transaction.outflow, const Color(0xFFD45D4C)),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[7],
+            child: editing
+                ? _AmountEditor(
+                    initialValue: editAmount(transaction.inflow),
+                    onChanged: (value) => updateColumnAmount(value, false),
+                    onSubmitted: onEditSave,
+                  )
+                : displayAmount(transaction.inflow, const Color(0xFF2D8A5F)),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[8],
+            child: editing
+                ? const SizedBox.shrink()
+                : _TransactionStatusIcon(
+                    status: transaction.cleared,
+                    onPressed: () => onStatusChanged(transaction),
+                    enabled: enabled && !isSplit,
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AmountEditor extends StatefulWidget {
+  const _AmountEditor({
+    required this.initialValue,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final String initialValue;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSubmitted;
+
+  @override
+  State<_AmountEditor> createState() => _AmountEditorState();
+}
+
+class _AmountEditorState extends State<_AmountEditor> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+    _focusNode = FocusNode()..addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (_focusNode.hasFocus) return;
+    final parsed = _parseAmountInput(_controller.text);
+    if (parsed == null) return;
+    final formatted = _formatAmountInput(parsed);
+    _controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    focusNode: _focusNode,
+    textAlign: TextAlign.right,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
+    onChanged: widget.onChanged,
+    onSubmitted: (_) => widget.onSubmitted(),
+    decoration: const InputDecoration(
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+    ),
+  );
+}
+
+class _TransactionImageCell extends StatelessWidget {
+  const _TransactionImageCell({required this.bytes, required this.onDoubleTap});
+  final Uint8List? bytes;
+  final VoidCallback onDoubleTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = bytes == null
+        ? const Icon(Icons.image_outlined, size: 17)
+        : Image.memory(bytes!, width: 24, height: 24, fit: BoxFit.contain);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: bytes == null
+          ? null
+          : (_) => showDialog<void>(
+              context: context,
+              builder: (_) => Dialog(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Image.memory(bytes!, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+      child: GestureDetector(
+        onDoubleTap: onDoubleTap,
+        child: Center(child: image),
+      ),
+    );
+  }
+}
+
+class _TransactionFlagIcon extends StatelessWidget {
+  const _TransactionFlagIcon({required this.flag, required this.onPressed});
+  final String flag;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    const colors = {
+      'red': Color(0xFFF44336),
+      'orange': Color(0xFFFF9800),
+      'yellow': Color(0xFFFFC107),
+      'green': Color(0xFF4CAF50),
+      'blue': Color(0xFF42A5F5),
+      'purple': Color(0xFFAB47BC),
+    };
+    final color = colors[flag.toLowerCase()];
+    return IconButton(
+      tooltip: color == null ? 'Flag' : '$flag flag - κλικ για αλλαγή',
+      padding: EdgeInsets.zero,
+      onPressed: onPressed,
+      icon: Icon(Icons.flag, size: 18, color: color ?? const Color(0xFFB0B7C3)),
+    );
+  }
+}
+
+class _TransactionStatusIcon extends StatelessWidget {
+  const _TransactionStatusIcon({
+    required this.status,
+    required this.onPressed,
+    this.enabled = true,
+  });
+  final String status;
+  final VoidCallback onPressed;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.toLowerCase();
+    final reconciled = normalized == 'reconciled';
+    final cleared = normalized == 'cleared';
+    return IconButton(
+      tooltip: reconciled
+          ? 'Reconciled'
+          : cleared
+          ? 'Cleared - κλικ για Uncleared'
+          : 'Uncleared - κλικ για Cleared',
+      onPressed: reconciled || !enabled ? null : onPressed,
+      icon: Icon(
+        reconciled
+            ? Icons.lock
+            : cleared
+            ? Icons.check_circle
+            : Icons.radio_button_unchecked,
+        size: 18,
+        color: reconciled
+            ? const Color(0xFF5B8F29)
+            : cleared
+            ? const Color(0xFF2D8A5F)
+            : const Color(0xFF9AA5B1),
+      ),
+    );
+  }
+}

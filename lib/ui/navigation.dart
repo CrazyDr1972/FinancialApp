@@ -1,0 +1,281 @@
+part of '../main.dart';
+
+class _Navigation extends StatelessWidget {
+  const _Navigation({
+    required this.selected,
+    required this.selectedAccount,
+    required this.balances,
+    required this.collapsedGroups,
+    required this.sidebarWidth,
+    required this.onSelect,
+    required this.onAccountSelect,
+    required this.onToggleGroup,
+    required this.onWidthChanged,
+  });
+  final int selected;
+  final String? selectedAccount;
+  final Map<AccountType, List<MapEntry<String, double>>> balances;
+  final Set<AccountType> collapsedGroups;
+  final double sidebarWidth;
+  final ValueChanged<int> onSelect;
+  final ValueChanged<String> onAccountSelect;
+  final void Function(AccountType, bool) onToggleGroup;
+  final ValueChanged<double> onWidthChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: sidebarWidth,
+      child: Stack(
+        children: [
+          Container(
+            color: const Color(0xFF102A43),
+            padding: const EdgeInsets.fromLTRB(18, 28, 18, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(left: 10, bottom: 38),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.account_balance_wallet,
+                        color: Color(0xFF7FE0D4),
+                        size: 28,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Financial App',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _NavItem(
+                  icon: Icons.dashboard_outlined,
+                  label: 'Επισκόπηση',
+                  selected: selected == 0,
+                  onTap: () => onSelect(0),
+                ),
+                _NavItem(
+                  icon: Icons.receipt_long_outlined,
+                  label: 'Συναλλαγές',
+                  selected: selected == 1,
+                  onTap: () => onSelect(1),
+                ),
+                _NavItem(
+                  icon: Icons.insights_outlined,
+                  label: 'Reports',
+                  selected: selected == 2,
+                  onTap: () => onSelect(2),
+                ),
+                const Divider(color: Color(0x335E7792), height: 26),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: accountTypeOrder
+                          .where((type) => balances[type]?.isNotEmpty ?? false)
+                          .map(
+                            (type) => _NavAccountGroup(
+                              type: type,
+                              entries: balances[type]!,
+                              collapsed: collapsedGroups.contains(type),
+                              selectedAccount: selectedAccount,
+                              onAccountSelect: onAccountSelect,
+                              onToggle: (collapsed) =>
+                                  onToggleGroup(type, collapsed),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.resizeLeftRight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (details) =>
+                    onWidthChanged(sidebarWidth + details.delta.dx),
+                child: const SizedBox(width: 8),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavAccountGroup extends StatelessWidget {
+  const _NavAccountGroup({
+    required this.type,
+    required this.entries,
+    required this.collapsed,
+    required this.selectedAccount,
+    required this.onAccountSelect,
+    required this.onToggle,
+  });
+
+  final AccountType type;
+  final List<MapEntry<String, double>> entries;
+  final bool collapsed;
+  final String? selectedAccount;
+  final ValueChanged<String> onAccountSelect;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = accountTypeColor(type);
+    final total = entries.fold<double>(0, (sum, entry) => sum + entry.value);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onToggle(!collapsed),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 4, 5),
+            child: Row(
+              children: [
+                Icon(
+                  collapsed ? Icons.chevron_right : Icons.expand_more,
+                  size: 17,
+                  color: const Color(0xFF9FB3C8),
+                ),
+                Expanded(
+                  child: Text(
+                    uppercaseWithoutGreekTones(accountTypeLabel(type)),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF9FB3C8),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .6,
+                    ),
+                  ),
+                ),
+                Text(
+                  NumberFormat.currency(
+                    locale: 'el_GR',
+                    symbol: '€',
+                  ).format(total),
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!collapsed)
+          ...entries.map(
+            (entry) => _NavAccountItem(
+              name: entry.key,
+              balance: entry.value,
+              selected: selectedAccount == entry.key,
+              onTap: () => onAccountSelect(entry.key),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _NavAccountItem extends StatelessWidget {
+  const _NavAccountItem({
+    required this.name,
+    required this.balance,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final double balance;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(8),
+    onTap: onTap,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xFF2C5870) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? Colors.white : const Color(0xFFD0DCE7),
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            NumberFormat.currency(locale: 'el_GR', symbol: '€').format(balance),
+            style: TextStyle(
+              color: selected ? Colors.white : const Color(0xFFD0DCE7),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: ListTile(
+      leading: Icon(
+        icon,
+        color: selected ? const Color(0xFF7FE0D4) : const Color(0xFFB8C7D8),
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: selected ? Colors.white : const Color(0xFFB8C7D8),
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      selected: selected,
+      selectedTileColor: const Color(0xFF1E4B63),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onTap: onTap,
+    ),
+  );
+}

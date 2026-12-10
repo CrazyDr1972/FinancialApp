@@ -1,0 +1,2120 @@
+part of '../main.dart';
+
+class FinanceHomePage extends StatefulWidget {
+  const FinanceHomePage({super.key});
+
+  @override
+  State<FinanceHomePage> createState() => _FinanceHomePageState();
+}
+
+class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
+  final _currency = NumberFormat.currency(locale: 'el_GR', symbol: '€');
+  final _dateFormat = DateFormat('dd/MM/yyyy');
+  final _searchController = TextEditingController();
+  // The transaction list is immutable: every change assigns a new list via
+  // the setter, which bumps [_dataRevision] so cached derived data
+  // (balances, categories, filtered rows, ...) is recomputed only then.
+  List<Transaction> _transactionsData = const [];
+  int _dataRevision = 0;
+  final Map<String, (List<Object?>, Object?)> _memoCache = {};
+  int _section = 0;
+  String? _selectedAccount;
+  String? _selectedCategory;
+  bool _loading = false;
+  String? _error;
+  int _reportMode = 0;
+  int? _hoveredNetWorthIndex;
+  final Set<AccountType> _collapsedGroups = {};
+  bool _futureTransactionsCollapsed = false;
+  List<double> _columnWidths = [34, 34, 120, 220, 180, 220, 110, 110, 90];
+  final Set<Transaction> _selectedTransactions = {};
+  final Map<Transaction, Uint8List> _transactionImages = {};
+  Transaction? _editingOriginal;
+  Transaction? _editingDraft;
+  List<Transaction>? _editingSplitDraft;
+  List<Transaction>? _editingSplitOriginal;
+  String? _editingSplitKey;
+  bool _isCreatingTransaction = false;
+  // Bumped when a field of the edited draft is set from outside its editor.
+  int _editVersion = 0;
+  final Set<String> _collapsedSplits = {};
+  int _transactionSortColumn = 0;
+  bool _transactionSortAscending = false;
+  double _sidebarWidth = 300;
+  Timer? _windowSaveTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSeedRegister();
+    _loadCollapsedGroups();
+    _loadSidebarWidth();
+    _loadColumnWidths();
+    _loadTransactionSort();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      windowManager.addListener(this);
+    }
+  }
+
+  Future<void> _loadSidebarWidth() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final width = preferences.getDouble('sidebar-width');
+      if (!mounted || width == null) return;
+      setState(() => _sidebarWidth = width.clamp(220, 420));
+    } catch (_) {}
+  }
+
+  Future<void> _setSidebarWidth(double width) async {
+    final clamped = width.clamp(220, 420).toDouble();
+    setState(() => _sidebarWidth = clamped);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setDouble('sidebar-width', clamped);
+  }
+
+  Future<void> _loadColumnWidths() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getStringList('transaction-column-widths');
+      if (!mounted || saved == null || saved.length != _columnWidths.length) {
+        return;
+      }
+      final widths = saved.map(double.parse).toList();
+      setState(() => _columnWidths = widths);
+    } catch (_) {}
+  }
+
+  Future<void> _setColumnWidth(int index, double width) async {
+    final widths = [..._columnWidths];
+    final minimum = index < 2 ? 34.0 : 80.0;
+    widths[index] = width.clamp(minimum, 420).toDouble();
+    setState(() => _columnWidths = widths);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(
+      'transaction-column-widths',
+      widths.map((value) => value.toString()).toList(),
+    );
+  }
+
+  Future<void> _loadTransactionSort() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final column = preferences.getInt('transaction-sort-column');
+      final ascending = preferences.getBool('transaction-sort-ascending');
+      if (!mounted || column == null || ascending == null) return;
+      if (column < 0 || column > 8) return;
+      setState(() {
+        _transactionSortColumn = column;
+        _transactionSortAscending = ascending;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _pickTransactionImage(Transaction transaction) async {
+    final result = await FilePicker.pickFiles(type: FileType.image);
+    final bytes = result.isEmpty ? null : await result.single.readAsBytes();
+    if (bytes == null || !mounted) return;
+    setState(() => _transactionImages[transaction] = bytes);
+  }
+
+  void _scheduleWindowSave() {
+    _windowSaveTimer?.cancel();
+    _windowSaveTimer = Timer(
+      const Duration(milliseconds: 400),
+      _saveWindowGeometry,
+    );
+  }
+
+  Future<void> _saveWindowGeometry() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
+    try {
+      final size = await windowManager.getSize();
+      final position = await windowManager.getPosition();
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setDouble('window-width', size.width);
+      await preferences.setDouble('window-height', size.height);
+      await preferences.setDouble('window-x', position.dx);
+      await preferences.setDouble('window-y', position.dy);
+    } catch (_) {}
+  }
+
+  @override
+  void onWindowResized() => _scheduleWindowSave();
+
+  @override
+  void onWindowMoved() => _scheduleWindowSave();
+
+  @override
+  void onWindowClose() => _saveWindowGeometry();
+
+  Future<void> _loadCollapsedGroups() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        for (final type in accountTypeOrder) {
+          if (preferences.getBool('account-group-collapsed-${type.name}') ??
+              false) {
+            _collapsedGroups.add(type);
+          }
+        }
+        _futureTransactionsCollapsed =
+            preferences.getBool('future-transactions-collapsed') ?? false;
+      });
+    } catch (_) {
+      // Persistence is optional in test runners without native plugins.
+    }
+  }
+
+  Future<void> _setGroupCollapsed(AccountType type, bool collapsed) async {
+    setState(() {
+      if (collapsed) {
+        _collapsedGroups.add(type);
+      } else {
+        _collapsedGroups.remove(type);
+      }
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(
+      'account-group-collapsed-${type.name}',
+      collapsed,
+    );
+  }
+
+  Future<void> _setFutureTransactionsCollapsed(bool collapsed) async {
+    setState(() => _futureTransactionsCollapsed = collapsed);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('future-transactions-collapsed', collapsed);
+  }
+
+  @override
+  void dispose() {
+    _windowSaveTimer?.cancel();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      windowManager.removeListener(this);
+    }
+    _searchController.dispose();
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
+    super.dispose();
+  }
+
+  List<Transaction> get _transactions => _transactionsData;
+
+  // Cached views of the data; recomputed only when their inputs change.
+  List<String> get _accounts => _memo('_accounts', _dataDeps, _computeAccounts);
+
+  List<String> get _categories =>
+      _memo('_categories', _dataDeps, _computeCategories);
+
+  List<String> get _payees => _memo('_payees', _dataDeps, _computePayees);
+
+  Set<String> get _splitKeys =>
+      _memo('_splitKeys', _dataDeps, _computeSplitKeys);
+
+  double get _totalInflow =>
+      _memo('_totalInflow', _dataDeps, _computeTotalInflow);
+
+  double get _totalOutflow =>
+      _memo('_totalOutflow', _dataDeps, _computeTotalOutflow);
+
+  Map<String, double> get _accountBalances =>
+      _memo('_accountBalances', _dataDeps, _computeAccountBalances);
+
+  Map<AccountType, List<MapEntry<String, double>>> get _groupedBalances =>
+      _memo('_groupedBalances', _dataDeps, _computeGroupedBalances);
+
+  Map<String, double> get _categoryOutflows =>
+      _memo('_categoryOutflows', _dataDeps, _computeCategoryOutflows);
+
+  List<NetWorthPoint> get _netWorthPoints =>
+      _memo('_netWorthPoints', _dataDeps, _computeNetWorthPoints);
+
+  List<Transaction> get _filteredTransactions =>
+      _memo('_filteredTransactions', [
+        ..._dataDeps,
+        _searchController.text,
+        _selectedAccount,
+        _selectedCategory,
+        _transactionSortColumn,
+        _transactionSortAscending,
+      ], _computeFilteredTransactions);
+
+  set _transactions(List<Transaction> value) {
+    _transactionsData = List.unmodifiable(value);
+    _dataRevision++;
+  }
+
+  /// Applies [change] to a copy of the transactions and stores the result.
+  void _mutateTransactions(void Function(List<Transaction> list) change) {
+    final list = [..._transactionsData];
+    change(list);
+    _transactions = list;
+  }
+
+  /// Returns the cached value for [key] while [deps] are unchanged.
+  T _memo<T>(String key, List<Object?> deps, T Function() compute) {
+    final cached = _memoCache[key];
+    if (cached != null && listEquals(cached.$1, deps)) return cached.$2 as T;
+    final value = compute();
+    _memoCache[key] = (deps, value);
+    return value;
+  }
+
+  /// Balances exclude future-dated rows, so cached data also depends on today.
+  List<Object?> get _dataDeps {
+    final now = DateTime.now();
+    return [_dataRevision, now.year, now.month, now.day];
+  }
+
+  List<String> _computeAccounts() =>
+      _transactions.map((t) => t.account).toSet().toList()..sort();
+
+  List<String> _computeCategories() =>
+      _transactions
+          .map(
+            (t) => t.categoryGroup.isEmpty
+                ? t.category
+                : '${t.categoryGroup}: ${t.category}',
+          )
+          .where((value) => value.trim().isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+
+  List<String> _computePayees() =>
+      _transactions
+          .map((transaction) => transaction.payee.trim())
+          .where((payee) => payee.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort(
+          (first, second) =>
+              first.toLowerCase().compareTo(second.toLowerCase()),
+        );
+
+  List<Transaction> _computeFilteredTransactions() {
+    final query = _searchController.text.trim().toLowerCase();
+    final filtered = _transactions.where((transaction) {
+      final category = transaction.categoryGroup.isEmpty
+          ? transaction.category
+          : '${transaction.categoryGroup}: ${transaction.category}';
+      final matchesSearch =
+          query.isEmpty ||
+          '${transaction.payee} ${transaction.memo} $category ${transaction.account}'
+              .toLowerCase()
+              .contains(query);
+      final matchesAccount =
+          _selectedAccount == null || transaction.account == _selectedAccount;
+      final matchesCategory =
+          _selectedCategory == null || category == _selectedCategory;
+      return matchesSearch && matchesAccount && matchesCategory;
+    }).toList();
+    filtered.sort((first, second) {
+      final comparison = _compareTransactions(
+        first,
+        second,
+        _transactionSortColumn,
+      );
+      return _transactionSortAscending ? comparison : -comparison;
+    });
+    return filtered;
+  }
+
+  int _compareTransactions(Transaction first, Transaction second, int column) {
+    int compareText(String a, String b) =>
+        a.toLowerCase().compareTo(b.toLowerCase());
+    switch (column) {
+      case 2:
+        return first.date.compareTo(second.date);
+      case 3:
+        return compareText(first.payee, second.payee);
+      case 4:
+        return compareText(first.category, second.category);
+      case 5:
+        return compareText(first.memo, second.memo);
+      case 6:
+        return first.outflowCents.compareTo(second.outflowCents);
+      case 7:
+        return first.inflowCents.compareTo(second.inflowCents);
+      case 8:
+        int statusRank(String status) => switch (status.toLowerCase()) {
+          'uncleared' => 0,
+          'cleared' => 1,
+          'reconciled' => 2,
+          _ => -1,
+        };
+        return statusRank(first.cleared).compareTo(statusRank(second.cleared));
+      default:
+        return 0;
+    }
+  }
+
+  void _sortTransactions(int column, bool ascending) {
+    setState(() {
+      _transactionSortColumn = column;
+      _transactionSortAscending = ascending;
+    });
+    SharedPreferences.getInstance().then((preferences) async {
+      await preferences.setInt('transaction-sort-column', column);
+      await preferences.setBool('transaction-sort-ascending', ascending);
+    });
+  }
+
+  void _setTransactionSelected(Transaction transaction, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedTransactions.add(transaction);
+      } else {
+        _selectedTransactions.remove(transaction);
+      }
+    });
+  }
+
+  void _clearSelection() => setState(_selectedTransactions.clear);
+
+  void _beginAddTransaction() {
+    final account = _selectedAccount;
+    if (account == null || _editingDraft != null) return;
+    final draft = Transaction(
+      account: account,
+      flag: '',
+      date: DateTime.now(),
+      payee: '',
+      category: '',
+      categoryGroup: '',
+      memo: '',
+      outflowCents: 0,
+      inflowCents: 0,
+      cleared: 'Uncleared',
+    );
+    setState(() {
+      _isCreatingTransaction = true;
+      _editingOriginal = draft;
+      _editingDraft = draft;
+      _editingSplitDraft = null;
+      _editingSplitOriginal = null;
+      _editingSplitKey = null;
+    });
+  }
+
+  void _beginNewSplit() {
+    final draft = _editingDraft;
+    if (draft == null || !_isCreatingTransaction) return;
+    final parts = [
+      for (final memo in ['Split (1/2)', 'Split (2/2)'])
+        draft.copyWith(
+          id: newId(),
+          category: '',
+          memo: memo,
+          outflowCents: 0,
+          inflowCents: 0,
+        ),
+    ];
+    setState(() {
+      _editingDraft = draft.copyWith(
+        category: 'Split (Multiple Categories)...',
+        categoryGroup: '',
+      );
+      _editingSplitOriginal = parts;
+      _editingSplitDraft = parts;
+      _editingSplitKey = '__new__';
+    });
+  }
+
+  Future<void> _chooseNewCategory() async {
+    if (!_isCreatingTransaction || _editingDraft == null) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Επιλογή κατηγορίας'),
+        content: SizedBox(
+          width: 430,
+          height: 420,
+          child: ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('Inflow: Ready to Assign'),
+                onTap: () => Navigator.pop(dialogContext, 'inflow'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('Transfer'),
+                onTap: () => Navigator.pop(dialogContext, 'transfer'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.call_split),
+                title: const Text('Split'),
+                onTap: () => Navigator.pop(dialogContext, 'split'),
+              ),
+              const Divider(),
+              ..._categories.map(
+                (category) => ListTile(
+                  title: Text(category),
+                  onTap: () => Navigator.pop(dialogContext, category),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'split') {
+      _beginNewSplit();
+      return;
+    }
+    if (choice == 'transfer') {
+      final target = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Transfer'),
+          content: SizedBox(
+            width: 360,
+            height: 360,
+            child: ListView(
+              children: _accounts
+                  .where((account) => account != _selectedAccount)
+                  .map(
+                    (account) => ListTile(
+                      title: Text('To/From $account'),
+                      onTap: () => Navigator.pop(dialogContext, account),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ),
+      );
+      if (target == null || !mounted) return;
+      _editVersion++;
+      _updateInlineEdit(
+        _editingDraft!.copyWith(
+          payee: 'Transfer: $target',
+          category: 'Category not needed',
+          categoryGroup: '',
+        ),
+      );
+      return;
+    }
+    final separator = choice.indexOf(':');
+    _updateInlineEdit(
+      _editingDraft!.copyWith(
+        categoryGroup: separator < 0
+            ? ''
+            : choice.substring(0, separator).trim(),
+        category: separator < 0
+            ? choice
+            : choice.substring(separator + 1).trim(),
+      ),
+    );
+  }
+
+  Future<void> _pickNewDate() async {
+    final draft = _editingDraft;
+    if (draft == null) return;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: draft.date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    _updateInlineEdit(draft.copyWith(date: picked));
+  }
+
+  void _setSplitSelected(List<Transaction> transactions, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedTransactions.addAll(transactions);
+      } else {
+        _selectedTransactions.removeAll(transactions);
+      }
+    });
+  }
+
+  void _setSplitCollapsed(String key, bool collapsed) {
+    setState(() {
+      if (collapsed) {
+        _collapsedSplits.add(key);
+      } else {
+        _collapsedSplits.remove(key);
+      }
+    });
+  }
+
+  Set<String> _computeSplitKeys() {
+    final pattern = RegExp(r'^Split \(\d+/\d+\)\s*(.*)$');
+    final counts = <String, int>{};
+    for (final transaction in _transactions) {
+      final match = pattern.firstMatch(transaction.memo);
+      if (match == null) continue;
+      final baseMemo = match.group(1)!.trim();
+      final key =
+          '${transaction.date.year}-${transaction.date.month}-'
+          '${transaction.date.day}|${transaction.account}|$baseMemo';
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts.entries
+        .where((entry) => entry.value > 1)
+        .map((entry) => entry.key)
+        .toSet();
+  }
+
+  void _toggleAllSplits() {
+    final keys = _splitKeys;
+    if (keys.isEmpty) return;
+    final collapse = keys.any((key) => !_collapsedSplits.contains(key));
+    setState(() {
+      if (collapse) {
+        _collapsedSplits.addAll(keys);
+      } else {
+        _collapsedSplits.removeAll(keys);
+      }
+    });
+  }
+
+  Future<void> _showTransactionMenu(
+    Offset position,
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        MediaQuery.sizeOf(context).width - position.dx,
+        MediaQuery.sizeOf(context).height - position.dy,
+      ),
+      items: const [
+        PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+        PopupMenuItem(value: 'delete', child: Text('Delete')),
+      ],
+    );
+    if (!mounted) return;
+    if (choice == 'duplicate') {
+      await _duplicateTransaction(transaction, splitParts);
+    } else if (choice == 'delete') {
+      await _deleteTransaction(transaction, splitParts);
+    }
+  }
+
+  Future<void> _duplicateTransaction(
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final parts = splitParts ?? [transaction];
+    final initialAmount = fromCents(
+      parts.fold<int>(
+        0,
+        (sum, item) => sum + item.outflowCents + item.inflowCents,
+      ),
+    );
+    final date = await showDatePicker(
+      context: context,
+      initialDate: transaction.date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final amountController = TextEditingController(
+      text: initialAmount.toStringAsFixed(2),
+    );
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Duplicate transaction'),
+        content: TextField(
+          controller: amountController,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'New amount'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              double.tryParse(amountController.text.replaceAll(',', '.')),
+            ),
+            child: const Text('Duplicate'),
+          ),
+        ],
+      ),
+    );
+    amountController.dispose();
+    if (amount == null || amount < 0 || !mounted) return;
+    final allocated = allocateCents(toCents(amount), [
+      for (final item in parts) item.outflowCents + item.inflowCents,
+    ]);
+    final duplicates = <Transaction>[
+      for (var index = 0; index < parts.length; index++)
+        parts[index].copyWith(
+          // A duplicate is a new transaction, so it needs its own identity.
+          id: newId(),
+          date: date,
+          memo: _memoWithTotal(parts[index].memo, amount),
+          outflowCents: parts[index].outflowCents > 0 ? allocated[index] : 0,
+          inflowCents: parts[index].inflowCents > 0 ? allocated[index] : 0,
+        ),
+    ];
+    setState(() => _mutateTransactions((list) => list.addAll(duplicates)));
+  }
+
+  String _memoWithTotal(String memo, double amount) {
+    final formatted = amount.toStringAsFixed(2).replaceAll('.', ',');
+    final totalPattern = RegExp(
+      r'ΣΥΝΟΛΟ\s*:\s*[-+]?\d+(?:[.,]\d+)?',
+      caseSensitive: false,
+    );
+    if (totalPattern.hasMatch(memo)) {
+      return memo.replaceFirst(totalPattern, 'ΣΥΝΟΛΟ: $formatted');
+    }
+    final trimmed = memo.trim();
+    return trimmed.isEmpty
+        ? 'ΣΥΝΟΛΟ: $formatted'
+        : '$trimmed - ΣΥΝΟΛΟ: $formatted';
+  }
+
+  Future<void> _deleteTransaction(
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final linkedTransfer =
+        splitParts == null && transaction.transferLinkId != null
+        ? _transactions.where(
+            (item) =>
+                item.transferLinkId == transaction.transferLinkId &&
+                item != transaction,
+          )
+        : const <Transaction>[];
+    final parts = [
+      ...(splitParts ?? [transaction]),
+      ...linkedTransfer,
+    ];
+    final hasLinkedTransfer = linkedTransfer.isNotEmpty;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete transaction?'),
+        content: Text(
+          hasLinkedTransfer
+              ? 'This will also delete the linked transfer transaction.'
+              : parts.length > 1
+              ? 'This will delete all ${parts.length} split parts.'
+              : 'This transaction will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _mutateTransactions((list) => list.removeWhere(parts.contains));
+      _selectedTransactions.removeAll(parts);
+    });
+  }
+
+  /// Esc cancels the inline edit wherever focus is (but not inside dialogs).
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _editingDraft == null ||
+        !mounted ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    _cancelInlineEdit();
+    return true;
+  }
+
+  /// Opens [transaction] for editing, first saving the row being edited.
+  /// Stays on the current row if it cannot be saved.
+  void _requestInlineEdit(Transaction transaction, [String? splitKey]) {
+    if (_editingDraft != null) {
+      final sameRow = splitKey != null
+          ? splitKey == _editingSplitKey
+          : _editingSplitKey == null && transaction == _editingDraft;
+      if (sameRow) return;
+      if (_isEditDirty) {
+        // Unsaved changes stay put; the row shows Save/Cancel for them.
+        _showMessage('Υπάρχουν αλλαγές που δεν αποθηκεύτηκαν: Save ή Cancel.');
+        return;
+      }
+      _cancelInlineEdit();
+    }
+    _beginInlineEdit(transaction, splitKey);
+  }
+
+  /// Whether the row being edited differs from what it was when editing
+  /// started. Reverting every change makes it clean again.
+  bool get _isEditDirty {
+    final original = _editingOriginal;
+    final draft = _editingDraft;
+    if (original == null || draft == null) return false;
+    if (!draft.hasSameValues(original)) return true;
+    final parts = _editingSplitDraft;
+    if (parts == null) return false;
+    final originalParts = _editingSplitOriginal;
+    if (originalParts == null || parts.length != originalParts.length) {
+      return true;
+    }
+    for (var index = 0; index < parts.length; index++) {
+      if (parts[index] != originalParts[index] ||
+          !parts[index].hasSameValues(originalParts[index])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _beginInlineEdit(Transaction transaction, [String? splitKey]) {
+    final splitParts = splitKey == null
+        ? null
+        : _transactions.where((item) {
+            final match = RegExp(
+              r'^Split \(\d+/\d+\)\s*(.*)$',
+            ).firstMatch(item.memo);
+            if (match == null) return false;
+            final baseMemo = match.group(1)!.trim();
+            final key =
+                '${item.date.year}-${item.date.month}-${item.date.day}|'
+                '${item.account}|$baseMemo';
+            return key == splitKey;
+          }).toList();
+    setState(() {
+      _editingOriginal = transaction;
+      _editingDraft = transaction;
+      _editingSplitOriginal = splitParts;
+      _editingSplitDraft = null;
+      _editingSplitKey = splitKey;
+    });
+  }
+
+  void _updateInlineEdit(Transaction transaction) {
+    setState(() {
+      if (_editingSplitOriginal != null && transaction != _editingDraft) {
+        final parts = [...(_editingSplitDraft ?? _editingSplitOriginal!)];
+        final prefix = RegExp(
+          r'^Split \((\d+)/\d+\)',
+        ).firstMatch(transaction.memo);
+        final index = prefix == null ? -1 : int.parse(prefix.group(1)!) - 1;
+        if (index >= 0 && index < parts.length) {
+          parts[index] = transaction;
+          _editingSplitDraft = parts;
+          return;
+        }
+      }
+      _editingDraft = transaction;
+    });
+    _logSplitEditState(
+      transaction == _editingDraft ? 'parent-field' : 'child-field',
+    );
+  }
+
+  void _logSplitEditState(String source) {
+    final parts = _editingSplitDraft ?? _editingSplitOriginal;
+    if (parts == null || parts.isEmpty || _editingDraft == null) return;
+    final parentNet = _editingDraft!.netCents;
+    final childrenNet = parts.fold<int>(0, (sum, part) => sum + part.netCents);
+    final remaining = parentNet - childrenNet;
+    debugPrint(
+      '[SplitEdit] source=$source '
+      'parentNetCents=$parentNet childrenNetCents=$childrenNet '
+      'remainingCents=$remaining canSave=${remaining == 0} '
+      'partsCents=${parts.map((part) => part.netCents).join(',')}',
+    );
+  }
+
+  void _updateInlineSplitAmount(List<Transaction> parts, double amount) {
+    setState(() {
+      _editingSplitOriginal ??= parts;
+      final totalCents = toCents(amount.abs());
+      final isOutflow = amount >= 0;
+      final allocated = allocateCents(totalCents, [
+        for (final part in parts) part.outflowCents + part.inflowCents,
+      ]);
+      final updated = <Transaction>[
+        for (var index = 0; index < parts.length; index++)
+          parts[index].copyWith(
+            outflowCents: isOutflow ? allocated[index] : 0,
+            inflowCents: isOutflow ? 0 : allocated[index],
+          ),
+      ];
+      _editingDraft = _editingDraft?.copyWith(
+        outflowCents: isOutflow ? totalCents : 0,
+        inflowCents: isOutflow ? 0 : totalCents,
+      );
+      _editingSplitDraft = updated;
+    });
+    _logSplitEditState('parent-amount');
+  }
+
+  void _addInlineSplit() {
+    final original = _editingSplitOriginal;
+    if (original == null || original.isEmpty) return;
+    final parts = _editingSplitDraft ?? original;
+    final first = parts.first;
+    final next = Transaction(
+      account: first.account,
+      flag: '',
+      date: first.date,
+      payee: first.payee,
+      category: '',
+      categoryGroup: '',
+      memo: '',
+      outflowCents: 0,
+      inflowCents: 0,
+      cleared: first.cleared,
+    );
+    final updated = [...parts, next];
+    final baseMemo = parts
+        .map((part) => _displaySplitMemo(part.memo))
+        .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
+    _editingSplitDraft = [
+      for (var index = 0; index < updated.length; index++)
+        updated[index].copyWith(
+          memo:
+              'Split (${index + 1}/${updated.length})${baseMemo.isEmpty ? '' : ' $baseMemo'}',
+        ),
+    ];
+    setState(() {});
+  }
+
+  void _cancelInlineEdit() {
+    setState(() {
+      _isCreatingTransaction = false;
+      _editingOriginal = null;
+      _editingDraft = null;
+      _editingSplitDraft = null;
+      _editingSplitOriginal = null;
+      _editingSplitKey = null;
+    });
+  }
+
+  Transaction? _transferCounterpart(Transaction source) {
+    final match = RegExp(
+      r'^Transfer:\s*(.+)$',
+      caseSensitive: false,
+    ).firstMatch(source.payee.trim());
+    if (match == null) return null;
+    final target = match.group(1)!.trim();
+    if (target.isEmpty ||
+        target == source.account ||
+        !_accounts.contains(target)) {
+      return null;
+    }
+    return Transaction(
+      account: target,
+      flag: '',
+      date: source.date,
+      payee: 'Transfer: ${source.account}',
+      category: 'Category not needed',
+      categoryGroup: '',
+      memo: source.memo,
+      outflowCents: source.inflowCents,
+      inflowCents: source.outflowCents,
+      cleared: source.cleared,
+      transferLinkId: source.transferLinkId,
+    );
+  }
+
+  /// Saves the row being edited. Returns false, with a message, when it
+  /// cannot be saved (an unbalanced split); an empty new row is discarded.
+  bool _saveInlineEdit() {
+    final original = _editingOriginal;
+    final draft = _editingDraft;
+    if (original == null || draft == null) return true;
+    final parts = _editingSplitDraft ?? _editingSplitOriginal;
+    if (_editingSplitKey != null && parts != null) {
+      final remaining =
+          draft.netCents -
+          parts.fold<int>(0, (sum, part) => sum + part.netCents);
+      if (remaining != 0) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Το split δεν ισοσκελίζεται: απομένουν '
+                '${_currency.format(fromCents(remaining.abs()))}.',
+              ),
+            ),
+          );
+        return false;
+      }
+    }
+    if (!_isEditDirty) {
+      // Nothing changed (or an untouched new row): just close the editor.
+      _cancelInlineEdit();
+      return true;
+    }
+    setState(() {
+      if (_isCreatingTransaction &&
+          _editingSplitDraft != null &&
+          _editingSplitOriginal != null) {
+        final savedParts = [..._editingSplitDraft!];
+        _mutateTransactions((list) => list.addAll(savedParts));
+        _selectedTransactions
+          ..clear()
+          ..addAll(savedParts);
+      } else if (_isCreatingTransaction) {
+        final saved = draft;
+        final hasTransferAmount =
+            saved.outflowCents > 0 || saved.inflowCents > 0;
+        final transferTarget = _transferCounterpart(saved);
+        final linked = transferTarget != null && hasTransferAmount
+            ? saved.copyWith(transferLinkId: newId())
+            : saved;
+        final counterpart = _transferCounterpart(linked);
+        _mutateTransactions((list) {
+          list.add(linked);
+          if (counterpart != null && hasTransferAmount) list.add(counterpart);
+        });
+        _selectedTransactions
+          ..clear()
+          ..add(linked);
+        if (counterpart != null && hasTransferAmount) {
+          _selectedTransactions.add(counterpart);
+        }
+      } else if (_editingSplitDraft != null && _editingSplitOriginal != null) {
+        final originalParts = _editingSplitOriginal!;
+        final savedParts = [..._editingSplitDraft!];
+        _mutateTransactions(
+          (list) => list
+            ..removeWhere(originalParts.contains)
+            ..addAll(savedParts),
+        );
+        _selectedTransactions
+          ..clear()
+          ..addAll(savedParts);
+        debugPrint(
+          '[SplitEdit] save partsCents='
+          '${savedParts.map((part) => '${part.outflowCents}/${part.inflowCents}').join(',')}',
+        );
+      } else {
+        final index = _transactions.indexOf(original);
+        if (index >= 0) {
+          _mutateTransactions((list) {
+            list[index] = draft;
+            _syncTransferMetadata(list, draft);
+          });
+          _selectedTransactions
+            ..clear()
+            ..add(draft);
+        }
+      }
+      _isCreatingTransaction = false;
+      _editingOriginal = null;
+      _editingDraft = null;
+      _editingSplitDraft = null;
+      _editingSplitOriginal = null;
+      _editingSplitKey = null;
+    });
+    return true;
+  }
+
+  void _cycleFlag(Transaction transaction) {
+    const flags = ['', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple'];
+    final current = flags.indexOf(transaction.flag);
+    final next = flags[(current < 0 ? 0 : current + 1) % flags.length];
+    final index = _transactions.indexOf(transaction);
+    if (index < 0) return;
+    setState(
+      () => _mutateTransactions(
+        (list) => list[index] = transaction.copyWith(flag: next),
+      ),
+    );
+  }
+
+  double _computeTotalInflow() =>
+      fromCents(_transactions.fold(0, (sum, item) => sum + item.inflowCents));
+  double _computeTotalOutflow() =>
+      fromCents(_transactions.fold(0, (sum, item) => sum + item.outflowCents));
+  double get _netChange => _totalInflow - _totalOutflow;
+
+  Map<String, double> _computeAccountBalances() {
+    final balances = <String, int>{};
+    for (final transaction in _transactions) {
+      if (transaction.date.isAfter(DateTime.now())) continue;
+      balances.update(
+        transaction.account,
+        (value) => value + transaction.netCents,
+        ifAbsent: () => transaction.netCents,
+      );
+    }
+    return balances.map(
+      (account, cents) => MapEntry(account, fromCents(cents)),
+    );
+  }
+
+  Map<AccountType, List<MapEntry<String, double>>> _computeGroupedBalances() {
+    final grouped = <AccountType, List<MapEntry<String, double>>>{};
+    for (final entry in _accountBalances.entries) {
+      final type = classifyAccount(entry.key);
+      grouped.putIfAbsent(type, () => []).add(entry);
+    }
+    for (final entries in grouped.values) {
+      entries.sort((a, b) => _compareAccounts(a.key, b.key));
+    }
+    return grouped;
+  }
+
+  int _compareAccounts(String first, String second) {
+    final firstType = classifyAccount(first);
+    final secondType = classifyAccount(second);
+    if (firstType == AccountType.creditCard &&
+        secondType == AccountType.creditCard) {
+      const prepaidName = 'εθνική prepaid';
+      final firstIsPrepaid = first.toLowerCase() == prepaidName;
+      final secondIsPrepaid = second.toLowerCase() == prepaidName;
+      if (firstIsPrepaid != secondIsPrepaid) {
+        return firstIsPrepaid ? 1 : -1;
+      }
+    }
+    if (firstType == AccountType.liquid && secondType == AccountType.liquid) {
+      final firstName = first.toLowerCase();
+      final secondName = second.toLowerCase();
+      const priority = {'πορτοφόλι': 0, 'σπίτι': 1};
+      final firstPriority = priority[firstName];
+      final secondPriority = priority[secondName];
+      if (firstPriority != null || secondPriority != null) {
+        return (firstPriority ?? 2).compareTo(secondPriority ?? 2);
+      }
+      final firstMatch = RegExp(r'^(\d+)\.').firstMatch(firstName);
+      final secondMatch = RegExp(r'^(\d+)\.').firstMatch(secondName);
+      if (firstMatch != null || secondMatch != null) {
+        if (firstMatch == null) return 1;
+        if (secondMatch == null) return -1;
+        final numberOrder = int.parse(
+          firstMatch.group(1)!,
+        ).compareTo(int.parse(secondMatch.group(1)!));
+        if (numberOrder != 0) return numberOrder;
+      }
+    }
+    return first.toLowerCase().compareTo(second.toLowerCase());
+  }
+
+  Map<String, double> _computeCategoryOutflows() {
+    final values = <String, int>{};
+    for (final transaction in _transactions) {
+      if (transaction.outflowCents == 0) continue;
+      final name = transaction.categoryGroup.isEmpty
+          ? (transaction.category.isEmpty
+                ? 'Χωρίς κατηγορία'
+                : transaction.category)
+          : transaction.categoryGroup;
+      values.update(
+        name,
+        (value) => value + transaction.outflowCents,
+        ifAbsent: () => transaction.outflowCents,
+      );
+    }
+    return values.map((name, cents) => MapEntry(name, fromCents(cents)));
+  }
+
+  List<NetWorthPoint> _computeNetWorthPoints() {
+    final relevant = _transactions.where((transaction) {
+      return !transaction.date.isAfter(DateTime.now());
+    }).toList();
+    if (relevant.isEmpty) return const [];
+    relevant.sort((a, b) => a.date.compareTo(b.date));
+    DateTime monthOf(DateTime date) => DateTime(date.year, date.month);
+    final firstMonth = monthOf(relevant.first.date);
+    final lastMonth = monthOf(DateTime.now());
+    final monthlyChanges = <DateTime, List<Transaction>>{};
+    for (final transaction in relevant) {
+      monthlyChanges
+          .putIfAbsent(monthOf(transaction.date), () => [])
+          .add(transaction);
+    }
+
+    // Rebuild each account's balance first. This preserves Starting Balance
+    // rows and prevents unrelated accounts from masking negative balances.
+    final balances = <String, int>{};
+    final points = <NetWorthPoint>[];
+    for (
+      var month = firstMonth;
+      !month.isAfter(lastMonth);
+      month = DateTime(month.year, month.month + 1)
+    ) {
+      for (final transaction
+          in monthlyChanges[month] ?? const <Transaction>[]) {
+        balances.update(
+          transaction.account,
+          (value) => value + transaction.netCents,
+          ifAbsent: () => transaction.netCents,
+        );
+      }
+
+      var assetsCents = 0;
+      var debtsCents = 0;
+      for (final entry in balances.entries) {
+        // YNAB's All Accounts Net Worth includes receivables and inactive
+        // accounts too; the sign of the reconstructed balance determines
+        // whether it is an asset or a debt.
+        if (entry.value > 0) {
+          assetsCents += entry.value;
+        } else {
+          debtsCents -= entry.value;
+        }
+      }
+      points.add(
+        NetWorthPoint(
+          month: month,
+          assets: fromCents(assetsCents),
+          debts: fromCents(debtsCents),
+          netWorth: fromCents(assetsCents - debtsCents),
+        ),
+      );
+    }
+    return points;
+  }
+
+  Future<void> _importRegister() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+      );
+      if (file == null) {
+        setState(() => _loading = false);
+        return;
+      }
+      final text = registerFromZip(await file.readAsBytes());
+      final imported = parseRegister(text);
+      final preferences = await SharedPreferences.getInstance();
+      final importedExportDate = exportDateFromFileName(file.name);
+      final currentExportDate = parseExportDate(
+        preferences.getString('imported-export-date') ?? seedExportDate,
+      );
+      if (importedExportDate != null &&
+          currentExportDate != null &&
+          importedExportDate.isBefore(currentExportDate)) {
+        setState(() {
+          _loading = false;
+          _error =
+              'Το ZIP είναι παλαιότερο από τα ήδη φορτωμένα δεδομένα '
+              '(${formatExportDate(currentExportDate)}). Δεν έγινε αντικατάσταση.';
+        });
+        return;
+      }
+      await preferences.setString('imported-register-csv', text);
+      if (importedExportDate != null) {
+        await preferences.setString(
+          'imported-export-date',
+          formatExportDate(importedExportDate),
+        );
+      }
+      setState(() {
+        _transactions = imported;
+        _loading = false;
+        _selectedAccount = _firstAccount(imported);
+        _selectedCategory = null;
+        _section = 1;
+      });
+    } catch (error) {
+      setState(() {
+        _loading = false;
+        _error = 'Αποτυχία εισαγωγής ZIP: $error';
+      });
+    }
+  }
+
+  Future<void> _loadSeedRegister() async {
+    try {
+      final seedText = await rootBundle.loadString('data/private/register.csv');
+      final seedImported = parseRegister(seedText);
+      if (!mounted) return;
+      setState(() {
+        _transactions = seedImported;
+        _selectedAccount = _firstAccount(seedImported);
+        _section = 1;
+      });
+
+      String? text;
+      try {
+        final preferences = await SharedPreferences.getInstance();
+        text = preferences.getString('imported-register-csv');
+      } catch (_) {
+        // Native persistence is unavailable in widget tests and web fallback.
+      }
+      if (text == null) return;
+      final imported = parseRegister(text);
+      if (!mounted) return;
+      setState(() {
+        _transactions = imported;
+        _selectedAccount = _firstAccount(imported);
+        _section = 1;
+      });
+    } catch (error) {
+      debugPrint('Seed register load failed: $error');
+      // The private seed is intentionally optional for other machines.
+    }
+  }
+
+  String? _firstAccount(List<Transaction> transactions) {
+    final accounts = transactions.map((t) => t.account).toSet().toList()
+      ..sort((first, second) {
+        final firstGroup = accountTypeOrder.indexOf(classifyAccount(first));
+        final secondGroup = accountTypeOrder.indexOf(classifyAccount(second));
+        if (firstGroup != secondGroup) return firstGroup.compareTo(secondGroup);
+        return _compareAccounts(first, second);
+      });
+    return accounts.isEmpty ? null : accounts.first;
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _searchController.clear();
+      _selectedAccount = null;
+      _selectedCategory = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    return Scaffold(
+      appBar: wide ? null : AppBar(title: const Text('Financial App')),
+      drawer: wide
+          ? null
+          : Drawer(
+              child: _Navigation(
+                selected: _section,
+                selectedAccount: _selectedAccount,
+                balances: _groupedBalances,
+                collapsedGroups: _collapsedGroups,
+                sidebarWidth: _sidebarWidth,
+                onSelect: _selectSection,
+                onAccountSelect: _selectAccount,
+                onToggleGroup: (type, collapsed) =>
+                    _setGroupCollapsed(type, collapsed),
+                onWidthChanged: _setSidebarWidth,
+              ),
+            ),
+      body: Row(
+        children: [
+          if (wide)
+            _Navigation(
+              selected: _section,
+              selectedAccount: _selectedAccount,
+              balances: _groupedBalances,
+              collapsedGroups: _collapsedGroups,
+              sidebarWidth: _sidebarWidth,
+              onSelect: _selectSection,
+              onAccountSelect: _selectAccount,
+              onToggleGroup: (type, collapsed) =>
+                  _setGroupCollapsed(type, collapsed),
+              onWidthChanged: _setSidebarWidth,
+            ),
+          Expanded(child: _buildContent(wide)),
+        ],
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _section,
+              onDestinationSelected: _selectSection,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard),
+                  label: 'Επισκόπηση',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
+                  label: 'Συναλλαγές',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights),
+                  label: 'Reports',
+                ),
+              ],
+            ),
+    );
+  }
+
+  void _selectSection(int index) {
+    Navigator.maybePop(context);
+    setState(() => _section = index);
+  }
+
+  void _selectAccount(String account) {
+    Navigator.maybePop(context);
+    setState(() {
+      _section = 1;
+      _selectedAccount = account;
+      _selectedCategory = null;
+      _searchController.clear();
+    });
+  }
+
+  void _toggleTransactionCleared(Transaction transaction) {
+    if (transaction.cleared.toLowerCase() == 'reconciled') return;
+    final index = _transactions.indexOf(transaction);
+    if (index < 0) return;
+    final nextStatus = transaction.cleared.toLowerCase() == 'cleared'
+        ? 'Uncleared'
+        : 'Cleared';
+    setState(() {
+      final updated = transaction.copyWith(cleared: nextStatus);
+      _mutateTransactions((list) {
+        list[index] = updated;
+        _syncTransferMetadata(list, updated);
+      });
+    });
+  }
+
+  /// Mirrors [source]'s shared fields onto its linked transfer in [list].
+  void _syncTransferMetadata(List<Transaction> list, Transaction source) {
+    final linkId = source.transferLinkId;
+    if (linkId == null) return;
+    for (var index = 0; index < list.length; index++) {
+      final item = list[index];
+      if (item.transferLinkId == linkId && item != source) {
+        list[index] = item.copyWith(
+          date: source.date,
+          memo: source.memo,
+          cleared: source.cleared,
+          outflowCents: source.inflowCents,
+          inflowCents: source.outflowCents,
+        );
+      }
+    }
+  }
+
+  Widget _buildContent(bool wide) {
+    final showHeader =
+        !(_section == 2 && _reportMode == 1) &&
+        !(_section == 1 && _selectedAccount != null);
+    final horizontalPadding = wide ? 38.0 : 18.0;
+    final scrollView = CustomScrollView(
+      slivers: [
+        if (showHeader)
+          SliverToBoxAdapter(
+            child: _Header(onImport: _importRegister, loading: _loading),
+          ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            24,
+            horizontalPadding,
+            32,
+          ),
+          sliver: _section == 1
+              ? SliverMainAxisGroup(slivers: _buildTransactionSlivers())
+              : SliverToBoxAdapter(
+                  child: _section == 0 ? _buildDashboard() : _buildReports(),
+                ),
+        ),
+      ],
+    );
+    if (_section != 1) return scrollView;
+    // The transaction grid has fixed column widths; on narrow windows the
+    // whole page scrolls sideways so the vertical list can stay lazy.
+    final minWidth = _gridWidth(_columnWidths) + horizontalPadding * 2;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= minWidth) return scrollView;
+        return Scrollbar(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: minWidth,
+              height: constraints.maxHeight,
+              child: scrollView,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDashboard() {
+    if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
+    final groupedBalances = _groupedBalances;
+    final accountCount = _accountBalances.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _PageTitle(
+          title: 'Επισκόπηση',
+          subtitle: 'Η συνολική εικόνα των οικονομικών σου.',
+        ),
+        const SizedBox(height: 20),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth > 800 ? 3 : 1;
+            return GridView.count(
+              crossAxisCount: columns,
+              crossAxisSpacing: 14,
+              mainAxisSpacing: 14,
+              childAspectRatio: columns == 1 ? 3.2 : 1.65,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _MetricCard(
+                  label: 'Καθαρή μεταβολή',
+                  value: _currency.format(_netChange),
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: const Color(0xFF159A9C),
+                ),
+                _MetricCard(
+                  label: 'Συνολικές εισροές',
+                  value: _currency.format(_totalInflow),
+                  icon: Icons.arrow_downward_rounded,
+                  color: const Color(0xFF2D8A5F),
+                ),
+                _MetricCard(
+                  label: 'Συνολικές εκροές',
+                  value: _currency.format(_totalOutflow),
+                  icon: Icons.arrow_upward_rounded,
+                  color: const Color(0xFFD45D4C),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 28),
+        _SectionHeading(
+          title: 'Οικονομικές κατηγορίες',
+          action: '$accountCount λογαριασμοί',
+        ),
+        const SizedBox(height: 12),
+        ...accountTypeOrder
+            .where((type) => groupedBalances[type]?.isNotEmpty ?? false)
+            .map(
+              (type) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _AccountGroupCard(
+                  type: type,
+                  entries: groupedBalances[type]!,
+                  collapsed: _collapsedGroups.contains(type),
+                  onToggle: (collapsed) => _setGroupCollapsed(type, collapsed),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  List<Widget> _buildTransactionSlivers() {
+    if (_selectedAccount != null) return _buildAccountSlivers();
+    final transactions = _filteredTransactions;
+    final futureTransactions = transactions
+        .where((transaction) => transaction.date.isAfter(DateTime.now()))
+        .toList();
+    final pastTransactions = transactions
+        .where((transaction) => !transaction.date.isAfter(DateTime.now()))
+        .toList();
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _PageTitle(
+              title: 'Συναλλαγές',
+              subtitle: 'Αναζήτηση και έλεγχος του ιστορικού σου.',
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Αναζήτηση...',
+                    ),
+                  ),
+                ),
+                _FilterDropdown(
+                  label: 'Λογαριασμός',
+                  value: _selectedAccount,
+                  values: _accounts,
+                  onChanged: (value) =>
+                      setState(() => _selectedAccount = value),
+                ),
+                _FilterDropdown(
+                  label: 'Κατηγορία',
+                  value: _selectedCategory,
+                  values: _categories,
+                  onChanged: (value) =>
+                      setState(() => _selectedCategory = value),
+                ),
+                if (_searchController.text.isNotEmpty ||
+                    _selectedAccount != null ||
+                    _selectedCategory != null)
+                  OutlinedButton.icon(
+                    onPressed: _clearFilters,
+                    icon: const Icon(Icons.clear),
+                    label: const Text('Καθαρισμός'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (_error != null) _ErrorBanner(message: _error!),
+            if (_selectedTransactions.isNotEmpty)
+              _SelectionActionBar(
+                count: _selectedTransactions.length,
+                onClear: _clearSelection,
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+      if (transactions.isEmpty)
+        const SliverToBoxAdapter(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(30),
+              child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
+            ),
+          ),
+        ),
+      if (futureTransactions.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: _TransactionGroupHeader(
+            title: 'Μελλοντικές συναλλαγές',
+            count: futureTransactions.length,
+            collapsed: _futureTransactionsCollapsed,
+            onToggle: () =>
+                _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),
+          ),
+        ),
+        if (!_futureTransactionsCollapsed)
+          _TransactionTable(
+            transactions: futureTransactions,
+            currency: _currency,
+            dateFormat: _dateFormat,
+            onStatusChanged: _toggleTransactionCleared,
+            columnWidths: _columnWidths,
+            onColumnWidthChanged: _setColumnWidth,
+            sortColumnIndex: _transactionSortColumn,
+            sortAscending: _transactionSortAscending,
+            onSort: _sortTransactions,
+            selectedTransactions: _selectedTransactions,
+            onTransactionSelected: _setTransactionSelected,
+            onSplitSelected: _setSplitSelected,
+            onFlagPressed: _cycleFlag,
+            collapsedSplits: _collapsedSplits,
+            onSplitToggled: _setSplitCollapsed,
+            scheduled: true,
+            transactionImages: _transactionImages,
+            onImageDoubleTap: _pickTransactionImage,
+            onContextMenu: _showTransactionMenu,
+            editingTransaction: _editingDraft,
+            onEdit: _requestInlineEdit,
+            editingSplitKey: _editingSplitKey,
+            editingSplitDraft: _editingSplitDraft,
+            onEditChanged: _updateInlineEdit,
+            onEditSave: _saveInlineEdit,
+            onEditCancel: _cancelInlineEdit,
+            highlightEditing: false,
+            availableCategories: _categories,
+            availablePayees: _payees,
+            onEditSplitAmount: _updateInlineSplitAmount,
+            onEditAddSplit: _addInlineSplit,
+            onNewDatePressed: _pickNewDate,
+            editVersion: _editVersion,
+            editingDirty: _isEditDirty,
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+      if (pastTransactions.isNotEmpty)
+        _TransactionTable(
+          transactions: pastTransactions,
+          currency: _currency,
+          dateFormat: _dateFormat,
+          onStatusChanged: _toggleTransactionCleared,
+          columnWidths: _columnWidths,
+          onColumnWidthChanged: _setColumnWidth,
+          sortColumnIndex: _transactionSortColumn,
+          sortAscending: _transactionSortAscending,
+          onSort: _sortTransactions,
+          selectedTransactions: _selectedTransactions,
+          onTransactionSelected: _setTransactionSelected,
+          onSplitSelected: _setSplitSelected,
+          onFlagPressed: _cycleFlag,
+          collapsedSplits: _collapsedSplits,
+          onSplitToggled: _setSplitCollapsed,
+          scheduled: false,
+          transactionImages: _transactionImages,
+          onImageDoubleTap: _pickTransactionImage,
+          onContextMenu: _showTransactionMenu,
+          editingTransaction: _editingDraft,
+          onEdit: _requestInlineEdit,
+          editingSplitKey: _editingSplitKey,
+          editingSplitDraft: _editingSplitDraft,
+          onEditChanged: _updateInlineEdit,
+          onEditSave: _saveInlineEdit,
+          onEditCancel: _cancelInlineEdit,
+          highlightEditing: false,
+          availableCategories: _categories,
+          availablePayees: _payees,
+          onEditSplitAmount: _updateInlineSplitAmount,
+          onEditAddSplit: _addInlineSplit,
+          onNewDatePressed: _pickNewDate,
+          editVersion: _editVersion,
+          editingDirty: _isEditDirty,
+        ),
+      if (transactions.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              '${transactions.length} από ${_transactions.length} συναλλαγών',
+              style: TextStyle(color: Colors.blueGrey.shade600),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _buildAccountSlivers() {
+    final account = _selectedAccount!;
+    final transactions = _filteredTransactions;
+    final current = transactions
+        .where((transaction) => !transaction.date.isAfter(DateTime.now()))
+        .toList();
+    final future = transactions
+        .where((transaction) => transaction.date.isAfter(DateTime.now()))
+        .toList();
+    final clearedCents = current
+        .where(
+          (transaction) =>
+              transaction.cleared.toLowerCase() == 'cleared' ||
+              transaction.cleared.toLowerCase() == 'reconciled',
+        )
+        .fold<int>(0, (sum, transaction) => sum + transaction.netCents);
+    final workingCents = current.fold<int>(
+      0,
+      (sum, transaction) => sum + transaction.netCents,
+    );
+    final uncleared = fromCents(workingCents - clearedCents);
+    final cleared = fromCents(clearedCents);
+    final working = fromCents(workingCents);
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            account,
+                            style: const TextStyle(
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF102A43),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.star_border,
+                            color: Colors.blueGrey.shade400,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        accountTypeLabel(classifyAccount(account)),
+                        style: TextStyle(color: Colors.blueGrey.shade600),
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {},
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Επεξεργασία'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: () {}, child: const Text('Reconcile')),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _AccountBalanceMetric(
+                        label: 'Cleared Balance',
+                        value: _currency.format(cleared),
+                      ),
+                      const _BalanceOperator(operator: '+'),
+                      _AccountBalanceMetric(
+                        label: 'Uncleared Balance',
+                        value: _currency.format(uncleared),
+                      ),
+                      const _BalanceOperator(operator: '='),
+                      _AccountBalanceMetric(
+                        label: 'Working Balance',
+                        value: _currency.format(working),
+                        emphasized: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: _beginAddTransaction,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Προσθήκη συναλλαγής'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _loading ? null : _importRegister,
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Import ZIP'),
+                ),
+                TextButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.undo),
+                  label: const Text('Undo'),
+                ),
+                TextButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.redo),
+                  label: const Text('Redo'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
+                  icon: Icon(
+                    _splitKeys.isNotEmpty &&
+                            _splitKeys.every(_collapsedSplits.contains)
+                        ? Icons.unfold_more
+                        : Icons.unfold_less,
+                  ),
+                  label: Text(
+                    _splitKeys.isNotEmpty &&
+                            _splitKeys.every(_collapsedSplits.contains)
+                        ? 'Expand splits'
+                        : 'Collapse splits',
+                  ),
+                ),
+                SizedBox(
+                  width: 250,
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Αναζήτηση λογαριασμού...',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_error != null) _ErrorBanner(message: _error!),
+            if (_selectedTransactions.isNotEmpty)
+              _SelectionActionBar(
+                count: _selectedTransactions.length,
+                onClear: _clearSelection,
+              ),
+          ],
+        ),
+      ),
+      if (future.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: _TransactionGroupHeader(
+            title: 'Μελλοντικές συναλλαγές',
+            count: future.length,
+            collapsed: _futureTransactionsCollapsed,
+            onToggle: () =>
+                _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),
+          ),
+        ),
+        if (!_futureTransactionsCollapsed)
+          _TransactionTable(
+            transactions: future,
+            currency: _currency,
+            dateFormat: _dateFormat,
+            onStatusChanged: _toggleTransactionCleared,
+            columnWidths: _columnWidths,
+            onColumnWidthChanged: _setColumnWidth,
+            sortColumnIndex: _transactionSortColumn,
+            sortAscending: _transactionSortAscending,
+            onSort: _sortTransactions,
+            selectedTransactions: _selectedTransactions,
+            onTransactionSelected: _setTransactionSelected,
+            onSplitSelected: _setSplitSelected,
+            onFlagPressed: _cycleFlag,
+            collapsedSplits: _collapsedSplits,
+            onSplitToggled: _setSplitCollapsed,
+            scheduled: true,
+            transactionImages: _transactionImages,
+            onImageDoubleTap: _pickTransactionImage,
+            onContextMenu: _showTransactionMenu,
+            editingTransaction: _editingDraft,
+            onEdit: _requestInlineEdit,
+            editingSplitKey: _editingSplitKey,
+            editingSplitDraft: _editingSplitDraft,
+            onEditChanged: _updateInlineEdit,
+            onEditSave: _saveInlineEdit,
+            onEditCancel: _cancelInlineEdit,
+            highlightEditing: false,
+            availableCategories: _categories,
+            availablePayees: _payees,
+            onEditSplitAmount: _updateInlineSplitAmount,
+            onEditAddSplit: _addInlineSplit,
+            onNewDatePressed: _pickNewDate,
+            editVersion: _editVersion,
+            editingDirty: _isEditDirty,
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+      if (current.isEmpty && !_isCreatingTransaction)
+        const SliverToBoxAdapter(
+          child: Card(
+            child: Padding(
+              padding: EdgeInsets.all(30),
+              child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
+            ),
+          ),
+        )
+      else
+        _TransactionTable(
+          transactions: current,
+          currency: _currency,
+          dateFormat: _dateFormat,
+          onStatusChanged: _toggleTransactionCleared,
+          columnWidths: _columnWidths,
+          onColumnWidthChanged: _setColumnWidth,
+          sortColumnIndex: _transactionSortColumn,
+          sortAscending: _transactionSortAscending,
+          onSort: _sortTransactions,
+          selectedTransactions: _selectedTransactions,
+          onTransactionSelected: _setTransactionSelected,
+          onSplitSelected: _setSplitSelected,
+          onFlagPressed: _cycleFlag,
+          collapsedSplits: _collapsedSplits,
+          onSplitToggled: _setSplitCollapsed,
+          scheduled: false,
+          transactionImages: _transactionImages,
+          onImageDoubleTap: _pickTransactionImage,
+          onContextMenu: _showTransactionMenu,
+          editingTransaction: _editingDraft,
+          onEdit: _requestInlineEdit,
+          editingSplitKey: _editingSplitKey,
+          editingSplitDraft: _editingSplitDraft,
+          onEditChanged: _updateInlineEdit,
+          onEditSave: _saveInlineEdit,
+          onEditCancel: _cancelInlineEdit,
+          highlightEditing: false,
+          availableCategories: _categories,
+          availablePayees: _payees,
+          onEditSplitAmount: _updateInlineSplitAmount,
+          onEditAddSplit: _addInlineSplit,
+          showNewTransaction: true,
+          onNewDatePressed: _pickNewDate,
+          editVersion: _editVersion,
+          editingDirty: _isEditDirty,
+          onNewCategoryPressed: _chooseNewCategory,
+        ),
+    ];
+  }
+
+  Widget _buildReports() {
+    if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
+    if (_reportMode == 1) return _buildNetWorthReport();
+    final categories = _categoryOutflows.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final max = categories.isEmpty ? 1.0 : categories.first.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _PageTitle(
+          title: 'Reports',
+          subtitle: 'Πού κατευθύνθηκαν τα χρήματά σου.',
+        ),
+        const SizedBox(height: 18),
+        _ReportSwitcher(
+          selected: _reportMode,
+          onChanged: (value) => setState(() => _reportMode = value),
+        ),
+        const SizedBox(height: 20),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Εκροές ανά ομάδα κατηγορίας',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 20),
+                ...categories
+                    .take(15)
+                    .map(
+                      (entry) => Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _CategoryBar(
+                          name: entry.key,
+                          amount: entry.value,
+                          maximum: max,
+                          currency: _currency,
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNetWorthReport() {
+    final points = _netWorthPoints;
+    if (points.isEmpty) return const SizedBox.shrink();
+    final selectedIndex =
+        _hoveredNetWorthIndex != null && _hoveredNetWorthIndex! < points.length
+        ? _hoveredNetWorthIndex!
+        : points.length - 1;
+    final selectedPoint = points[selectedIndex];
+    final previous = selectedIndex > 0
+        ? points[selectedIndex - 1]
+        : selectedPoint;
+    final change = selectedPoint.netWorth - previous.netWorth;
+    final ratio = selectedPoint.assets == 0
+        ? 0.0
+        : selectedPoint.debts / selectedPoint.assets * 100;
+    final range =
+        '${DateFormat('MMMM yyyy', 'el_GR').format(points.first.month)} - '
+        '${DateFormat('MMMM yyyy', 'el_GR').format(points.last.month)}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _PageTitle(
+          title: 'Net Worth',
+          subtitle: 'Η εξέλιξη της καθαρής θέσης σου στον χρόνο.',
+        ),
+        const SizedBox(height: 18),
+        _ReportSwitcher(
+          selected: _reportMode,
+          onChanged: (value) => setState(() => _reportMode = value),
+        ),
+        const SizedBox(height: 14),
+        Text(range, style: TextStyle(color: Colors.blueGrey.shade600)),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 150,
+              child: Text(
+                DateFormat('MMMM yyyy', 'en_US').format(selectedPoint.month),
+                style: const TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+              ),
+            ),
+            _NetWorthSummary(
+              point: selectedPoint,
+              change: change,
+              debtRatio: ratio,
+              currency: _currency,
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 18, 18, 12),
+            child: SizedBox(
+              height: math.max(520, MediaQuery.sizeOf(context).height - 360),
+              width: double.infinity,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final chartWidth = constraints.maxWidth;
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: chartWidth,
+                      child: MouseRegion(
+                        onHover: (event) {
+                          final plotWidth = chartWidth - 58;
+                          final rawIndex =
+                              ((event.localPosition.dx - 58) /
+                                      math.max(1, plotWidth) *
+                                      math.max(1, points.length - 1))
+                                  .round()
+                                  .clamp(0, points.length - 1);
+                          final index = rawIndex.toInt();
+                          if (_hoveredNetWorthIndex != index) {
+                            setState(() => _hoveredNetWorthIndex = index);
+                          }
+                        },
+                        onExit: (_) =>
+                            setState(() => _hoveredNetWorthIndex = null),
+                        child: CustomPaint(
+                          painter: _NetWorthChartPainter(
+                            points,
+                            hoveredIndex: _hoveredNetWorthIndex,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
