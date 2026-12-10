@@ -1221,11 +1221,19 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         setState(() => _loading = false);
         return;
       }
-      final text = registerFromZip(await file.readAsBytes());
+      final export = readYnabZip(
+        await file.readAsBytes(),
+        fileName: file.name,
+      );
+      final text = export.register;
       final imported = parseRegister(text);
       final repository = _repository;
       final preferences = await SharedPreferences.getInstance();
-      final importedExportDate = exportDateFromFileName(file.name);
+      final importedExportDate = export.exportDate;
+      if (importedExportDate == null && !await _confirmUndatedImport()) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       final currentExportDate = parseExportDate(
         await repository?.exportDate() ??
             preferences.getString('imported-export-date') ??
@@ -1262,6 +1270,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         await preferences.setString('imported-register-csv', text);
         if (exportDate != null) {
           await preferences.setString('imported-export-date', exportDate);
+        } else {
+          await preferences.remove('imported-export-date');
         }
       }
       if (!mounted) return;
@@ -1291,6 +1301,32 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         _error = 'Αποτυχία εισαγωγής ZIP: $error';
       });
     }
+  }
+
+  Future<bool> _confirmUndatedImport() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Άγνωστη ημερομηνία εξαγωγής'),
+        content: const Text(
+          'Δεν βρέθηκε η ημερομηνία εξαγωγής του ZIP, ούτε στο όνομα του '
+          'αρχείου ούτε στα περιεχόμενά του. Δεν μπορεί να ελεγχθεί αν είναι '
+          'παλαιότερο από τα ήδη φορτωμένα δεδομένα.\n\n'
+          'Να συνεχιστεί η εισαγωγή;',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Συνέχεια'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   Future<bool> _confirmDiscardChanges(int changes) async {

@@ -88,7 +88,15 @@ class FinanceRepository {
         }
       });
       await _setMeta(_importedAtKey, '$now');
-      if (exportDate != null) await _setMeta(_exportDateKey, exportDate);
+      // A missing date clears the old one: a stale date would wrongly reject
+      // or accept the next import.
+      if (exportDate != null) {
+        await _setMeta(_exportDateKey, exportDate);
+      } else {
+        await (_db.delete(
+          _db.meta,
+        )..where((t) => t.key.equals(_exportDateKey))).go();
+      }
       return (
         restoredImages: relinked.length,
         lostImages: images.length - relinked.length,

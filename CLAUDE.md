@@ -42,7 +42,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`_persistChanges`/`_enqueueWrite`). Never mutate the list another way.
 - YNAB import (`lib/data/ynab_import.dart`): Register.csv from the ZIP.
   Until cutover YNAB is master: an import replaces all local data, after a
-  warning if `countLocalChanges()` > 0. Older exports are rejected.
+  warning if `countLocalChanges()` > 0. Older exports are rejected; the
+  export date comes from the ZIP name, else an entry name, else the
+  Register.csv modification time. With none the user confirms, and the stored
+  date is cleared.
   Imported rows get new ids; `replaceAll` re-links attached images by an
   exact key (account, date, amounts, payee, category, memo), then a loose key
   (without category/memo) only when one candidate is left.

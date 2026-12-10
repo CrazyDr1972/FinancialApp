@@ -63,6 +63,12 @@ void main() {
     expect(await fresh.exportDate(), '2026-08-27 14:24');
   });
 
+  test('an import without a date clears the stored one', () async {
+    await repository.replaceAll([tx()], exportDate: '2026-08-27 14:24');
+    await repository.replaceAll([tx()]);
+    expect(await repository.exportDate(), isNull);
+  });
+
   test('entities are shared by name', () async {
     await repository.replaceAll([
       tx(),

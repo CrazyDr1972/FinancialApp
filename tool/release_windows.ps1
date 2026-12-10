@@ -1,6 +1,6 @@
 param(
-  [string]$Version = '1.1.3',
-  [int]$BuildNumber = 91
+  [string]$Version = '1.1.4',
+  [int]$BuildNumber = 92
 )
 
 $ErrorActionPreference = 'Stop'

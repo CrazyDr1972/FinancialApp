@@ -22,8 +22,15 @@ const ynabRequiredColumns = [
 
 final _exportDateFormat = DateFormat('yyyy-MM-dd HH:mm');
 
-/// Extracts the text of `Register.csv` from a YNAB export ZIP.
-String registerFromZip(List<int> bytes) {
+/// The contents of a YNAB export ZIP that the app uses.
+typedef YnabExport = ({String register, DateTime? exportDate});
+
+/// Reads `Register.csv` and the export timestamp from a YNAB export ZIP.
+///
+/// The timestamp comes from the ZIP's [fileName] (`… as of 2026-08-27
+/// 14-24 …`), else from the names of the files inside it, else from the
+/// modification time stored for `Register.csv`. It is null when none exists.
+YnabExport readYnabZip(List<int> bytes, {String fileName = ''}) {
   final archive = ZipDecoder().decodeBytes(bytes);
   final register = archive.files.where((file) {
     return file.isFile && file.name.toLowerCase().endsWith('register.csv');
@@ -31,7 +38,26 @@ String registerFromZip(List<int> bytes) {
   if (register == null) {
     throw const FormatException('Το ZIP δεν περιέχει Register.csv.');
   }
-  return utf8.decode(register.content);
+  final exportDate =
+      exportDateFromFileName(fileName) ??
+      archive.files.map((file) => exportDateFromFileName(file.name)).nonNulls
+          .firstOrNull ??
+      _zipEntryTime(register);
+  return (register: utf8.decode(register.content), exportDate: exportDate);
+}
+
+/// The local time a ZIP entry was last modified, or null if it has none.
+DateTime? _zipEntryTime(ArchiveFile file) {
+  // ZIP stores the local wall-clock time; the getter labels it as UTC.
+  final stored = file.lastModDateTime;
+  if (stored.year < 2000 || stored.month < 1 || stored.day < 1) return null;
+  return DateTime(
+    stored.year,
+    stored.month,
+    stored.day,
+    stored.hour,
+    stored.minute,
+  );
 }
 
 /// Parses a YNAB `Register.csv` into transactions, newest first.
