@@ -130,4 +130,79 @@ void main() {
     final images = await repository.loadImages();
     expect(images[transaction.id], bytes);
   });
+
+  group('import re-links images', () {
+    Future<Map<String, Uint8List>> imagesAfterImport(
+      List<Transaction> imported,
+      void Function(ImportResult) check,
+    ) async {
+      now = 2000;
+      final result = await repository.replaceAll(imported);
+      check(result);
+      return repository.loadImages();
+    }
+
+    test('to the matching row, which has a new id', () async {
+      final original = tx(memo: 'ψωμί');
+      await repository.replaceAll([original, tx(payee: 'Άλλος')]);
+      await repository.saveImage(original.id, Uint8List.fromList([7]));
+
+      final reimported = tx(memo: 'ψωμί');
+      final images = await imagesAfterImport([
+        tx(payee: 'Άλλος'),
+        reimported,
+      ], (r) => expect(r, (restoredImages: 1, lostImages: 0)));
+      expect(images, {reimported.id: Uint8List.fromList([7])});
+      // Re-linked images are not local changes.
+      expect(await repository.countLocalChanges(), 0);
+    });
+
+    test('twins are told apart by memo', () async {
+      final first = tx(memo: 'α');
+      final second = tx(memo: 'β');
+      await repository.replaceAll([first, second]);
+      await repository.saveImage(second.id, Uint8List.fromList([2]));
+
+      final newFirst = tx(memo: 'α');
+      final newSecond = tx(memo: 'β');
+      final images = await imagesAfterImport([
+        newFirst,
+        newSecond,
+      ], (r) => expect(r.restoredImages, 1));
+      expect(images.keys, [newSecond.id]);
+    });
+
+    test('loose match only when unambiguous', () async {
+      final edited = tx(memo: 'τοπικό σχόλιο');
+      await repository.replaceAll([edited]);
+      await repository.saveImage(edited.id, Uint8List.fromList([3]));
+
+      // Memo differs in YNAB, but only one row has that account/date/amount.
+      final single = tx(memo: 'από YNAB');
+      expect(
+        (await imagesAfterImport([single], (_) {})).keys,
+        [single.id],
+      );
+
+      // Two equally good candidates: leave the image out rather than guess.
+      final current = (await repository.loadTransactions()).single;
+      await repository.saveChanges(
+        upserts: [current.copyWith(memo: 'πάλι τοπικό')],
+      );
+      final images = await imagesAfterImport([
+        tx(memo: 'x'),
+        tx(memo: 'y'),
+      ], (r) => expect(r, (restoredImages: 0, lostImages: 1)));
+      expect(images, isEmpty);
+    });
+
+    test('images of vanished transactions are reported lost', () async {
+      final gone = tx(payee: 'Παλιός');
+      await repository.replaceAll([gone]);
+      await repository.saveImage(gone.id, Uint8List.fromList([4]));
+      await imagesAfterImport([
+        tx(payee: 'Νέος'),
+      ], (r) => expect(r, (restoredImages: 0, lostImages: 1)));
+    });
+  });
 }

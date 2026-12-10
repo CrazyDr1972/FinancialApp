@@ -1245,6 +1245,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       final exportDate = importedExportDate == null
           ? null
           : formatExportDate(importedExportDate);
+      var images = <String, Uint8List>{};
+      ImportResult? result;
       if (repository != null) {
         // YNAB stays the master until cutover: an import replaces local data,
         // so warn before discarding changes made in this app.
@@ -1254,7 +1256,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           if (mounted) setState(() => _loading = false);
           return;
         }
-        await repository.replaceAll(imported, exportDate: exportDate);
+        result = await repository.replaceAll(imported, exportDate: exportDate);
+        images = await repository.loadImages();
       } else {
         await preferences.setString('imported-register-csv', text);
         if (exportDate != null) {
@@ -1266,12 +1269,22 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         _resetEditingState();
         _selectedTransactions.clear();
         _transactionImages.clear();
+        for (final transaction in imported) {
+          final bytes = images[transaction.id];
+          if (bytes != null) _transactionImages[transaction] = bytes;
+        }
         _transactions = imported;
         _loading = false;
         _selectedAccount = _firstAccount(imported);
         _selectedCategory = null;
         _section = 1;
       });
+      if (result != null && result.restoredImages + result.lostImages > 0) {
+        _showMessage(
+          'Επανασυνδέθηκαν ${result.restoredImages} εικόνες'
+          '${result.lostImages == 0 ? '' : ', ${result.lostImages} δεν βρέθηκαν'}.',
+        );
+      }
     } catch (error) {
       setState(() {
         _loading = false;
@@ -1288,7 +1301,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         content: Text(
           'Υπάρχουν $changes αλλαγές που έγιναν σε αυτή την εφαρμογή μετά την '
           'τελευταία εισαγωγή. Η εισαγωγή του ZIP θα τις αντικαταστήσει με τα '
-          'δεδομένα του YNAB και θα χαθούν.',
+          'δεδομένα του YNAB και θα χαθούν.\n\n'
+          'Οι εικόνες θα επανασυνδεθούν με τις αντίστοιχες συναλλαγές.',
         ),
         actions: [
           TextButton(

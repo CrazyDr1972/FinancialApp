@@ -43,6 +43,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - YNAB import (`lib/data/ynab_import.dart`): Register.csv from the ZIP.
   Until cutover YNAB is master: an import replaces all local data, after a
   warning if `countLocalChanges()` > 0. Older exports are rejected.
+  Imported rows get new ids; `replaceAll` re-links attached images by an
+  exact key (account, date, amounts, payee, category, memo), then a loose key
+  (without category/memo) only when one candidate is left.
 - First run with an empty database migrates the legacy
   `imported-register-csv` preference, or the bundled seed, into the database.
 - UI state (window geometry, sidebar/column widths, sort, collapsed groups)

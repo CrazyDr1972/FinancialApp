@@ -4,6 +4,10 @@ import '../models/ids.dart';
 import '../models/transaction.dart';
 import 'database.dart';
 
+/// Outcome of [FinanceRepository.replaceAll] for attached images, which the
+/// YNAB export does not carry and are re-linked to the imported rows.
+typedef ImportResult = ({int restoredImages, int lostImages});
+
 /// Reads and writes the finance data in the local database.
 ///
 /// The UI works with [Transaction], which carries account, payee and
@@ -45,12 +49,18 @@ class FinanceRepository {
   }
 
   /// Replaces every record with [transactions] (a fresh YNAB import).
-  Future<void> replaceAll(
+  ///
+  /// Imported rows get new ids, so attached images are moved to the imported
+  /// transaction that matches theirs: exactly (account, date, amounts, payee,
+  /// category, memo), or else loosely (account, date, amounts, payee) when
+  /// only one candidate is left. Images without a match are dropped.
+  Future<ImportResult> replaceAll(
     List<Transaction> transactions, {
     String? exportDate,
   }) async {
     final now = _clock();
-    await _db.transaction(() async {
+    return _db.transaction(() async {
+      final images = await _imagesWithTransactions();
       // Children before parents, for the foreign keys.
       await _db.delete(_db.transactionImages).go();
       await _db.delete(_db.transactions).go();
@@ -64,9 +74,88 @@ class FinanceRepository {
           _queueTransaction(batch, transaction, now);
         }
       });
+      final relinked = _relinkImages(images, transactions);
+      await _db.batch((batch) {
+        for (final entry in relinked.entries) {
+          batch.insert(
+            _db.transactionImages,
+            TransactionImagesCompanion.insert(
+              transactionId: entry.key,
+              bytes: entry.value,
+              updatedAt: now,
+            ),
+          );
+        }
+      });
       await _setMeta(_importedAtKey, '$now');
       if (exportDate != null) await _setMeta(_exportDateKey, exportDate);
+      return (
+        restoredImages: relinked.length,
+        lostImages: images.length - relinked.length,
+      );
     });
+  }
+
+  /// Live images with the transaction each one belongs to.
+  Future<List<(Transaction, Uint8List)>> _imagesWithTransactions() async {
+    await _loadEntities();
+    final query =
+        _db.select(_db.transactionImages).join([
+          innerJoin(
+            _db.transactions,
+            _db.transactions.id.equalsExp(_db.transactionImages.transactionId),
+          ),
+        ])..where(
+          _db.transactionImages.deleted.equals(false) &
+              _db.transactions.deleted.equals(false),
+        );
+    return [
+      for (final row in await query.get())
+        (
+          _toModel(row.readTable(_db.transactions)),
+          row.readTable(_db.transactionImages).bytes,
+        ),
+    ];
+  }
+
+  static String _looseKey(Transaction t) =>
+      '${t.account}\u0000${t.date.toIso8601String()}\u0000'
+      '${t.outflowCents}\u0000${t.inflowCents}\u0000${t.payee}';
+
+  static String _exactKey(Transaction t) =>
+      '${_looseKey(t)}\u0000${t.categoryGroup}\u0000${t.category}'
+      '\u0000${t.memo}';
+
+  /// Maps each image to an imported transaction id (see [replaceAll]).
+  static Map<String, Uint8List> _relinkImages(
+    List<(Transaction, Uint8List)> images,
+    List<Transaction> imported,
+  ) {
+    final byExact = <String, List<Transaction>>{};
+    final byLoose = <String, List<Transaction>>{};
+    for (final transaction in imported) {
+      byExact.putIfAbsent(_exactKey(transaction), () => []).add(transaction);
+      byLoose.putIfAbsent(_looseKey(transaction), () => []).add(transaction);
+    }
+    final result = <String, Uint8List>{};
+    final unmatched = <(Transaction, Uint8List)>[];
+    for (final image in images) {
+      final candidate = byExact[_exactKey(image.$1)]
+          ?.where((t) => !result.containsKey(t.id))
+          .firstOrNull;
+      if (candidate == null) {
+        unmatched.add(image);
+      } else {
+        result[candidate.id] = image.$2;
+      }
+    }
+    for (final image in unmatched) {
+      final candidates = (byLoose[_looseKey(image.$1)] ?? const [])
+          .where((t) => !result.containsKey(t.id))
+          .toList();
+      if (candidates.length == 1) result[candidates.single.id] = image.$2;
+    }
+    return result;
   }
 
   /// Stores new or changed [upserts] and soft-deletes [deletedIds].
@@ -117,7 +206,8 @@ class FinanceRepository {
     });
   }
 
-  /// Number of transactions/images changed locally since the last import.
+  /// Number of transactions changed locally since the last import (images
+  /// are not counted: an import re-links them).
   Future<int> countLocalChanges() async {
     final importedAt = int.tryParse(await getMeta(_importedAtKey) ?? '') ?? 0;
     final transactions = _db.transactions.id.count();
@@ -127,16 +217,7 @@ class FinanceRepository {
               ..where(_db.transactions.updatedAt.isBiggerThanValue(importedAt)))
             .map((row) => row.read(transactions) ?? 0)
             .getSingle();
-    final images = _db.transactionImages.transactionId.count();
-    final changedImages =
-        await (_db.selectOnly(_db.transactionImages)
-              ..addColumns([images])
-              ..where(
-                _db.transactionImages.updatedAt.isBiggerThanValue(importedAt),
-              ))
-            .map((row) => row.read(images) ?? 0)
-            .getSingle();
-    return changed + changedImages;
+    return changed;
   }
 
   /// The YNAB export timestamp of the last import (`yyyy-MM-dd HH:mm`).
