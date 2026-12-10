@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:financial_app/data/database.dart';
@@ -10,26 +12,29 @@ import 'package:flutter_test/flutter_test.dart';
 /// wins by `updated_at`, and every stored change gets the next `seq`.
 class FakeRemote implements SyncRemote {
   final tables = <String, Map<String, SyncRow>>{};
+  final images = <String, Uint8List>{};
   var _seq = 0;
   int pushes = 0;
+  int downloads = 0;
 
   /// Runs during the next push, to simulate an edit made meanwhile.
   Future<void> Function()? duringPush;
 
   @override
-  Future<void> push(String table, List<SyncRow> rows) async {
+  Future<void> push(String table, String key, List<SyncRow> rows) async {
     pushes++;
     final hook = duringPush;
     duringPush = null;
     if (hook != null) await hook();
     final stored = tables.putIfAbsent(table, () => {});
     for (final row in rows) {
-      final current = stored[row['id']];
+      final current = stored[row[key]];
       if (current != null &&
           (row['updated_at'] as int) < (current['updated_at'] as int)) {
         continue;
       }
-      stored[row['id'] as String] = {...row, 'seq': ++_seq};
+      expect(row.containsKey('bytes'), isFalse, reason: 'bytes go apart');
+      stored[row[key] as String] = {...row, 'seq': ++_seq};
     }
   }
 
@@ -42,6 +47,20 @@ class FakeRemote implements SyncRemote {
           ..sort((a, b) => (a['seq'] as int).compareTo(b['seq'] as int));
     return rows.take(limit).toList();
   }
+
+  @override
+  Future<void> uploadImage(String transactionId, Uint8List bytes) async =>
+      images[transactionId] = bytes;
+
+  @override
+  Future<Uint8List?> downloadImage(String transactionId) async {
+    downloads++;
+    return images[transactionId];
+  }
+
+  @override
+  Future<void> deleteImage(String transactionId) async =>
+      images.remove(transactionId);
 }
 
 /// One device: its own database, repository and sync engine.
@@ -176,6 +195,75 @@ void main() {
     await desktop.sync();
     await phone.sync();
     expect((await phone.transactions()).single.memo, 'late');
+  });
+
+  group('images', () {
+    final photo = Uint8List.fromList([1, 2, 3]);
+    final other = Uint8List.fromList([9, 9]);
+
+    test('reach the other device and are downloaded once', () async {
+      await desktop.repository.replaceAll([tx('a')]);
+      await desktop.repository.saveImage('a', photo);
+      await desktop.sync();
+      expect(remote.images['a'], photo);
+
+      await phone.sync();
+      expect(await phone.repository.loadImages(), {'a': photo});
+      expect(remote.downloads, 1);
+      await phone.sync();
+      await desktop.sync();
+      expect(remote.downloads, 1, reason: 'nothing new to download');
+    });
+
+    test('a replaced image replaces it everywhere', () async {
+      await desktop.repository.replaceAll([tx('a')]);
+      await desktop.repository.saveImage('a', photo);
+      await desktop.sync();
+      await phone.sync();
+
+      phone.now = 2000;
+      await phone.repository.saveImage('a', other);
+      await phone.sync();
+      await desktop.sync();
+      expect(await desktop.repository.loadImages(), {'a': other});
+    });
+
+    test('deleting the transaction deletes its image', () async {
+      await desktop.repository.replaceAll([tx('a')]);
+      await desktop.repository.saveImage('a', photo);
+      await desktop.sync();
+      await phone.sync();
+
+      phone.now = 2000;
+      await phone.repository.saveChanges(deletedIds: ['a']);
+      await phone.sync();
+      expect(remote.images, isEmpty);
+      await desktop.sync();
+      expect(await desktop.repository.loadImages(), isEmpty);
+    });
+
+    test('a newer unsent local image is kept', () async {
+      await desktop.repository.replaceAll([tx('a')]);
+      await desktop.repository.saveImage('a', photo);
+      await desktop.sync();
+      await phone.sync();
+
+      desktop.now = 2000;
+      await desktop.repository.saveImage('a', other);
+      await desktop.sync();
+      phone.now = 3000;
+      await phone.repository.saveImage('a', Uint8List.fromList([5]));
+      final downloads = remote.downloads;
+      await phone.sync();
+      expect(remote.downloads, downloads, reason: 'older server copy skipped');
+      expect(await phone.repository.loadImages(), {
+        'a': Uint8List.fromList([5]),
+      });
+      await desktop.sync();
+      expect(await desktop.repository.loadImages(), {
+        'a': Uint8List.fromList([5]),
+      });
+    });
   });
 
   test('large sets travel in pages', () async {

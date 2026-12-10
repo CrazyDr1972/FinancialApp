@@ -61,7 +61,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   unchanged), then pulls rows with `seq` above a per-table cursor (meta
   `sync-cursor:<table>`). Last writer wins per row by `updated_at`, on the
   server (trigger) and locally (a dirty row yields only to a newer one).
-  Images are not synced yet. The page syncs at start, every 2 minutes and
+  Image bytes go to the private Storage bucket `images`
+  (`<user id>/<transaction id>`), uploaded before their `transaction_images`
+  row; a pull downloads only images whose row wins. The page syncs at start, every 2 minutes and
   3 s after a change, and reloads the list when rows arrive (deferred while
   editing). A device's first sync asks to replace or merge when both sides
   have data. Before the first sync an import deletes missing rows outright.
@@ -82,8 +84,7 @@ per device, changes synced through Supabase.
 2. Local SQLite database (drift) with account/category/payee entities;
    edits survive restarts (done). Until cutover YNAB stays master: Import ZIP
    replaces local data, warning first if local changes would be lost.
-3. Sync via Supabase (in progress: rows sync, last writer wins per row;
-   images still to do).
+3. Sync via Supabase (done for data and images; last writer wins per row).
 4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
 5. Mobile layout.
 6. Scheduled transactions, reconciliation, reports, bank CSV import.

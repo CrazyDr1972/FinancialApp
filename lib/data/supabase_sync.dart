@@ -15,13 +15,23 @@ class SupabaseRemote implements SyncRemote {
 
   final SupabaseClient _client;
 
-  @override
-  Future<void> push(String table, List<SyncRow> rows) async {
+  /// Private bucket; each user's images sit in a folder named by user id.
+  static const bucket = 'images';
+
+  String get _userId {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw const AuthException('Δεν έχετε συνδεθεί.');
+    return userId;
+  }
+
+  String _path(String transactionId) => '$_userId/$transactionId';
+
+  @override
+  Future<void> push(String table, String key, List<SyncRow> rows) async {
+    final userId = _userId;
     await _client.from(table).upsert([
       for (final row in rows) {...row, 'user_id': userId},
-    ], onConflict: 'user_id,id');
+    ], onConflict: 'user_id,$key');
   }
 
   @override
@@ -31,6 +41,37 @@ class SupabaseRemote implements SyncRemote {
       .gt('seq', cursor)
       .order('seq', ascending: true)
       .limit(limit);
+
+  @override
+  Future<void> uploadImage(String transactionId, Uint8List bytes) => _client
+      .storage
+      .from(bucket)
+      .uploadBinary(
+        _path(transactionId),
+        bytes,
+        fileOptions: const FileOptions(
+          upsert: true,
+          contentType: 'application/octet-stream',
+        ),
+      );
+
+  @override
+  Future<Uint8List?> downloadImage(String transactionId) async {
+    try {
+      return await _client.storage.from(bucket).download(_path(transactionId));
+    } on StorageException catch (e) {
+      final notFound =
+          e.statusCode == '404' ||
+          e.error == 'not_found' ||
+          e.message.toLowerCase().contains('not found');
+      if (notFound) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteImage(String transactionId) =>
+      _client.storage.from(bucket).remove([_path(transactionId)]);
 }
 
 enum SyncState { off, idle, syncing, error }
@@ -201,6 +242,7 @@ class SyncService extends ChangeNotifier {
   static String describeError(Object e) => switch (e) {
     AuthException(:final message) => 'Σύνδεση: $message',
     PostgrestException(:final message) => 'Διακομιστής: $message',
+    StorageException(:final message) => 'Εικόνες: $message',
     StateError(:final message) => message,
     _
         when '$e'.contains('SocketException') ||

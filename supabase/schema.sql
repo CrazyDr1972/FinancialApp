@@ -5,7 +5,9 @@
 -- exchanges changed rows with these tables (lib/data/sync.dart):
 -- - push: upsert rows; a row older than the stored one (by updated_at,
 --   device clock in ms) is ignored, so the last writer wins;
--- - pull: rows with seq greater than the device's cursor, in seq order.
+-- - pull: rows with seq greater than the device's cursor, in seq order;
+-- - images: bytes in the private `images` storage bucket, one file per
+--   transaction; the transaction_images table syncs like the others.
 -- Row level security keeps each user's rows private.
 
 create sequence if not exists public.sync_seq;
@@ -118,16 +120,62 @@ create table if not exists public.transactions (
   primary key (user_id, id)
 );
 
+-- Which transaction has an image; the bytes are in the `images` bucket at
+-- <user id>/<transaction id>.
+create table if not exists public.transaction_images (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  transaction_id text not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, transaction_id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
-  'accounts', 'category_groups', 'categories', 'payees', 'transactions'
+  'accounts', 'category_groups', 'categories', 'payees', 'transactions',
+  'transaction_images'
 ]) as t;
+
+-- Private bucket for the image bytes; each user reaches only the folder
+-- named after their user id.
+insert into storage.buckets (id, name, public)
+values ('images', 'images', false)
+on conflict (id) do nothing;
+
+drop policy if exists "own images: read" on storage.objects;
+create policy "own images: read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "own images: add" on storage.objects;
+create policy "own images: add" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "own images: replace" on storage.objects;
+create policy "own images: replace" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "own images: delete" on storage.objects;
+create policy "own images: delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'images'
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
 
 -- The setup helper is for this script only; the tables are for signed-in
 -- users (row level security then limits them to their own rows).
 revoke execute on function public.sync_setup(text) from public, anon, authenticated;
 revoke all on public.accounts, public.category_groups, public.categories,
-  public.payees, public.transactions from anon;
+  public.payees, public.transactions, public.transaction_images from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
-  public.categories, public.payees, public.transactions to authenticated;
+  public.categories, public.payees, public.transactions,
+  public.transaction_images to authenticated;
