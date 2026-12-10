@@ -15,7 +15,8 @@ class FinanceHomePage extends StatefulWidget {
   State<FinanceHomePage> createState() => _FinanceHomePageState();
 }
 
-class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
+class _FinanceHomePageState extends State<FinanceHomePage>
+    with WindowListener, WidgetsBindingObserver {
   final _currency = NumberFormat.currency(locale: 'el_GR', symbol: '€');
   final _dateFormat = DateFormat('dd/MM/yyyy');
   final _searchController = TextEditingController();
@@ -54,6 +55,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   Future<void> _pendingWrite = Future.value();
   SyncService? _syncService;
   Timer? _syncTimer;
+  Timer? _backupTimer;
   Timer? _syncSoon;
   // Data arrived from another device while a row was being edited; the list
   // is reloaded once the edit ends.
@@ -69,6 +71,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     _loadColumnWidths();
     _loadTransactionSort();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+    WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.addListener(this);
     }
@@ -214,7 +217,9 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     _windowSaveTimer?.cancel();
     _syncTimer?.cancel();
     _syncSoon?.cancel();
+    _backupTimer?.cancel();
     _syncService?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.removeListener(this);
     }
@@ -1409,10 +1414,34 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       _isCreatingTransaction ||
       _editingSplitKey != null;
 
+  /// Daily database copies to Dropbox, on the Windows machines.
+  void _startBackups(FinanceRepository repository) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
+    final folder = DatabaseBackup.dropboxFolder();
+    if (folder == null) return;
+    final backup = DatabaseBackup(
+      repository.database,
+      folder: folder,
+      device: DatabaseBackup.deviceName(),
+    );
+    Future<void> run() async {
+      try {
+        final file = await backup.backupIfDue();
+        if (file != null) debugPrint('Backup written: ${file.path}');
+      } catch (error) {
+        debugPrint('Backup failed: $error');
+      }
+    }
+
+    run();
+    _backupTimer = Timer.periodic(const Duration(hours: 1), (_) => run());
+  }
+
   /// Opens the saved Supabase sign-in, if any, and starts syncing.
   Future<void> _startSync() async {
     final repository = _repository;
     if (repository == null || kIsWeb || !mounted) return;
+    _startBackups(repository);
     final service = _syncService = SyncService(repository.database);
     try {
       await service.restore();
@@ -1422,6 +1451,27 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     if (!mounted) return;
     setState(() {});
     _onSyncEnabled();
+  }
+
+  /// Back in the foreground (e.g. the phone app reopened after hours, while
+  /// its timers were paused): fetch what changed meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _runSync();
+  }
+
+  /// Pull-to-refresh on the phone list.
+  Future<void> _refreshFromServer() async {
+    final service = _syncService;
+    if (service == null || !service.enabled) {
+      _showMessage('Ο συγχρονισμός δεν είναι ενεργός.');
+      return;
+    }
+    final result = await _runSync();
+    if (!mounted) return;
+    if (result == null && service.state == SyncState.error) {
+      _showMessage(service.error ?? 'Αποτυχία συγχρονισμού.');
+    }
   }
 
   void _onSyncEnabled() {
@@ -1947,10 +1997,14 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   Widget _buildContent(bool wide) {
     final compact = MediaQuery.sizeOf(context).width < _compactWidth;
     if (compact && _section == 1) {
-      return CustomScrollView(
-        slivers: [
-          SliverMainAxisGroup(slivers: _buildMobileTransactionSlivers()),
-        ],
+      return RefreshIndicator(
+        onRefresh: _refreshFromServer,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverMainAxisGroup(slivers: _buildMobileTransactionSlivers()),
+          ],
+        ),
       );
     }
     final showHeader =

@@ -12,6 +12,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'data/backup.dart';
 import 'data/database.dart';
 import 'data/finance_repository.dart';
 import 'data/supabase_sync.dart';
@@ -31,7 +32,7 @@ part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.2.0';
+const appVersion = 'v1.2.1';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

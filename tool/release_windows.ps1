@@ -1,6 +1,6 @@
 param(
-  [string]$Version = '1.2.0',
-  [int]$BuildNumber = 98,
+  [string]$Version = '1.2.1',
+  [int]$BuildNumber = 99,
   # Skip copying the build to Dropbox for the other Windows machines.
   [switch]$NoPublish
 )

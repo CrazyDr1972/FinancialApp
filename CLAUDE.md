@@ -31,9 +31,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
   shortcut, publishes the build (without the private seed) to
   `<Dropbox>\FinancialApp` and launches the exe (`-NoPublish` skips Dropbox).
-- `tool/release_android.ps1` — builds the release APKs (split per ABI) and
-  copies the arm64 one to `<Dropbox>\FinancialApp\android` for the phone.
-  Signed with this machine's debug key, so phone updates must be built here.
+- `tool/release_android.ps1` — builds the release APKs (split per ABI),
+  copies the arm64 one to `<Dropbox>\FinancialApp\android` and installs it
+  on a phone connected by USB. App id `com.financialapp.personal`. Signed
+  with the release key named in `android/key.properties` (git-ignored; the
+  key is in `%USERPROFILE%\.financialapp\release.jks`). Without that key
+  updates cannot be installed over the phone's app.
 - `tool/start_financial_app.ps1` — launcher for the other Windows machines,
   run from the Dropbox folder: copies the newest complete build (checked
   against the file list in `latest.txt`) to `%LOCALAPPDATA%\FinancialApp\app`
@@ -77,8 +80,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`<user id>/<transaction id>`), uploaded before their `transaction_images`
   row; a pull downloads only images whose row wins. The page syncs at start, every 2 minutes and
   3 s after a change, and reloads the list when rows arrive (deferred while
-  editing). A device's first sync asks to replace or merge when both sides
+  editing), and again whenever the app returns to the foreground; the
+  phone list has pull-to-refresh. A device's first sync asks to replace or merge when both sides
   have data. Before the first sync an import deletes missing rows outright.
+- Backups (`lib/data/backup.dart`, Windows only): at most daily, a
+  `VACUUM INTO` copy to `<Dropbox>\FinancialApp\backups`, named per
+  computer, newest 14 kept.
 - First run with an empty database migrates the legacy
   `imported-register-csv` preference, or the bundled seed, into the database.
 - UI state (window geometry, sidebar/column widths, sort, collapsed groups)

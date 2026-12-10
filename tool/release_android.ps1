@@ -1,15 +1,20 @@
 # Builds the Android release APK and copies it to <Dropbox>\FinancialApp\android,
 # to install on the phone from the Dropbox app.
 #
-# The APK is signed with this machine's debug key: Android installs an update
-# only over an app signed with the same key, so build the phone's updates here.
+# The APK is signed with the release key named in android/key.properties
+# (git-ignored; the key itself is outside the repository). Android installs
+# an update only over an app signed with the same key: keep a backup of it.
 param(
-  [string]$Version = '1.2.0',
-  [int]$BuildNumber = 98
+  [string]$Version = '1.2.1',
+  [int]$BuildNumber = 99
 )
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+
+if (-not (Test-Path -LiteralPath (Join-Path $project 'android\key.properties'))) {
+  throw 'android\key.properties is missing: the APK would be signed with a debug key.'
+}
 
 Push-Location $project
 try {
@@ -39,3 +44,17 @@ Get-ChildItem -LiteralPath $target -Filter 'FinancialApp-*.apk' | Remove-Item -F
 $name = "FinancialApp-v$Version.apk"
 Copy-Item -LiteralPath $apk -Destination (Join-Path $target $name)
 Write-Host "Published $name to $target"
+
+# Install straight onto a phone connected by USB (with USB debugging and,
+# on Xiaomi, "Install via USB" enabled).
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\sdk' }
+$adb = Join-Path $sdk 'platform-tools\adb.exe'
+if (Test-Path -LiteralPath $adb) {
+  $devices = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '\tdevice$' }
+  foreach ($line in $devices) {
+    $serial = ($line -split '\t')[0]
+    Write-Host "Installing on $serial..."
+    & $adb -s $serial install -r $apk
+  }
+  if (-not $devices) { Write-Host 'No phone connected by USB; install from Dropbox.' }
+}
