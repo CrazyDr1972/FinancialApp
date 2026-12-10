@@ -1,10 +1,15 @@
 part of '../main.dart';
 
 class FinanceHomePage extends StatefulWidget {
-  const FinanceHomePage({super.key, required this.openDatabase});
+  const FinanceHomePage({
+    super.key,
+    required this.openDatabase,
+    this.loadSeed = false,
+  });
 
   /// Opens the local database (an in-memory one in tests).
   final AppDatabase Function() openDatabase;
+  final bool loadSeed;
 
   @override
   State<FinanceHomePage> createState() => _FinanceHomePageState();
@@ -1730,6 +1735,10 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         // Native persistence is unavailable in widget tests and web fallback.
       }
       final previousImport = preferences?.getString('imported-register-csv');
+      if (previousImport == null && !widget.loadSeed) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       final text =
           previousImport ??
           await rootBundle.loadString('data/private/register.csv');

@@ -30,7 +30,7 @@ part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.1.8';
+const appVersion = 'v1.1.9';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -58,14 +58,27 @@ Future<void> main() async {
       await windowManager.focus();
     });
   }
-  runApp(const FinancialApp());
+  // The private seed is for the Windows desktop; other devices get their
+  // data through sync.
+  runApp(
+    FinancialApp(
+      loadSeed: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
+    ),
+  );
 }
 
 class FinancialApp extends StatelessWidget {
-  const FinancialApp({super.key, this.openDatabase = AppDatabase.open});
+  const FinancialApp({
+    super.key,
+    this.openDatabase = AppDatabase.open,
+    this.loadSeed = false,
+  });
 
   /// Opens the local database; tests pass an in-memory one.
   final AppDatabase Function() openDatabase;
+
+  /// Fill an empty database from the bundled private seed.
+  final bool loadSeed;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +119,7 @@ class FinancialApp extends StatelessWidget {
           ),
         ),
       ),
-      home: FinanceHomePage(openDatabase: openDatabase),
+      home: FinanceHomePage(openDatabase: openDatabase, loadSeed: loadSeed),
     );
   }
 }

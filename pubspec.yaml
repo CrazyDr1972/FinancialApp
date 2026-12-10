@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.8+96
+version: 1.1.9+97
 
 environment:
   sdk: ^3.11.4
@@ -66,7 +66,10 @@ dev_dependencies:
 flutter:
 
   assets:
-    - data/private/register.csv
+    # Private seed for an empty desktop database; other platforms get their
+    # data through sync, so it stays out of their builds.
+    - path: data/private/register.csv
+      platforms: [windows]
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

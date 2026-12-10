@@ -28,13 +28,16 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop
   shortcut, publishes the build (without the private seed) to
   `<Dropbox>\FinancialApp` and launches the exe (`-NoPublish` skips Dropbox).
+- `tool/release_android.ps1` — builds the release APKs (split per ABI) and
+  copies the arm64 one to `<Dropbox>\FinancialApp\android` for the phone.
+  Signed with this machine's debug key, so phone updates must be built here.
 - `tool/start_financial_app.ps1` — launcher for the other Windows machines,
   run from the Dropbox folder: copies the newest complete build (checked
   against the file list in `latest.txt`) to `%LOCALAPPDATA%\FinancialApp\app`
   and starts it. `-Install` creates the desktop shortcut. Keep it UTF-8 with
   BOM (Windows PowerShell 5.1).
-- `data/private/register.csv` — private seed data, bundled as an asset,
-  git-ignored. Never commit financial data (`*.csv`, `*.zip`, `*.db`, …).
+- `data/private/register.csv` — private seed data, bundled as an asset for
+  Windows only (`platforms: [windows]`; `FinancialApp.loadSeed`), git-ignored. Never commit financial data (`*.csv`, `*.zip`, `*.db`, …).
 
 ## Data flow
 
@@ -119,7 +122,7 @@ pwsh tool/release_windows.ps1   # release build + desktop shortcut
 
 - Every commit so far bumps the version: `appVersion` in `lib/main.dart`,
   `version:` in `pubspec.yaml` (also increment the `+build` number) and the
-  defaults in `tool/release_windows.ps1`. Follow the rollover rule in
+  defaults in `tool/release_windows.ps1` and `tool/release_android.ps1`. Follow the rollover rule in
   AGENTS.md.
 - User-facing strings are Greek; amounts use thousands separators and
   right alignment, matching YNAB's look.
