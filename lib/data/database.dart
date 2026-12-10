@@ -7,7 +7,9 @@ part 'database.g.dart';
 // Every synced table carries the same bookkeeping columns:
 // - `id`: UUID created on the device that made the record;
 // - `updatedAt`: milliseconds since epoch of the last local change;
-// - `deleted`: soft-delete marker, so deletions can be synced later.
+// - `deleted`: soft-delete marker, so deletions can be synced;
+// - `dirty`: changed here and not yet sent to the server. Every local write
+//   sets it (new rows by default, updates explicitly); sync clears it.
 
 @DataClassName('AccountRow')
 class Accounts extends Table {
@@ -15,6 +17,7 @@ class Accounts extends Table {
   TextColumn get name => text()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -26,6 +29,7 @@ class CategoryGroups extends Table {
   TextColumn get name => text()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -38,6 +42,7 @@ class Categories extends Table {
   TextColumn get name => text()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -49,6 +54,7 @@ class Payees extends Table {
   TextColumn get name => text()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -73,6 +79,7 @@ class Transactions extends Table {
   TextColumn get transferLinkId => text().nullable()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -84,6 +91,7 @@ class TransactionImages extends Table {
   BlobColumn get bytes => blob()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {transactionId};
@@ -125,10 +133,21 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Existing rows have never been sent: they start out dirty.
+        await m.addColumn(accounts, accounts.dirty);
+        await m.addColumn(categoryGroups, categoryGroups.dirty);
+        await m.addColumn(categories, categories.dirty);
+        await m.addColumn(payees, payees.dirty);
+        await m.addColumn(transactions, transactions.dirty);
+        await m.addColumn(transactionImages, transactionImages.dirty);
+      }
+    },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },

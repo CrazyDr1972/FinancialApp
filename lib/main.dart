@@ -14,6 +14,8 @@ import 'package:window_manager/window_manager.dart';
 
 import 'data/database.dart';
 import 'data/finance_repository.dart';
+import 'data/supabase_sync.dart';
+import 'data/sync.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/ids.dart';
@@ -28,7 +30,7 @@ part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 
-const appVersion = 'v1.1.5';
+const appVersion = 'v1.1.6';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

@@ -12,6 +12,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`newId()` UUID v4), `account_type.dart` (`classifyAccount`),
   `NetWorthPoint`.
 - `lib/data/ynab_import.dart` — YNAB ZIP/`Register.csv` parsing.
+- `lib/data/sync.dart` — `SyncEngine` and the `SyncRemote` interface;
+  `lib/data/supabase_sync.dart` — Supabase remote and `SyncService`
+  (sign-in, status). `supabase/schema.sql` — server tables, run once.
 - `lib/main.dart` — entry point, app theme and imports. The UI lives in
   `lib/ui/*.dart` as `part` files of this library, so private `_Widget`
   classes are shared across them (part files cannot have imports; add them
@@ -53,6 +56,15 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   devices agree on them. Images of deleted rows move to a new row by an
   exact key (account, date, amounts, payee, category, memo), then a loose
   key (without category/memo) only when one candidate is left.
+- Sync (`SyncEngine`): every local write sets the row's `dirty` flag; a
+  sync pushes dirty rows (clearing the flag only if `updated_at` is
+  unchanged), then pulls rows with `seq` above a per-table cursor (meta
+  `sync-cursor:<table>`). Last writer wins per row by `updated_at`, on the
+  server (trigger) and locally (a dirty row yields only to a newer one).
+  Images are not synced yet. The page syncs at start, every 2 minutes and
+  3 s after a change, and reloads the list when rows arrive (deferred while
+  editing). A device's first sync asks to replace or merge when both sides
+  have data. Before the first sync an import deletes missing rows outright.
 - First run with an empty database migrates the legacy
   `imported-register-csv` preference, or the bundled seed, into the database.
 - UI state (window geometry, sidebar/column widths, sort, collapsed groups)
@@ -70,7 +82,8 @@ per device, changes synced through Supabase.
 2. Local SQLite database (drift) with account/category/payee entities;
    edits survive restarts (done). Until cutover YNAB stays master: Import ZIP
    replaces local data, warning first if local changes would be lost.
-3. Sync via Supabase (change log, last-writer-wins per field).
+3. Sync via Supabase (in progress: rows sync, last writer wins per row;
+   images still to do).
 4. Budgeting (monthly assignments, Ready to Assign, rollover, targets).
 5. Mobile layout.
 6. Scheduled transactions, reconciliation, reports, bank CSV import.

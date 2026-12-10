@@ -160,11 +160,35 @@ void main() {
 
       expect((await row('same')).updatedAt, 1000);
       expect((await row('changed')).updatedAt, 2000);
-      expect((await row('gone')).deleted, isTrue);
+      // Never synced yet: nothing else knows the row, so it is removed.
+      expect(
+        await (db.select(
+          db.transactions,
+        )..where((t) => t.id.equals('gone'))).getSingleOrNull(),
+        isNull,
+      );
       expect((await row('new')).updatedAt, 2000);
       // The image stayed with its row: nothing to report.
       expect(result, (restoredImages: 0, lostImages: 0));
       expect((await repository.loadImages()).keys, ['same']);
+    });
+
+    test('after the first sync missing rows become tombstones', () async {
+      await repository.replaceAll([tx(id: 'gone')]);
+      await db
+          .into(db.meta)
+          .insert(
+            MetaCompanion.insert(
+              key: FinanceRepository.syncStartedKey,
+              value: '1',
+            ),
+          );
+      now = 2000;
+      await repository.replaceAll([tx(id: 'other')]);
+      final gone = await row('gone');
+      expect(gone.deleted, isTrue);
+      expect(gone.dirty, isTrue);
+      expect(gone.updatedAt, 2000);
     });
 
     test('a deleted row comes back when the import has it again', () async {

@@ -47,6 +47,12 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   Timer? _windowSaveTimer;
   FinanceRepository? _repository;
   Future<void> _pendingWrite = Future.value();
+  SyncService? _syncService;
+  Timer? _syncTimer;
+  Timer? _syncSoon;
+  // Data arrived from another device while a row was being edited; the list
+  // is reloaded once the edit ends.
+  bool _reloadPending = false;
 
   @override
   void initState() {
@@ -201,6 +207,9 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
   @override
   void dispose() {
     _windowSaveTimer?.cancel();
+    _syncTimer?.cancel();
+    _syncSoon?.cancel();
+    _syncService?.dispose();
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.removeListener(this);
     }
@@ -926,6 +935,10 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     _editingSplitDraft = null;
     _editingSplitOriginal = null;
     _editingSplitKey = null;
+    if (_reloadPending) {
+      _reloadPending = false;
+      Future.microtask(_reloadFromDatabase);
+    }
   }
 
   Transaction? _transferCounterpart(Transaction source) {
@@ -1221,10 +1234,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         setState(() => _loading = false);
         return;
       }
-      final export = readYnabZip(
-        await file.readAsBytes(),
-        fileName: file.name,
-      );
+      final export = readYnabZip(await file.readAsBytes(), fileName: file.name);
       final text = export.register;
       final imported = parseRegister(text);
       final repository = _repository;
@@ -1289,6 +1299,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
         _selectedCategory = null;
         _section = 1;
       });
+      _scheduleSync();
       if (result != null && result.restoredImages + result.lostImages > 0) {
         _showMessage(
           'Επανασυνδέθηκαν ${result.restoredImages} εικόνες'
@@ -1377,6 +1388,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
           _section = 1;
           _loading = false;
         });
+        await _startSync();
         return;
       }
     } catch (error) {
@@ -1386,6 +1398,327 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
     }
     _repository = repository;
     await _loadInitialRegister();
+    await _startSync();
+  }
+
+  bool get _isEditing =>
+      _editingOriginal != null ||
+      _isCreatingTransaction ||
+      _editingSplitKey != null;
+
+  /// Opens the saved Supabase sign-in, if any, and starts syncing.
+  Future<void> _startSync() async {
+    final repository = _repository;
+    if (repository == null || kIsWeb || !mounted) return;
+    final service = _syncService = SyncService(repository.database);
+    try {
+      await service.restore();
+    } catch (error) {
+      debugPrint('Sync unavailable: $error');
+    }
+    if (!mounted) return;
+    setState(() {});
+    _onSyncEnabled();
+  }
+
+  void _onSyncEnabled() {
+    if (!(_syncService?.enabled ?? false)) return;
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(minutes: 2), (_) => _runSync());
+    _runSync();
+  }
+
+  /// Syncs a few seconds after a change, so a burst of edits goes together.
+  void _scheduleSync() {
+    if (!(_syncService?.enabled ?? false)) return;
+    _syncSoon?.cancel();
+    _syncSoon = Timer(const Duration(seconds: 3), _runSync);
+  }
+
+  Future<SyncResult?> _runSync() async {
+    final service = _syncService;
+    if (service == null || !service.enabled) return null;
+    if (!await (_joining ??= _ensureJoined(
+      service,
+    ).whenComplete(() => _joining = null))) {
+      return null;
+    }
+    await _pendingWrite;
+    final result = await service.sync();
+    if (result != null && result.pulled > 0) await _reloadFromDatabase();
+    return result;
+  }
+
+  bool _joined = false;
+  Future<bool>? _joining;
+
+  /// Before this device's first sync: if both it and the server have data,
+  /// asks whether to take the server's copy (a new device whose local data
+  /// is only the bundled seed) or to merge.
+  Future<bool> _ensureJoined(SyncService service) async {
+    if (_joined) return true;
+    final repository = _repository!;
+    if (_transactions.isEmpty ||
+        await repository.getMeta(FinanceRepository.syncStartedKey) != null) {
+      return _joined = true;
+    }
+    final bool serverHasData;
+    try {
+      serverHasData = await service.serverHasData();
+    } catch (error) {
+      debugPrint('Sync check failed: $error');
+      return false;
+    }
+    if (!serverHasData) return _joined = true;
+    if (!mounted) return false;
+    final choice = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Υπάρχουν ήδη δεδομένα στο διακομιστή'),
+        content: const Text(
+          'Ο διακομιστής έχει δεδομένα από άλλη συσκευή και αυτή η συσκευή '
+          'έχει δικά της.\n\n'
+          'Αντικατάσταση: τα δεδομένα αυτής της συσκευής διαγράφονται και '
+          'κατεβαίνουν του διακομιστή. Η σωστή επιλογή για νέα συσκευή.\n\n'
+          'Συγχώνευση: στέλνονται και τα δεδομένα αυτής της συσκευής· όπου '
+          'διαφέρουν, κρατιέται η πιο πρόσφατη αλλαγή.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Άκυρο'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Συγχώνευση'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Αντικατάσταση'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) {
+      // No choice, no sync: sign out rather than ask again every time.
+      _syncTimer?.cancel();
+      await service.signOut();
+      return false;
+    }
+    if (choice) {
+      await _pendingWrite;
+      await repository.clearForServerCopy();
+      await _reloadFromDatabase();
+    }
+    return _joined = true;
+  }
+
+  Future<void> _openSyncDialog() async {
+    final service = _syncService;
+    if (service == null) return;
+    if (!service.enabled) {
+      if (await _showSignInDialog(service)) _onSyncEnabled();
+      return;
+    }
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => ListenableBuilder(
+        listenable: service,
+        builder: (context, _) {
+          final lastSync = service.lastSync;
+          return AlertDialog(
+            title: const Text('Συγχρονισμός'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Λογαριασμός: ${service.email ?? '—'}'),
+                const SizedBox(height: 6),
+                Text(
+                  lastSync == null
+                      ? 'Δεν έχει γίνει συγχρονισμός σε αυτή τη συνεδρία.'
+                      : 'Τελευταίος συγχρονισμός: '
+                            '${DateFormat('dd/MM/yyyy HH:mm').format(lastSync)}',
+                ),
+                if (service.state == SyncState.error) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    service.error ?? '',
+                    style: const TextStyle(color: Color(0xFFB54708)),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, 'sign-out'),
+                child: const Text('Αποσύνδεση'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Κλείσιμο'),
+              ),
+              FilledButton(
+                onPressed: service.state == SyncState.syncing
+                    ? null
+                    : () => Navigator.pop(dialogContext, 'sync'),
+                child: const Text('Συγχρονισμός τώρα'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (action == 'sign-out') {
+      _syncTimer?.cancel();
+      _syncSoon?.cancel();
+      await service.signOut();
+      _joined = false;
+    } else if (action == 'sync') {
+      final result = await _runSync();
+      if (result != null && mounted) {
+        _showMessage(
+          'Στάλθηκαν ${result.pushed} και ελήφθησαν ${result.pulled} αλλαγές.',
+        );
+      } else if (service.state == SyncState.error && mounted) {
+        _showMessage(service.error ?? 'Αποτυχία συγχρονισμού.');
+      }
+    }
+  }
+
+  /// Supabase sign-in. Returns true when signed in.
+  Future<bool> _showSignInDialog(SyncService service) async {
+    final saved = await service.savedProject();
+    if (!mounted) return false;
+    final url = TextEditingController(text: saved.url);
+    final key = TextEditingController(text: saved.key);
+    final email = TextEditingController();
+    final password = TextEditingController();
+    var busy = false;
+    String? error;
+    final signedIn = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> submit() async {
+            setDialogState(() {
+              busy = true;
+              error = null;
+            });
+            try {
+              await service.signIn(
+                url: url.text.trim(),
+                key: key.text.trim(),
+                email: email.text.trim(),
+                password: password.text,
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+            } catch (e) {
+              setDialogState(() {
+                busy = false;
+                error = SyncService.describeError(e);
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('Σύνδεση στο Supabase'),
+            content: SizedBox(
+              width: 420,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: url,
+                    decoration: const InputDecoration(
+                      labelText: 'Project URL',
+                      hintText: 'https://xxxx.supabase.co',
+                    ),
+                  ),
+                  TextField(
+                    controller: key,
+                    decoration: const InputDecoration(
+                      labelText: 'Publishable (anon) key',
+                    ),
+                  ),
+                  TextField(
+                    controller: email,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Κωδικός'),
+                    onSubmitted: busy ? null : (_) => submit(),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error!,
+                      style: const TextStyle(color: Color(0xFFB42318)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Άκυρο'),
+              ),
+              FilledButton(
+                onPressed: busy ? null : submit,
+                child: Text(busy ? 'Σύνδεση…' : 'Σύνδεση'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    // The controllers are not disposed here: the closing dialog still
+    // shows them for a few frames.
+    return signedIn ?? false;
+  }
+
+  /// Shows what the database holds after changes from other devices.
+  Future<void> _reloadFromDatabase() async {
+    final repository = _repository;
+    if (repository == null || !mounted) return;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (_isEditing) {
+        _reloadPending = true;
+        return;
+      }
+      await _pendingWrite;
+      final revision = _dataRevision;
+      final transactions = await repository.loadTransactions();
+      final images = await repository.loadImages();
+      if (!mounted) return;
+      // A local change made meanwhile may be missing from what was read.
+      if (revision != _dataRevision) continue;
+      if (_isEditing) {
+        _reloadPending = true;
+        return;
+      }
+      setState(() {
+        final selected = transactions
+            .where(_selectedTransactions.contains)
+            .toList();
+        _selectedTransactions
+          ..clear()
+          ..addAll(selected);
+        _transactionImages.clear();
+        for (final transaction in transactions) {
+          final bytes = images[transaction.id];
+          if (bytes != null) _transactionImages[transaction] = bytes;
+        }
+        // Not a local edit, so not through _mutateTransactions: these rows
+        // are already in the database.
+        _transactions = transactions;
+      });
+      return;
+    }
   }
 
   Future<void> _loadInitialRegister() async {
@@ -1455,6 +1788,7 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
       debugPrint('Save failed: $error');
       if (mounted) _showMessage('Αποτυχία αποθήκευσης: $error');
     });
+    _scheduleSync();
   }
 
   String? _firstAccount(List<Transaction> transactions) {
@@ -1495,6 +1829,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
                 onToggleGroup: (type, collapsed) =>
                     _setGroupCollapsed(type, collapsed),
                 onWidthChanged: _setSidebarWidth,
+                sync: _syncService,
+                onSyncTap: _openSyncDialog,
               ),
             ),
       body: Row(
@@ -1511,6 +1847,8 @@ class _FinanceHomePageState extends State<FinanceHomePage> with WindowListener {
               onToggleGroup: (type, collapsed) =>
                   _setGroupCollapsed(type, collapsed),
               onWidthChanged: _setSidebarWidth,
+              sync: _syncService,
+              onSyncTap: _openSyncDialog,
             ),
           Expanded(child: _buildContent(wide)),
         ],

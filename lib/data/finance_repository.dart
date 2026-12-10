@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:drift/drift.dart';
 
 import '../models/ids.dart';
@@ -23,6 +25,10 @@ class FinanceRepository {
   static const _importedAtKey = 'imported-at';
   static const _exportDateKey = 'export-date';
 
+  /// Set by the first sync. Before it no other device has seen the data, so
+  /// an import deletes missing rows instead of keeping tombstones to sync.
+  static const syncStartedKey = 'sync-started';
+
   // Name <-> id caches, filled by [loadTransactions] and on first use.
   final _accountIds = <String, String>{};
   final _accountNames = <String, String>{};
@@ -36,6 +42,26 @@ class FinanceRepository {
   static String _categoryKey(String group, String name) => '$group\u0000$name';
 
   Future<void> close() => _db.close();
+
+  AppDatabase get database => _db;
+
+  /// Deletes all local data and sync cursors, so that the next sync
+  /// downloads the server's copy. For a device joining sync whose own data
+  /// (e.g. the bundled seed) must not overwrite the server's.
+  Future<void> clearForServerCopy() => _db.transaction(() async {
+    await _db.delete(_db.transactionImages).go();
+    await _db.delete(_db.transactions).go();
+    await _db.delete(_db.categories).go();
+    await _db.delete(_db.categoryGroups).go();
+    await _db.delete(_db.payees).go();
+    await _db.delete(_db.accounts).go();
+    await (_db.delete(
+      _db.meta,
+    )..where((t) => t.key.like('sync-cursor:%'))).go();
+    // Rows from the server are not changes made on this device.
+    await _setMeta(_importedAtKey, '${_clock()}');
+    _clearCaches();
+  });
 
   /// Loads all live transactions, newest first.
   Future<List<Transaction>> loadTransactions() async {
@@ -71,6 +97,13 @@ class FinanceRepository {
       };
       final images = await _imagesWithTransactions();
       final importedIds = {for (final t in transactions) t.id};
+      final keepTombstones = await getMeta(syncStartedKey) != null;
+      final missing = [
+        for (final row in existing.values)
+          if (!importedIds.contains(row.id) &&
+              (!row.deleted || !keepTombstones))
+            row.id,
+      ];
       await _db.batch((batch) {
         for (final transaction in transactions) {
           final row = existing[transaction.id];
@@ -81,9 +114,9 @@ class FinanceRepository {
           }
           _queueTransaction(batch, transaction, now);
         }
-        for (final row in existing.values) {
-          if (!row.deleted && !importedIds.contains(row.id)) {
-            _queueDelete(batch, row.id, now);
+        if (keepTombstones) {
+          for (final id in missing) {
+            _queueDelete(batch, id, now);
           }
         }
       });
@@ -104,9 +137,22 @@ class FinanceRepository {
               bytes: entry.value,
               updatedAt: now,
               deleted: const Value(false),
+              dirty: const Value(true),
             ),
         ]);
       });
+      if (!keepTombstones) {
+        // Children first, for the foreign keys.
+        for (var i = 0; i < missing.length; i += 500) {
+          final ids = missing.sublist(i, min(i + 500, missing.length));
+          await (_db.delete(
+            _db.transactionImages,
+          )..where((t) => t.transactionId.isIn(ids))).go();
+          await (_db.delete(
+            _db.transactions,
+          )..where((t) => t.id.isIn(ids))).go();
+        }
+      }
       await _setMeta(_importedAtKey, '$now');
       // A missing date clears the old one: a stale date would wrongly reject
       // or accept the next import.
@@ -223,7 +269,11 @@ class FinanceRepository {
   void _queueDelete(Batch batch, String id, int now) {
     batch.update(
       _db.transactions,
-      TransactionsCompanion(deleted: const Value(true), updatedAt: Value(now)),
+      TransactionsCompanion(
+        deleted: const Value(true),
+        updatedAt: Value(now),
+        dirty: const Value(true),
+      ),
       where: (t) => t.id.equals(id),
     );
     batch.update(
@@ -231,6 +281,7 @@ class FinanceRepository {
       TransactionImagesCompanion(
         deleted: const Value(true),
         updatedAt: Value(now),
+        dirty: const Value(true),
       ),
       where: (t) => t.transactionId.equals(id) & t.deleted.equals(false),
     );
@@ -268,6 +319,7 @@ class FinanceRepository {
           bytes: bytes,
           updatedAt: _clock(),
           deleted: const Value(false),
+          dirty: const Value(true),
         ),
       );
 
@@ -421,6 +473,7 @@ class FinanceRepository {
         transferLinkId: Value(transaction.transferLinkId),
         updatedAt: now,
         deleted: const Value(false),
+        dirty: const Value(true),
       ),
     ]);
   }

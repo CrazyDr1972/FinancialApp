@@ -11,6 +11,8 @@ class _Navigation extends StatelessWidget {
     required this.onAccountSelect,
     required this.onToggleGroup,
     required this.onWidthChanged,
+    this.sync,
+    this.onSyncTap,
   });
   final int selected;
   final String? selectedAccount;
@@ -21,6 +23,8 @@ class _Navigation extends StatelessWidget {
   final ValueChanged<String> onAccountSelect;
   final void Function(AccountType, bool) onToggleGroup;
   final ValueChanged<double> onWidthChanged;
+  final SyncService? sync;
+  final VoidCallback? onSyncTap;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +98,10 @@ class _Navigation extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (sync != null) ...[
+                  const Divider(color: Color(0x335E7792), height: 18),
+                  _SyncStatusTile(sync: sync!, onTap: onSyncTap),
+                ],
               ],
             ),
           ),
@@ -277,5 +285,90 @@ class _NavItem extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onTap: onTap,
     ),
+  );
+}
+
+/// Sync state at the foot of the sidebar; opens sign-in or sync details.
+class _SyncStatusTile extends StatelessWidget {
+  const _SyncStatusTile({required this.sync, this.onTap});
+  final SyncService sync;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: sync,
+    builder: (context, _) {
+      final lastSync = sync.lastSync;
+      final (
+        IconData icon,
+        Color color,
+        String title,
+        String detail,
+      ) = switch (sync.state) {
+        SyncState.off => (
+          Icons.cloud_off_outlined,
+          const Color(0xFF8FA6BF),
+          'Συγχρονισμός ανενεργός',
+          'Πατήστε για σύνδεση',
+        ),
+        SyncState.syncing => (
+          Icons.cloud_sync_outlined,
+          const Color(0xFF7FE0D4),
+          'Συγχρονισμός…',
+          sync.email ?? '',
+        ),
+        SyncState.idle => (
+          Icons.cloud_done_outlined,
+          const Color(0xFF7FE0D4),
+          'Συγχρονισμένο',
+          lastSync == null
+              ? sync.email ?? ''
+              : 'στις ${DateFormat('HH:mm').format(lastSync)}',
+        ),
+        SyncState.error => (
+          Icons.sync_problem_outlined,
+          const Color(0xFFF5B971),
+          'Σφάλμα συγχρονισμού',
+          sync.error ?? '',
+        ),
+      };
+      return InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, color: color, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (detail.isNotEmpty)
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF8FA6BF),
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
