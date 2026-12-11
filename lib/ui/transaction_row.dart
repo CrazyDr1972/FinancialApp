@@ -75,10 +75,14 @@ class _TransactionDisplayRow {
         contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       ),
     );
-    // Typing in one amount column sets it and empties the other: a row is
-    // either an outflow or an inflow. A split's total is shared out among
-    // its parts only once the cell is left (see [commitSplitAmount]).
+    // A row is either an outflow or an inflow. Outside splits, typing in one
+    // amount column sets it and empties the other. In a split (its total
+    // and its parts) the typed amount is netted against the other column
+    // once the cell is left: outflow 60,00 and inflow 10,00 make an outflow
+    // of 50,00 (see [commitSplitAmount]).
+    final splitRow = isSplit || isChild;
     void updateColumnAmount(String value, bool outflowColumn) {
+      if (splitRow) return;
       final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
       if (parsed == null) return;
       final cents = toCents(parsed.abs());
@@ -92,9 +96,23 @@ class _TransactionDisplayRow {
 
     void commitSplitAmount(String value, bool outflowColumn) {
       final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
-      if (parsed == null || children == null) return;
-      final amount = parsed.abs();
-      onEditSplitAmount(children!, outflowColumn ? amount : -amount);
+      if (parsed == null) return;
+      final typed = toCents(parsed.abs());
+      // Positive: outflow; negative: inflow.
+      final net = outflowColumn
+          ? typed - transaction.inflowCents
+          : transaction.outflowCents - typed;
+      if (children != null) {
+        // The new total is then shared out equally among the parts.
+        onEditSplitAmount(children!, fromCents(net));
+      } else {
+        onEditChanged(
+          transaction.copyWith(
+            outflowCents: net > 0 ? net : 0,
+            inflowCents: net < 0 ? -net : 0,
+          ),
+        );
+      }
     }
 
     String editAmount(double value) =>
@@ -383,7 +401,7 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.outflow),
                     onChanged: (value) => updateColumnAmount(value, true),
-                    onCommitted: isSplit
+                    onCommitted: splitRow
                         ? (value) => commitSplitAmount(value, true)
                         : null,
                     onSubmitted: onEditSave,
@@ -398,7 +416,7 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.inflow),
                     onChanged: (value) => updateColumnAmount(value, false),
-                    onCommitted: isSplit
+                    onCommitted: splitRow
                         ? (value) => commitSplitAmount(value, false)
                         : null,
                     onSubmitted: onEditSave,
@@ -462,6 +480,9 @@ class _AmountEditorState extends State<_AmountEditor> {
   @override
   void didUpdateWidget(covariant _AmountEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Only a change of the amount itself counts: a split row's text is not
+    // applied until the cell is left, so other rebuilds must keep it.
+    if (widget.initialValue == oldWidget.initialValue) return;
     // Typing here changes the amount too, so only an amount different from
     // the typed one comes from elsewhere; it replaces the text even while
     // the field is focused (e.g. clicked just as a split total was shared).
@@ -493,6 +514,16 @@ class _AmountEditorState extends State<_AmountEditor> {
       return;
     }
     _commit();
+    if (widget.onCommitted != null) {
+      // The committed text may change the amount (netted against the other
+      // column, or not at all): show the amount as it is once rebuilt.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _focusNode.hasFocus) return;
+        _controller.text = widget.initialValue;
+      });
+      WidgetsBinding.instance.scheduleFrame();
+      return;
+    }
     final parsed = _parseAmountInput(_controller.text);
     if (parsed == null) return;
     final formatted = _formatAmountInput(parsed);

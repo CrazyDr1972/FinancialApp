@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-11, v1.2.4)
+## Current status (2026-12-11, v1.2.5)
 
 Done and in daily use on all three devices:
 
@@ -42,7 +42,8 @@ Done and in daily use on all three devices:
   returns to the foreground.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
-  Windows restart works from v1.2.3). Releases are public: the repo is public.
+  Windows restart works from v1.2.3). Verified on Windows and on the phone
+  (v1.2.2 -> v1.2.4). Releases are public: the repo is public.
 
 - The new phone app is signed in and synced.
 - At the user's request, the release keystore and `key.properties` are also

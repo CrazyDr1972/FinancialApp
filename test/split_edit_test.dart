@@ -183,4 +183,43 @@ void main() {
     final saved = await stored(tester);
     expect(saved.map((item) => item.outflowCents).toList()..sort(), [400, 600]);
   });
+
+  desktopTest('in a split an inflow is netted against the outflow', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, split);
+    await openRow(tester, 'Split (Multiple Categories)...');
+
+    // Total: outflow 10,00, then inflow 4,00 -> outflow 6,00, shared 3/3.
+    var all = fields();
+    var outflow = all.indexWhere((f) => f.controller?.text == '10,00');
+    await tester.enterText(find.byWidget(all[outflow + 1]), '4');
+    await tester.pump();
+    await tester.tap(field('6,00'));
+    await tester.pumpAndSettle();
+    expect(field('6,00'), findsOneWidget);
+    expect(field('3,00'), findsNWidgets(2));
+    expect(all[outflow + 1].controller?.text, '');
+
+    // A part: outflow 3,00, then inflow 1,00 -> outflow 2,00.
+    all = fields();
+    outflow = all.indexWhere((f) => f.controller?.text == '3,00');
+    await tester.enterText(find.byWidget(all[outflow + 1]), '1');
+    await tester.pump();
+    // Leaving the part's cell for the next part's amount applies it.
+    final second = all.indexWhere(
+      (f) => f.controller?.text == '3,00',
+      outflow + 1,
+    );
+    await tester.enterText(find.byWidget(all[second]), '4');
+    await tester.pump();
+    expect(all[outflow].controller?.text, '2,00');
+    expect(all[outflow + 1].controller?.text, '');
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = await stored(tester);
+    expect(saved.map((item) => item.outflowCents).toList()..sort(), [200, 400]);
+    expect(saved.every((item) => item.inflowCents == 0), isTrue);
+  });
 }
