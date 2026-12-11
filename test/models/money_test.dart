@@ -44,5 +44,23 @@ void main() {
     test('returns nothing for no parts', () {
       expect(allocateCents(100, const []), isEmpty);
     });
+
+    group('rescaleSignedCents', () {
+      test('keeps each part\'s share and direction', () {
+        // Outflow 60, inflow 10: net outflow 50, rescaled to 100.
+        expect(rescaleSignedCents([6000, -1000], 10000), [12000, -2000]);
+        // Net inflow stays inflow.
+        expect(rescaleSignedCents([-3000, 1000], 4000), [-6000, 2000]);
+      });
+
+      test('always sums to the total', () {
+        final result = rescaleSignedCents([100, 100, 100], 1000);
+        expect(result.reduce((a, b) => a + b), 1000);
+      });
+
+      test('scales parts that cancel out by size', () {
+        expect(rescaleSignedCents([1000, -1000], 3000), [1500, -1500]);
+      });
+    });
   });
 }

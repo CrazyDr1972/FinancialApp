@@ -41,6 +41,7 @@ class Transaction {
 
   /// Returns a modified copy that keeps the same [id] unless one is given.
   /// Pass `id: newId()` when the copy is a new transaction (e.g. duplicate).
+  /// [clearTransferLink] drops the link to a transfer's other side.
   Transaction copyWith({
     String? id,
     String? account,
@@ -54,6 +55,7 @@ class Transaction {
     int? outflowCents,
     int? inflowCents,
     String? transferLinkId,
+    bool clearTransferLink = false,
   }) => Transaction(
     id: id ?? this.id,
     account: account ?? this.account,
@@ -66,7 +68,9 @@ class Transaction {
     inflowCents: inflowCents ?? this.inflowCents,
     cleared: cleared ?? this.cleared,
     flag: flag ?? this.flag,
-    transferLinkId: transferLinkId ?? this.transferLinkId,
+    transferLinkId: clearTransferLink
+        ? null
+        : transferLinkId ?? this.transferLinkId,
   );
 
   /// True when every field except [id] matches, i.e. an edit changed nothing.

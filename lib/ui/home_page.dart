@@ -653,17 +653,20 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     }
   }
 
+  /// Copies a transaction, or every part of a split, to a chosen date with
+  /// a chosen total. The copy is a new, uncleared transaction: parts keep
+  /// their share and direction, and a transfer gets its own other side.
   Future<void> _duplicateTransaction(
     Transaction transaction,
     List<Transaction>? splitParts,
   ) async {
     final parts = splitParts ?? [transaction];
-    final initialAmount = fromCents(
-      parts.fold<int>(
-        0,
-        (sum, item) => sum + item.outflowCents + item.inflowCents,
-      ),
-    );
+    // Outflow positive, inflow negative.
+    final signed = [for (final item in parts) -item.netCents];
+    final net = signed.fold<int>(0, (sum, value) => sum + value);
+    final initialCents = net != 0
+        ? net.abs()
+        : signed.fold<int>(0, (sum, value) => sum + value.abs());
     final date = await showDatePicker(
       context: context,
       initialDate: transaction.date,
@@ -671,51 +674,73 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       lastDate: DateTime(2100),
     );
     if (date == null || !mounted) return;
-    final amountController = TextEditingController(
-      text: initialAmount.toStringAsFixed(2),
-    );
-    final amount = await showDialog<double>(
+    final totalCents = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Duplicate transaction'),
-        content: TextField(
-          controller: amountController,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'New amount'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              dialogContext,
-              double.tryParse(amountController.text.replaceAll(',', '.')),
-            ),
-            child: const Text('Duplicate'),
-          ),
-        ],
+      builder: (_) => _DuplicateAmountDialog(initialCents: initialCents),
+    );
+    if (totalCents == null || !mounted) return;
+    final amounts = rescaleSignedCents(signed, totalCents);
+    final total = fromCents(totalCents);
+    var memos = [for (final item in parts) _memoWithTotal(item.memo, total)];
+    if (splitParts != null) memos = _uniqueSplitMemos(memos, date, parts.first);
+    final duplicates = <Transaction>[];
+    final counterparts = <Transaction>[];
+    for (var index = 0; index < parts.length; index++) {
+      final cents = amounts[index];
+      final copy = parts[index].copyWith(
+        // A duplicate is a new transaction, so it needs its own identity.
+        id: newId(),
+        date: date,
+        memo: memos[index],
+        outflowCents: cents > 0 ? cents : 0,
+        inflowCents: cents < 0 ? -cents : 0,
+        cleared: 'Uncleared',
+        // Never linked to the original's transfer.
+        clearTransferLink: true,
+      );
+      final isTransfer = _transferCounterpart(copy) != null && cents != 0;
+      final linked = isTransfer ? copy.copyWith(transferLinkId: newId()) : copy;
+      duplicates.add(linked);
+      if (isTransfer) {
+        final counterpart = _transferCounterpart(linked)!;
+        // The other side is a plain transaction, not part of a split.
+        counterparts.add(
+          counterpart.copyWith(memo: _displaySplitMemo(counterpart.memo)),
+        );
+      }
+    }
+    setState(
+      () => _mutateTransactions(
+        (list) => list
+          ..addAll(duplicates)
+          ..addAll(counterparts),
       ),
     );
-    amountController.dispose();
-    if (amount == null || amount < 0 || !mounted) return;
-    final allocated = allocateCents(toCents(amount), [
-      for (final item in parts) item.outflowCents + item.inflowCents,
-    ]);
-    final duplicates = <Transaction>[
-      for (var index = 0; index < parts.length; index++)
-        parts[index].copyWith(
-          // A duplicate is a new transaction, so it needs its own identity.
-          id: newId(),
-          date: date,
-          memo: _memoWithTotal(parts[index].memo, amount),
-          outflowCents: parts[index].outflowCents > 0 ? allocated[index] : 0,
-          inflowCents: parts[index].inflowCents > 0 ? allocated[index] : 0,
-        ),
-    ];
-    setState(() => _mutateTransactions((list) => list.addAll(duplicates)));
+  }
+
+  /// Split parts are grouped by date, account and memo, so a copy whose memo
+  /// matches an existing split on that date would merge with it: number it.
+  List<String> _uniqueSplitMemos(
+    List<String> memos,
+    DateTime date,
+    Transaction first,
+  ) {
+    final splitPrefix = RegExp(r'^Split \(\d+/\d+\)\s*');
+    String key(String memo) => _displaySplitMemo(memo);
+    final taken = {
+      for (final item in _transactions)
+        if (item.account == first.account &&
+            item.date.year == date.year &&
+            item.date.month == date.month &&
+            item.date.day == date.day &&
+            splitPrefix.hasMatch(item.memo))
+          key(item.memo),
+    };
+    if (!taken.contains(key(memos.first))) return memos;
+    for (var number = 2; ; number++) {
+      final numbered = [for (final memo in memos) '$memo ($number)'];
+      if (!taken.contains(key(numbered.first))) return numbered;
+    }
   }
 
   String _memoWithTotal(String memo, double amount) {

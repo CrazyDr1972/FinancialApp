@@ -29,6 +29,26 @@ List<int> allocateCents(int totalCents, List<int> weights) {
   return result;
 }
 
+/// Rescales signed amounts (e.g. a split's parts, outflow positive and
+/// inflow negative) so that their sum has the size [totalCents], in the
+/// direction the sum had; each part keeps its share and its direction.
+///
+/// Parts that cancel out (sum zero) are scaled by size instead, so that the
+/// sizes add up to [totalCents].
+List<int> rescaleSignedCents(List<int> signed, int totalCents) {
+  final sum = signed.fold<int>(0, (total, value) => total + value);
+  if (sum == 0) {
+    final sizes = allocateCents(totalCents, [
+      for (final value in signed) value.abs(),
+    ]);
+    return [
+      for (var index = 0; index < signed.length; index++)
+        signed[index] < 0 ? -sizes[index] : sizes[index],
+    ];
+  }
+  return allocateCents(sum > 0 ? totalCents : -totalCents, signed);
+}
+
 /// Parses a YNAB export amount such as `€1,234.56` into cents.
 ///
 /// YNAB exports use `.` as the decimal separator and `,` for thousands.

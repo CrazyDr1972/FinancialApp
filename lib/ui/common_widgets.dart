@@ -504,3 +504,55 @@ class _ErrorBanner extends StatelessWidget {
     child: Text(message, style: const TextStyle(color: Color(0xFF9E3427))),
   );
 }
+
+/// Asks for the total of a duplicated transaction; returns it in cents.
+class _DuplicateAmountDialog extends StatefulWidget {
+  const _DuplicateAmountDialog({required this.initialCents});
+
+  final int initialCents;
+
+  @override
+  State<_DuplicateAmountDialog> createState() => _DuplicateAmountDialogState();
+}
+
+class _DuplicateAmountDialogState extends State<_DuplicateAmountDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: _formatAmountInput(fromCents(widget.initialCents)),
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text;
+    final parsed = text.trim().isEmpty ? null : _parseAmountInput(text);
+    if (parsed == null || parsed < 0) {
+      setState(() => _error = 'Μη έγκυρο ποσό.');
+      return;
+    }
+    Navigator.pop(context, toCents(parsed));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Αντιγραφή συναλλαγής'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onSubmitted: (_) => _submit(),
+      decoration: InputDecoration(labelText: 'Νέο ποσό', errorText: _error),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Άκυρο'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('Αντιγραφή')),
+    ],
+  );
+}

@@ -42,6 +42,12 @@ void main() {
     expect({original}.contains(edited), isTrue);
   });
 
+  test('copyWith can drop the transfer link', () {
+    final linked = sample().copyWith(transferLinkId: 'link');
+    expect(linked.copyWith().transferLinkId, 'link');
+    expect(linked.copyWith(clearTransferLink: true).transferLinkId, isNull);
+  });
+
   test('copyWith with a new id is a different transaction', () {
     final original = sample();
     final duplicate = original.copyWith(id: newId());
