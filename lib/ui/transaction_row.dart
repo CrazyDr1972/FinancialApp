@@ -582,15 +582,15 @@ class _TransactionImageCell extends StatelessWidget {
         : Image.memory(bytes!, width: 24, height: 24, fit: BoxFit.contain);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: bytes == null
-          ? null
-          : (_) => _showImageViewer(
-              context,
-              image: bytes!,
-              onChange: onDoubleTap,
-              onDelete: onDelete,
-            ),
       child: GestureDetector(
+        onTap: bytes == null
+            ? null
+            : () => _showImageViewer(
+                context,
+                image: bytes!,
+                onChange: onDoubleTap,
+                onDelete: onDelete,
+              ),
         onDoubleTap: onDoubleTap,
         child: Center(child: image),
       ),
