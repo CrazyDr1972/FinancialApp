@@ -211,7 +211,7 @@ class _TransactionTable extends StatelessWidget {
         showNewTransaction &&
         editingTransaction != null &&
         !transactions.contains(editingTransaction);
-    for (final displayRow in _displayRows()) {
+    for (final (stripe, displayRow) in _displayRows().indexed) {
       final isEditingRow = editingTransaction == displayRow.transaction;
       entries.add(
         _GridEntry(
@@ -253,15 +253,15 @@ class _TransactionTable extends StatelessWidget {
           ),
           source: displayRow,
           editTarget: displayRow,
+          stripe: stripe,
         ),
       );
       if (!displayRow.isSplit || displayRow.collapsed) {
         if (isEditingRow && (editingIsNew || editingDirty)) {
           entries.addAll(
-            _newEditFooterRows(
-              onSave: onEditSave,
-              onCancel: onEditCancel,
-            ).map((row) => _GridEntry(row, spans: const {6: 3})),
+            _newEditFooterRows(onSave: onEditSave, onCancel: onEditCancel).map(
+              (row) => _GridEntry(row, spans: const {6: 3}, stripe: stripe),
+            ),
           );
         }
         continue;
@@ -304,6 +304,7 @@ class _TransactionTable extends StatelessWidget {
             source: childRow,
             // Editing a split part edits the whole split from its parent row.
             editTarget: displayRow,
+            stripe: stripe,
           ),
         );
       }
@@ -321,12 +322,23 @@ class _TransactionTable extends StatelessWidget {
             (item) => _GridEntry(
               item.$2,
               spans: item.$1 == 1 ? const {6: 3} : const {},
+              stripe: stripe,
             ),
           ),
         );
       }
     }
     return entries;
+  }
+
+  /// A very light alternating background, kept well apart from the
+  /// selection (lavender) and the future rows' beige.
+  static Color? _stripeColor(int stripe, bool scheduled) {
+    final odd = stripe.isOdd;
+    if (scheduled) {
+      return odd ? const Color(0xFFF7F2E6) : const Color(0xFFFBF8F0);
+    }
+    return odd ? const Color(0xFFF6F8FA) : null;
   }
 
   static String _rowKey(_TransactionDisplayRow row) =>
@@ -427,7 +439,7 @@ class _TransactionTable extends StatelessWidget {
                 row: entry.row,
                 spans: entry.spans,
                 columnWidths: columnWidths,
-                defaultColor: scheduled ? const Color(0xFFFBF8F0) : null,
+                defaultColor: _stripeColor(entry.stripe, scheduled),
                 onClick: () => _handleRowClick(entries, index),
                 onCheckboxChanged: (value) {
                   if (source != null) _anchorKey = _rowKey(source);
@@ -651,8 +663,18 @@ double _gridWidth(List<double> columnWidths) =>
 /// One grid row: its cells plus the transaction row it came from (null for
 /// editor footers, which have no context menu or double-tap edit).
 class _GridEntry {
-  _GridEntry(this.row, {this.source, this.editTarget, this.spans = const {}});
+  _GridEntry(
+    this.row, {
+    this.source,
+    this.editTarget,
+    this.spans = const {},
+    this.stripe = 0,
+  });
   final DataRow row;
+
+  /// Position of the transaction in the list (a split's parts, children and
+  /// footers share it), for the alternating background.
+  final int stripe;
   final _TransactionDisplayRow? source;
 
   /// The row to open for editing (a split part opens its whole split).
