@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
+import 'package:financial_app/models/scheduled_transaction.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -284,5 +285,35 @@ void main() {
         tx(payee: 'Νέος'),
       ], (r) => expect(r, (restoredImages: 0, lostImages: 1)));
     });
+  });
+
+  test('scheduled transactions are stored, changed and soft-deleted', () async {
+    final item = ScheduledTransaction(
+      account: 'Πορτοφόλι',
+      payee: 'ΔΕΗ',
+      category: 'Λογαριασμοί',
+      categoryGroup: 'Πάγια',
+      memo: 'ρεύμα',
+      outflowCents: 5000,
+      inflowCents: 0,
+      flag: '',
+      frequency: Frequency.monthly,
+      nextDate: DateTime(2026, 12, 31),
+    );
+    await repository.saveScheduled(upserts: [item]);
+    var loaded = await repository.loadScheduled();
+    expect(loaded.single.hasSameValues(item), isTrue);
+    expect(loaded.single.id, item.id);
+    final row = await db.select(db.scheduledTransactions).getSingle();
+    expect(row.dirty, isTrue);
+
+    await repository.saveScheduled(upserts: [item.advanced()!]);
+    loaded = await repository.loadScheduled();
+    expect(loaded.single.nextDate, DateTime(2027, 1, 31));
+    expect(loaded.single.anchorDay, 31);
+
+    await repository.saveScheduled(deletedIds: [item.id]);
+    expect(await repository.loadScheduled(), isEmpty);
+    expect(await db.select(db.scheduledTransactions).get(), hasLength(1));
   });
 }

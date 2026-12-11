@@ -27,6 +27,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   // (balances, categories, filtered rows, ...) is recomputed only then.
   List<Transaction> _transactionsData = const [];
   int _dataRevision = 0;
+  List<ScheduledTransaction> _scheduled = const [];
   final Map<String, (List<Object?>, Object?)> _memoCache = {};
   int _section = 0;
   String? _selectedAccount;
@@ -689,15 +690,89 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       ),
       items: const [
         PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+        PopupMenuItem(value: 'move', child: Text('Move To…')),
         PopupMenuItem(value: 'delete', child: Text('Delete')),
       ],
     );
     if (!mounted) return;
     if (choice == 'duplicate') {
       await _duplicateTransaction(transaction, splitParts);
+    } else if (choice == 'move') {
+      await _moveTransaction(transaction, splitParts);
     } else if (choice == 'delete') {
       await _deleteTransaction(transaction, splitParts);
     }
+  }
+
+  /// Moves a transaction, or every part of a split, to another account. The
+  /// other side of a transfer stays where it is and now points at the new
+  /// account; a transfer between the two accounts cannot be moved into
+  /// either of them, as it would become a transfer to itself.
+  Future<void> _moveTransaction(
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final parts = splitParts ?? [transaction];
+    final current = transaction.account;
+    final target = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Move To'),
+        children: [
+          SizedBox(
+            width: 320,
+            height: 360,
+            child: ListView(
+              children: [
+                for (final account in _accounts)
+                  if (account != current)
+                    ListTile(
+                      dense: true,
+                      title: Text(account),
+                      onTap: () => Navigator.pop(dialogContext, account),
+                    ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    for (final part in parts) {
+      final counterpart = _transferCounterpart(part);
+      if (counterpart != null && counterpart.account == target) {
+        _showMessage(
+          'Δεν γίνεται μεταφορά: η μεταφορά (transfer) θα γινόταν προς '
+          'τον ίδιο λογαριασμό.',
+        );
+        return;
+      }
+    }
+    final moved = <Transaction, Transaction>{
+      for (final part in parts) part: part.copyWith(account: target),
+    };
+    final linkIds = {
+      for (final part in parts)
+        if (part.transferLinkId != null) part.transferLinkId,
+    };
+    final updatedCounterparts = <Transaction, Transaction>{
+      for (final item in _transactions)
+        if (!moved.containsKey(item) && linkIds.contains(item.transferLinkId))
+          item: item.copyWith(payee: 'Transfer: $target'),
+    };
+    setState(() {
+      _mutateTransactions((list) {
+        for (var index = 0; index < list.length; index++) {
+          final replacement =
+              moved[list[index]] ?? updatedCounterparts[list[index]];
+          if (replacement != null) list[index] = replacement;
+        }
+      });
+      _selectedTransactions
+        ..removeAll(parts)
+        ..addAll(moved.values);
+    });
+    _showMessage('Η συναλλαγή μεταφέρθηκε στον λογαριασμό «$target».');
   }
 
   /// Copies a transaction, or every part of a split, to a chosen date with
@@ -859,6 +934,162 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _mutateTransactions((list) => list.removeWhere(parts.contains));
       _selectedTransactions.removeAll(parts);
     });
+  }
+
+  // --- Scheduled transactions (ui/scheduled.dart) ---
+
+  /// Scheduled transactions due today or earlier.
+  int get _scheduledDueCount {
+    final today = DateUtils.dateOnly(DateTime.now());
+    return _scheduled.where((item) => !item.nextDate.isAfter(today)).length;
+  }
+
+  /// Applies [change] to a copy of the scheduled list and stores the diff.
+  void _mutateScheduled(void Function(List<ScheduledTransaction> list) change) {
+    final before = _scheduled;
+    final list = [...before];
+    change(list);
+    _scheduled = List.unmodifiable(list);
+    final repository = _repository;
+    if (repository == null) return;
+    final previous = {for (final item in before) item.id: item};
+    final upserts = <ScheduledTransaction>[];
+    for (final item in list) {
+      final old = previous.remove(item.id);
+      if (old == null || !old.hasSameValues(item)) upserts.add(item);
+    }
+    final deletedIds = previous.keys.toList();
+    if (upserts.isEmpty && deletedIds.isEmpty) return;
+    _enqueueWrite(
+      () => repository.saveScheduled(upserts: upserts, deletedIds: deletedIds),
+    );
+  }
+
+  Widget _buildScheduled() => _ScheduledPage(
+    items: _scheduled,
+    currency: _currency,
+    dateFormat: _dateFormat,
+    onNew: () => _editScheduled(null),
+    onEnter: _enterScheduled,
+    onSkip: _skipScheduled,
+    onEdit: _editScheduled,
+    onDelete: _deleteScheduled,
+  );
+
+  Future<void> _editScheduled(ScheduledTransaction? initial) async {
+    final result = await showDialog<ScheduledTransaction>(
+      context: context,
+      builder: (_) => _ScheduledEditorDialog(
+        initial: initial,
+        accounts: _accounts,
+        payees: _payees,
+        categories: _categories,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(
+      () => _mutateScheduled((list) {
+        final index = list.indexWhere((item) => item.id == result.id);
+        if (index < 0) {
+          list.add(result);
+        } else {
+          list[index] = result;
+        }
+      }),
+    );
+  }
+
+  /// Creates the real transaction for the occurrence that is due (a transfer
+  /// gets its other side) and moves the schedule on, or ends a one-off.
+  void _enterScheduled(ScheduledTransaction item) {
+    final date = item.nextDate;
+    var created = item.toTransaction(date);
+    Transaction? counterpart;
+    final exists = _transactions.any((t) => t.id == created.id);
+    if (!exists) {
+      final hasAmount = created.outflowCents > 0 || created.inflowCents > 0;
+      if (hasAmount && _transferCounterpart(created) != null) {
+        created = created.copyWith(
+          transferLinkId: stableId('${created.id}\u0000link'),
+        );
+        counterpart = _transferCounterpart(
+          created,
+        )!.copyWith(id: item.occurrenceId(date, counterpart: true));
+      }
+    }
+    setState(() {
+      if (!exists) {
+        final entered = created;
+        final other = counterpart;
+        _mutateTransactions((list) {
+          list.add(entered);
+          if (other != null) list.add(other);
+        });
+      }
+      _advanceScheduled(item);
+    });
+    _showMessage(
+      exists
+          ? 'Η συναλλαγή της ${_dateFormat.format(date)} υπήρχε ήδη.'
+          : 'Δημιουργήθηκε η συναλλαγή της ${_dateFormat.format(date)}.',
+    );
+  }
+
+  /// Moves [item] to its next date, or removes it when it was a one-off.
+  void _advanceScheduled(ScheduledTransaction item) {
+    final next = item.advanced();
+    _mutateScheduled((list) {
+      final index = list.indexWhere((other) => other.id == item.id);
+      if (index < 0) return;
+      if (next == null) {
+        list.removeAt(index);
+      } else {
+        list[index] = next;
+      }
+    });
+  }
+
+  Future<void> _skipScheduled(ScheduledTransaction item) async {
+    if (item.frequency == Frequency.once) {
+      await _deleteScheduled(item);
+      return;
+    }
+    setState(() => _advanceScheduled(item));
+    _showMessage(
+      'Παραλείφθηκε η ${_dateFormat.format(item.nextDate)}. '
+      'Επόμενη: ${_dateFormat.format(item.advanced()!.nextDate)}.',
+    );
+  }
+
+  Future<void> _deleteScheduled(ScheduledTransaction item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Διαγραφή προγραμματισμένης'),
+        content: Text(
+          item.frequency == Frequency.once
+              ? 'Να διαγραφεί αυτή η προγραμματισμένη συναλλαγή;'
+              : 'Να διαγραφεί η προγραμματισμένη συναλλαγή και όλες οι '
+                    'επόμενες επαναλήψεις της;',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Διαγραφή'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(
+      () => _mutateScheduled(
+        (list) => list.removeWhere((other) => other.id == item.id),
+      ),
+    );
   }
 
   /// Esc cancels the inline edit wherever focus is (but not inside dialogs).
@@ -1494,10 +1725,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final stored = await repository.loadTransactions();
       if (stored.isNotEmpty) {
         final images = await repository.loadImages();
+        final scheduled = await repository.loadScheduled();
         if (!mounted) return;
         _repository = repository;
         setState(() {
           _transactions = stored;
+          _scheduled = List.unmodifiable(scheduled);
           for (final transaction in stored) {
             final bytes = images[transaction.id];
             if (bytes != null) _transactionImages[transaction] = bytes;
@@ -1860,6 +2093,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final revision = _dataRevision;
       final transactions = await repository.loadTransactions();
       final images = await repository.loadImages();
+      final scheduled = await repository.loadScheduled();
       if (!mounted) return;
       // A local change made meanwhile may be missing from what was read.
       if (revision != _dataRevision) continue;
@@ -1882,6 +2116,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         // Not a local edit, so not through _mutateTransactions: these rows
         // are already in the database.
         _transactions = transactions;
+        _scheduled = List.unmodifiable(scheduled);
       });
       return;
     }
@@ -2010,6 +2245,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 onWidthChanged: _setSidebarWidth,
                 sync: _syncService,
                 onSyncTap: _openSyncDialog,
+                scheduledDue: _scheduledDueCount,
               ),
             ),
       body: Row(
@@ -2028,6 +2264,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               onWidthChanged: _setSidebarWidth,
               sync: _syncService,
               onSyncTap: _openSyncDialog,
+              scheduledDue: _scheduledDueCount,
             ),
           Expanded(child: _buildContent(wide)),
         ],
@@ -2037,21 +2274,30 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           : NavigationBar(
               selectedIndex: _section,
               onDestinationSelected: _selectSection,
-              destinations: const [
-                NavigationDestination(
+              destinations: [
+                const NavigationDestination(
                   icon: Icon(Icons.dashboard_outlined),
                   selectedIcon: Icon(Icons.dashboard),
                   label: 'Επισκόπηση',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.receipt_long_outlined),
                   selectedIcon: Icon(Icons.receipt_long),
                   label: 'Συναλλαγές',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.insights_outlined),
                   selectedIcon: Icon(Icons.insights),
                   label: 'Reports',
+                ),
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: _scheduledDueCount > 0,
+                    label: Text('$_scheduledDueCount'),
+                    child: const Icon(Icons.event_repeat_outlined),
+                  ),
+                  selectedIcon: const Icon(Icons.event_repeat),
+                  label: 'Προγραμμ.',
                 ),
               ],
             ),
@@ -2141,7 +2387,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           sliver: _section == 1
               ? SliverMainAxisGroup(slivers: _buildTransactionSlivers())
               : SliverToBoxAdapter(
-                  child: _section == 0 ? _buildDashboard() : _buildReports(),
+                  child: switch (_section) {
+                    0 => _buildDashboard(),
+                    3 => _buildScheduled(),
+                    _ => _buildReports(),
+                  },
                 ),
         ),
       ],

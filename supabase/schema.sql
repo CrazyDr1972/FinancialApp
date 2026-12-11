@@ -132,10 +132,31 @@ create table if not exists public.transaction_images (
   primary key (user_id, transaction_id)
 );
 
+-- Transactions waiting to be entered (scheduled / recurring).
+create table if not exists public.scheduled_transactions (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  account_id text not null,
+  payee_id text,
+  category_id text,
+  memo text not null,
+  outflow_cents bigint not null,
+  inflow_cents bigint not null,
+  flag text not null,
+  frequency text not null,
+  next_date text not null,
+  anchor_day bigint not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
   'accounts', 'category_groups', 'categories', 'payees', 'transactions',
-  'transaction_images'
+  'transaction_images', 'scheduled_transactions'
 ]) as t;
 
 -- Private bucket for the image bytes; each user reaches only the folder
@@ -174,8 +195,9 @@ create policy "own images: delete" on storage.objects
 -- users (row level security then limits them to their own rows).
 revoke execute on function public.sync_setup(text) from public, anon, authenticated;
 revoke all on public.accounts, public.category_groups, public.categories,
-  public.payees, public.transactions, public.transaction_images from anon;
+  public.payees, public.transactions, public.transaction_images,
+  public.scheduled_transactions from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
   public.categories, public.payees, public.transactions,
-  public.transaction_images to authenticated;
+  public.transaction_images, public.scheduled_transactions to authenticated;

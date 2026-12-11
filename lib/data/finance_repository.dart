@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../models/ids.dart';
+import '../models/scheduled_transaction.dart';
 import '../models/transaction.dart';
 import 'database.dart';
 
@@ -49,6 +50,7 @@ class FinanceRepository {
   /// downloads the server's copy. For a device joining sync whose own data
   /// (e.g. the bundled seed) must not overwrite the server's.
   Future<void> clearForServerCopy() => _db.transaction(() async {
+    await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
     await _db.delete(_db.categories).go();
@@ -337,6 +339,95 @@ class FinanceRepository {
             ),
           );
 
+  /// Loads the live scheduled transactions, soonest first.
+  Future<List<ScheduledTransaction>> loadScheduled() async {
+    await _loadEntities();
+    final rows =
+        await (_db.select(_db.scheduledTransactions)
+              ..where((t) => t.deleted.equals(false))
+              ..orderBy([(t) => OrderingTerm.asc(t.nextDate)]))
+            .get();
+    return [for (final row in rows) _scheduledToModel(row)];
+  }
+
+  /// Stores new or changed scheduled transactions and soft-deletes
+  /// [deletedIds].
+  Future<void> saveScheduled({
+    Iterable<ScheduledTransaction> upserts = const [],
+    Iterable<String> deletedIds = const [],
+  }) async {
+    if (!_entitiesLoaded) await _loadEntities();
+    final now = _clock();
+    try {
+      await _db.transaction(() async {
+        await _db.batch((batch) {
+          for (final item in upserts) {
+            final entities = _resolveEntities(
+              batch,
+              now,
+              account: item.account,
+              payee: item.payee,
+              categoryGroup: item.categoryGroup,
+              category: item.category,
+            );
+            batch.insertAllOnConflictUpdate(_db.scheduledTransactions, [
+              ScheduledTransactionsCompanion.insert(
+                id: item.id,
+                accountId: entities.accountId,
+                payeeId: Value(entities.payeeId),
+                categoryId: Value(entities.categoryId),
+                memo: item.memo,
+                outflowCents: item.outflowCents,
+                inflowCents: item.inflowCents,
+                flag: item.flag,
+                frequency: item.frequency.name,
+                nextDate: _formatDate(item.nextDate),
+                anchorDay: item.anchorDay,
+                updatedAt: now,
+                deleted: const Value(false),
+                dirty: const Value(true),
+              ),
+            ]);
+          }
+          for (final id in deletedIds) {
+            batch.update(
+              _db.scheduledTransactions,
+              ScheduledTransactionsCompanion(
+                deleted: const Value(true),
+                updatedAt: Value(now),
+                dirty: const Value(true),
+              ),
+              where: (t) => t.id.equals(id),
+            );
+          }
+        });
+      });
+    } catch (_) {
+      await _loadEntities();
+      rethrow;
+    }
+  }
+
+  ScheduledTransaction _scheduledToModel(ScheduledTransactionRow row) {
+    final category = row.categoryId == null
+        ? null
+        : _categoryById[row.categoryId];
+    return ScheduledTransaction(
+      id: row.id,
+      account: _accountNames[row.accountId] ?? '',
+      payee: row.payeeId == null ? '' : _payeeNames[row.payeeId] ?? '',
+      category: category?.name ?? '',
+      categoryGroup: category?.group ?? '',
+      memo: row.memo,
+      outflowCents: row.outflowCents,
+      inflowCents: row.inflowCents,
+      flag: row.flag,
+      frequency: Frequency.parse(row.frequency),
+      nextDate: DateTime.parse(row.nextDate),
+      anchorDay: row.anchorDay,
+    );
+  }
+
   Future<String?> getMeta(String key) async {
     final row = await (_db.select(
       _db.meta,
@@ -401,42 +492,42 @@ class FinanceRepository {
     );
   }
 
-  /// Adds [transaction] (and any entity it names for the first time).
-  void _queueTransaction(Batch batch, Transaction transaction, int now) {
-    final accountId = _accountIds.putIfAbsent(transaction.account, () {
-      final id = stableId('account\u0000${transaction.account}');
-      _accountNames[id] = transaction.account;
+  /// The ids of the account, payee and category named by a transaction,
+  /// queueing the entities that are new.
+  ({String accountId, String? payeeId, String? categoryId}) _resolveEntities(
+    Batch batch,
+    int now, {
+    required String account,
+    required String payee,
+    required String categoryGroup,
+    required String category,
+  }) {
+    final accountId = _accountIds.putIfAbsent(account, () {
+      final id = stableId('account\u0000$account');
+      _accountNames[id] = account;
       batch.insert(
         _db.accounts,
-        AccountsCompanion.insert(
-          id: id,
-          name: transaction.account,
-          updatedAt: now,
-        ),
+        AccountsCompanion.insert(id: id, name: account, updatedAt: now),
         mode: InsertMode.insertOrIgnore,
       );
       return id;
     });
     String? payeeId;
-    if (transaction.payee.isNotEmpty) {
-      payeeId = _payeeIds.putIfAbsent(transaction.payee, () {
-        final id = stableId('payee\u0000${transaction.payee}');
-        _payeeNames[id] = transaction.payee;
+    if (payee.isNotEmpty) {
+      payeeId = _payeeIds.putIfAbsent(payee, () {
+        final id = stableId('payee\u0000$payee');
+        _payeeNames[id] = payee;
         batch.insert(
           _db.payees,
-          PayeesCompanion.insert(
-            id: id,
-            name: transaction.payee,
-            updatedAt: now,
-          ),
+          PayeesCompanion.insert(id: id, name: payee, updatedAt: now),
           mode: InsertMode.insertOrIgnore,
         );
         return id;
       });
     }
     String? categoryId;
-    final group = transaction.categoryGroup;
-    final name = transaction.category;
+    final group = categoryGroup;
+    final name = category;
     if (group.isNotEmpty || name.isNotEmpty) {
       categoryId = _categoryIds.putIfAbsent(_categoryKey(group, name), () {
         String? groupId;
@@ -470,6 +561,22 @@ class FinanceRepository {
         return id;
       });
     }
+    return (accountId: accountId, payeeId: payeeId, categoryId: categoryId);
+  }
+
+  /// Adds [transaction] (and any entity it names for the first time).
+  void _queueTransaction(Batch batch, Transaction transaction, int now) {
+    final entities = _resolveEntities(
+      batch,
+      now,
+      account: transaction.account,
+      payee: transaction.payee,
+      categoryGroup: transaction.categoryGroup,
+      category: transaction.category,
+    );
+    final accountId = entities.accountId;
+    final payeeId = entities.payeeId;
+    final categoryId = entities.categoryId;
     // A true upsert: REPLACE would delete the row first, which the image
     // table's foreign key forbids.
     batch.insertAllOnConflictUpdate(_db.transactions, [

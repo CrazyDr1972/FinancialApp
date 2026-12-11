@@ -65,6 +65,7 @@ class SyncEngine {
     'payees',
     'transactions',
     _images,
+    'scheduled_transactions',
   ];
 
   static String cursorKey(String table) => 'sync-cursor:$table';

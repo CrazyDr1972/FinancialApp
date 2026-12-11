@@ -2683,6 +2683,836 @@ class TransactionImagesCompanion extends UpdateCompanion<TransactionImageRow> {
   }
 }
 
+class $ScheduledTransactionsTable extends ScheduledTransactions
+    with TableInfo<$ScheduledTransactionsTable, ScheduledTransactionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id)',
+    ),
+  );
+  static const VerificationMeta _payeeIdMeta = const VerificationMeta(
+    'payeeId',
+  );
+  @override
+  late final GeneratedColumn<String> payeeId = GeneratedColumn<String>(
+    'payee_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES payees (id)',
+    ),
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id)',
+    ),
+  );
+  static const VerificationMeta _memoMeta = const VerificationMeta('memo');
+  @override
+  late final GeneratedColumn<String> memo = GeneratedColumn<String>(
+    'memo',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outflowCentsMeta = const VerificationMeta(
+    'outflowCents',
+  );
+  @override
+  late final GeneratedColumn<int> outflowCents = GeneratedColumn<int>(
+    'outflow_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inflowCentsMeta = const VerificationMeta(
+    'inflowCents',
+  );
+  @override
+  late final GeneratedColumn<int> inflowCents = GeneratedColumn<int>(
+    'inflow_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _flagMeta = const VerificationMeta('flag');
+  @override
+  late final GeneratedColumn<String> flag = GeneratedColumn<String>(
+    'flag',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _frequencyMeta = const VerificationMeta(
+    'frequency',
+  );
+  @override
+  late final GeneratedColumn<String> frequency = GeneratedColumn<String>(
+    'frequency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nextDateMeta = const VerificationMeta(
+    'nextDate',
+  );
+  @override
+  late final GeneratedColumn<String> nextDate = GeneratedColumn<String>(
+    'next_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _anchorDayMeta = const VerificationMeta(
+    'anchorDay',
+  );
+  @override
+  late final GeneratedColumn<int> anchorDay = GeneratedColumn<int>(
+    'anchor_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    payeeId,
+    categoryId,
+    memo,
+    outflowCents,
+    inflowCents,
+    flag,
+    frequency,
+    nextDate,
+    anchorDay,
+    updatedAt,
+    deleted,
+    dirty,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ScheduledTransactionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('payee_id')) {
+      context.handle(
+        _payeeIdMeta,
+        payeeId.isAcceptableOrUnknown(data['payee_id']!, _payeeIdMeta),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    }
+    if (data.containsKey('memo')) {
+      context.handle(
+        _memoMeta,
+        memo.isAcceptableOrUnknown(data['memo']!, _memoMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_memoMeta);
+    }
+    if (data.containsKey('outflow_cents')) {
+      context.handle(
+        _outflowCentsMeta,
+        outflowCents.isAcceptableOrUnknown(
+          data['outflow_cents']!,
+          _outflowCentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outflowCentsMeta);
+    }
+    if (data.containsKey('inflow_cents')) {
+      context.handle(
+        _inflowCentsMeta,
+        inflowCents.isAcceptableOrUnknown(
+          data['inflow_cents']!,
+          _inflowCentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inflowCentsMeta);
+    }
+    if (data.containsKey('flag')) {
+      context.handle(
+        _flagMeta,
+        flag.isAcceptableOrUnknown(data['flag']!, _flagMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_flagMeta);
+    }
+    if (data.containsKey('frequency')) {
+      context.handle(
+        _frequencyMeta,
+        frequency.isAcceptableOrUnknown(data['frequency']!, _frequencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_frequencyMeta);
+    }
+    if (data.containsKey('next_date')) {
+      context.handle(
+        _nextDateMeta,
+        nextDate.isAcceptableOrUnknown(data['next_date']!, _nextDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nextDateMeta);
+    }
+    if (data.containsKey('anchor_day')) {
+      context.handle(
+        _anchorDayMeta,
+        anchorDay.isAcceptableOrUnknown(data['anchor_day']!, _anchorDayMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_anchorDayMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ScheduledTransactionRow map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ScheduledTransactionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      payeeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payee_id'],
+      ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      ),
+      memo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}memo'],
+      )!,
+      outflowCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}outflow_cents'],
+      )!,
+      inflowCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}inflow_cents'],
+      )!,
+      flag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}flag'],
+      )!,
+      frequency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}frequency'],
+      )!,
+      nextDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_date'],
+      )!,
+      anchorDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}anchor_day'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+    );
+  }
+
+  @override
+  $ScheduledTransactionsTable createAlias(String alias) {
+    return $ScheduledTransactionsTable(attachedDatabase, alias);
+  }
+}
+
+class ScheduledTransactionRow extends DataClass
+    implements Insertable<ScheduledTransactionRow> {
+  final String id;
+  final String accountId;
+  final String? payeeId;
+  final String? categoryId;
+  final String memo;
+  final int outflowCents;
+  final int inflowCents;
+  final String flag;
+
+  /// A `Frequency` name.
+  final String frequency;
+
+  /// The next due date as `yyyy-MM-dd`.
+  final String nextDate;
+  final int anchorDay;
+  final int updatedAt;
+  final bool deleted;
+  final bool dirty;
+  const ScheduledTransactionRow({
+    required this.id,
+    required this.accountId,
+    this.payeeId,
+    this.categoryId,
+    required this.memo,
+    required this.outflowCents,
+    required this.inflowCents,
+    required this.flag,
+    required this.frequency,
+    required this.nextDate,
+    required this.anchorDay,
+    required this.updatedAt,
+    required this.deleted,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    if (!nullToAbsent || payeeId != null) {
+      map['payee_id'] = Variable<String>(payeeId);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
+    }
+    map['memo'] = Variable<String>(memo);
+    map['outflow_cents'] = Variable<int>(outflowCents);
+    map['inflow_cents'] = Variable<int>(inflowCents);
+    map['flag'] = Variable<String>(flag);
+    map['frequency'] = Variable<String>(frequency);
+    map['next_date'] = Variable<String>(nextDate);
+    map['anchor_day'] = Variable<int>(anchorDay);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  ScheduledTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledTransactionsCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      payeeId: payeeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(payeeId),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
+      memo: Value(memo),
+      outflowCents: Value(outflowCents),
+      inflowCents: Value(inflowCents),
+      flag: Value(flag),
+      frequency: Value(frequency),
+      nextDate: Value(nextDate),
+      anchorDay: Value(anchorDay),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory ScheduledTransactionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ScheduledTransactionRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      payeeId: serializer.fromJson<String?>(json['payeeId']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
+      memo: serializer.fromJson<String>(json['memo']),
+      outflowCents: serializer.fromJson<int>(json['outflowCents']),
+      inflowCents: serializer.fromJson<int>(json['inflowCents']),
+      flag: serializer.fromJson<String>(json['flag']),
+      frequency: serializer.fromJson<String>(json['frequency']),
+      nextDate: serializer.fromJson<String>(json['nextDate']),
+      anchorDay: serializer.fromJson<int>(json['anchorDay']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'payeeId': serializer.toJson<String?>(payeeId),
+      'categoryId': serializer.toJson<String?>(categoryId),
+      'memo': serializer.toJson<String>(memo),
+      'outflowCents': serializer.toJson<int>(outflowCents),
+      'inflowCents': serializer.toJson<int>(inflowCents),
+      'flag': serializer.toJson<String>(flag),
+      'frequency': serializer.toJson<String>(frequency),
+      'nextDate': serializer.toJson<String>(nextDate),
+      'anchorDay': serializer.toJson<int>(anchorDay),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  ScheduledTransactionRow copyWith({
+    String? id,
+    String? accountId,
+    Value<String?> payeeId = const Value.absent(),
+    Value<String?> categoryId = const Value.absent(),
+    String? memo,
+    int? outflowCents,
+    int? inflowCents,
+    String? flag,
+    String? frequency,
+    String? nextDate,
+    int? anchorDay,
+    int? updatedAt,
+    bool? deleted,
+    bool? dirty,
+  }) => ScheduledTransactionRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    payeeId: payeeId.present ? payeeId.value : this.payeeId,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
+    memo: memo ?? this.memo,
+    outflowCents: outflowCents ?? this.outflowCents,
+    inflowCents: inflowCents ?? this.inflowCents,
+    flag: flag ?? this.flag,
+    frequency: frequency ?? this.frequency,
+    nextDate: nextDate ?? this.nextDate,
+    anchorDay: anchorDay ?? this.anchorDay,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+  );
+  ScheduledTransactionRow copyWithCompanion(
+    ScheduledTransactionsCompanion data,
+  ) {
+    return ScheduledTransactionRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      payeeId: data.payeeId.present ? data.payeeId.value : this.payeeId,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      memo: data.memo.present ? data.memo.value : this.memo,
+      outflowCents: data.outflowCents.present
+          ? data.outflowCents.value
+          : this.outflowCents,
+      inflowCents: data.inflowCents.present
+          ? data.inflowCents.value
+          : this.inflowCents,
+      flag: data.flag.present ? data.flag.value : this.flag,
+      frequency: data.frequency.present ? data.frequency.value : this.frequency,
+      nextDate: data.nextDate.present ? data.nextDate.value : this.nextDate,
+      anchorDay: data.anchorDay.present ? data.anchorDay.value : this.anchorDay,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledTransactionRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('payeeId: $payeeId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('memo: $memo, ')
+          ..write('outflowCents: $outflowCents, ')
+          ..write('inflowCents: $inflowCents, ')
+          ..write('flag: $flag, ')
+          ..write('frequency: $frequency, ')
+          ..write('nextDate: $nextDate, ')
+          ..write('anchorDay: $anchorDay, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    payeeId,
+    categoryId,
+    memo,
+    outflowCents,
+    inflowCents,
+    flag,
+    frequency,
+    nextDate,
+    anchorDay,
+    updatedAt,
+    deleted,
+    dirty,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ScheduledTransactionRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.payeeId == this.payeeId &&
+          other.categoryId == this.categoryId &&
+          other.memo == this.memo &&
+          other.outflowCents == this.outflowCents &&
+          other.inflowCents == this.inflowCents &&
+          other.flag == this.flag &&
+          other.frequency == this.frequency &&
+          other.nextDate == this.nextDate &&
+          other.anchorDay == this.anchorDay &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty);
+}
+
+class ScheduledTransactionsCompanion
+    extends UpdateCompanion<ScheduledTransactionRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<String?> payeeId;
+  final Value<String?> categoryId;
+  final Value<String> memo;
+  final Value<int> outflowCents;
+  final Value<int> inflowCents;
+  final Value<String> flag;
+  final Value<String> frequency;
+  final Value<String> nextDate;
+  final Value<int> anchorDay;
+  final Value<int> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const ScheduledTransactionsCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.payeeId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.memo = const Value.absent(),
+    this.outflowCents = const Value.absent(),
+    this.inflowCents = const Value.absent(),
+    this.flag = const Value.absent(),
+    this.frequency = const Value.absent(),
+    this.nextDate = const Value.absent(),
+    this.anchorDay = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ScheduledTransactionsCompanion.insert({
+    required String id,
+    required String accountId,
+    this.payeeId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    required String memo,
+    required int outflowCents,
+    required int inflowCents,
+    required String flag,
+    required String frequency,
+    required String nextDate,
+    required int anchorDay,
+    required int updatedAt,
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       accountId = Value(accountId),
+       memo = Value(memo),
+       outflowCents = Value(outflowCents),
+       inflowCents = Value(inflowCents),
+       flag = Value(flag),
+       frequency = Value(frequency),
+       nextDate = Value(nextDate),
+       anchorDay = Value(anchorDay),
+       updatedAt = Value(updatedAt);
+  static Insertable<ScheduledTransactionRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? payeeId,
+    Expression<String>? categoryId,
+    Expression<String>? memo,
+    Expression<int>? outflowCents,
+    Expression<int>? inflowCents,
+    Expression<String>? flag,
+    Expression<String>? frequency,
+    Expression<String>? nextDate,
+    Expression<int>? anchorDay,
+    Expression<int>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (payeeId != null) 'payee_id': payeeId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (memo != null) 'memo': memo,
+      if (outflowCents != null) 'outflow_cents': outflowCents,
+      if (inflowCents != null) 'inflow_cents': inflowCents,
+      if (flag != null) 'flag': flag,
+      if (frequency != null) 'frequency': frequency,
+      if (nextDate != null) 'next_date': nextDate,
+      if (anchorDay != null) 'anchor_day': anchorDay,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ScheduledTransactionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? accountId,
+    Value<String?>? payeeId,
+    Value<String?>? categoryId,
+    Value<String>? memo,
+    Value<int>? outflowCents,
+    Value<int>? inflowCents,
+    Value<String>? flag,
+    Value<String>? frequency,
+    Value<String>? nextDate,
+    Value<int>? anchorDay,
+    Value<int>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return ScheduledTransactionsCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      payeeId: payeeId ?? this.payeeId,
+      categoryId: categoryId ?? this.categoryId,
+      memo: memo ?? this.memo,
+      outflowCents: outflowCents ?? this.outflowCents,
+      inflowCents: inflowCents ?? this.inflowCents,
+      flag: flag ?? this.flag,
+      frequency: frequency ?? this.frequency,
+      nextDate: nextDate ?? this.nextDate,
+      anchorDay: anchorDay ?? this.anchorDay,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (payeeId.present) {
+      map['payee_id'] = Variable<String>(payeeId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (memo.present) {
+      map['memo'] = Variable<String>(memo.value);
+    }
+    if (outflowCents.present) {
+      map['outflow_cents'] = Variable<int>(outflowCents.value);
+    }
+    if (inflowCents.present) {
+      map['inflow_cents'] = Variable<int>(inflowCents.value);
+    }
+    if (flag.present) {
+      map['flag'] = Variable<String>(flag.value);
+    }
+    if (frequency.present) {
+      map['frequency'] = Variable<String>(frequency.value);
+    }
+    if (nextDate.present) {
+      map['next_date'] = Variable<String>(nextDate.value);
+    }
+    if (anchorDay.present) {
+      map['anchor_day'] = Variable<int>(anchorDay.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledTransactionsCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('payeeId: $payeeId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('memo: $memo, ')
+          ..write('outflowCents: $outflowCents, ')
+          ..write('inflowCents: $inflowCents, ')
+          ..write('flag: $flag, ')
+          ..write('frequency: $frequency, ')
+          ..write('nextDate: $nextDate, ')
+          ..write('anchorDay: $anchorDay, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MetaTable extends Meta with TableInfo<$MetaTable, MetaRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -2898,6 +3728,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TransactionsTable transactions = $TransactionsTable(this);
   late final $TransactionImagesTable transactionImages =
       $TransactionImagesTable(this);
+  late final $ScheduledTransactionsTable scheduledTransactions =
+      $ScheduledTransactionsTable(this);
   late final $MetaTable meta = $MetaTable(this);
   late final Index transactionsAccount = Index(
     'transactions_account',
@@ -2918,6 +3750,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     payees,
     transactions,
     transactionImages,
+    scheduledTransactions,
     meta,
     transactionsAccount,
     transactionsUpdated,
@@ -2960,6 +3793,31 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ScheduledTransactionsTable,
+    List<ScheduledTransactionRow>
+  >
+  _scheduledTransactionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledTransactions,
+        aliasName: 'accounts__id__scheduled_transactions__account_id',
+      );
+
+  $$ScheduledTransactionsTableProcessedTableManager
+  get scheduledTransactionsRefs {
+    final manager = $$ScheduledTransactionsTableTableManager(
+      $_db,
+      $_db.scheduledTransactions,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledTransactionsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3022,6 +3880,32 @@ class $$AccountsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> scheduledTransactionsRefs(
+    Expression<bool> Function($$ScheduledTransactionsTableFilterComposer f) f,
+  ) {
+    final $$ScheduledTransactionsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableFilterComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -3109,6 +3993,32 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> scheduledTransactionsRefs<T extends Object>(
+    Expression<T> Function($$ScheduledTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -3124,7 +4034,10 @@ class $$AccountsTableTableManager
           $$AccountsTableUpdateCompanionBuilder,
           (AccountRow, $$AccountsTableReferences),
           AccountRow,
-          PrefetchHooks Function({bool transactionsRefs})
+          PrefetchHooks Function({
+            bool transactionsRefs,
+            bool scheduledTransactionsRefs,
+          })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
     : super(
@@ -3177,35 +4090,63 @@ class $$AccountsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({transactionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (transactionsRefs) db.transactions],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (transactionsRefs)
-                    await $_getPrefetchedData<
-                      AccountRow,
-                      $AccountsTable,
-                      TransactionRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$AccountsTableReferences
-                          ._transactionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$AccountsTableReferences(
-                        db,
-                        table,
-                        p0,
-                      ).transactionsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.accountId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({transactionsRefs = false, scheduledTransactionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (transactionsRefs) db.transactions,
+                    if (scheduledTransactionsRefs) db.scheduledTransactions,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (transactionsRefs)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          TransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._transactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (scheduledTransactionsRefs)
+                        await $_getPrefetchedData<
+                          AccountRow,
+                          $AccountsTable,
+                          ScheduledTransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._scheduledTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledTransactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3222,7 +4163,10 @@ typedef $$AccountsTableProcessedTableManager =
       $$AccountsTableUpdateCompanionBuilder,
       (AccountRow, $$AccountsTableReferences),
       AccountRow,
-      PrefetchHooks Function({bool transactionsRefs})
+      PrefetchHooks Function({
+        bool transactionsRefs,
+        bool scheduledTransactionsRefs,
+      })
     >;
 typedef $$CategoryGroupsTableCreateCompanionBuilder =
     CategoryGroupsCompanion Function({
@@ -3592,6 +4536,31 @@ final class $$CategoriesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $ScheduledTransactionsTable,
+    List<ScheduledTransactionRow>
+  >
+  _scheduledTransactionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledTransactions,
+        aliasName: 'categories__id__scheduled_transactions__category_id',
+      );
+
+  $$ScheduledTransactionsTableProcessedTableManager
+  get scheduledTransactionsRefs {
+    final manager = $$ScheduledTransactionsTableTableManager(
+      $_db,
+      $_db.scheduledTransactions,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CategoriesTableFilterComposer
@@ -3673,6 +4642,32 @@ class $$CategoriesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> scheduledTransactionsRefs(
+    Expression<bool> Function($$ScheduledTransactionsTableFilterComposer f) f,
+  ) {
+    final $$ScheduledTransactionsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.categoryId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableFilterComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -3806,6 +4801,32 @@ class $$CategoriesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> scheduledTransactionsRefs<T extends Object>(
+    Expression<T> Function($$ScheduledTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.categoryId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -3821,7 +4842,11 @@ class $$CategoriesTableTableManager
           $$CategoriesTableUpdateCompanionBuilder,
           (CategoryRow, $$CategoriesTableReferences),
           CategoryRow,
-          PrefetchHooks Function({bool groupId, bool transactionsRefs})
+          PrefetchHooks Function({
+            bool groupId,
+            bool transactionsRefs,
+            bool scheduledTransactionsRefs,
+          })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
     : super(
@@ -3878,67 +4903,99 @@ class $$CategoriesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({groupId = false, transactionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (transactionsRefs) db.transactions],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (groupId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.groupId,
-                                referencedTable: $$CategoriesTableReferences
-                                    ._groupIdTable(db),
-                                referencedColumn: $$CategoriesTableReferences
-                                    ._groupIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                groupId = false,
+                transactionsRefs = false,
+                scheduledTransactionsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (transactionsRefs) db.transactions,
+                    if (scheduledTransactionsRefs) db.scheduledTransactions,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (groupId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.groupId,
+                                    referencedTable: $$CategoriesTableReferences
+                                        ._groupIdTable(db),
+                                    referencedColumn:
+                                        $$CategoriesTableReferences
+                                            ._groupIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (transactionsRefs)
+                        await $_getPrefetchedData<
+                          CategoryRow,
+                          $CategoriesTable,
+                          TransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._transactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (scheduledTransactionsRefs)
+                        await $_getPrefetchedData<
+                          CategoryRow,
+                          $CategoriesTable,
+                          ScheduledTransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._scheduledTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledTransactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.categoryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (transactionsRefs)
-                    await $_getPrefetchedData<
-                      CategoryRow,
-                      $CategoriesTable,
-                      TransactionRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CategoriesTableReferences
-                          ._transactionsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$CategoriesTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).transactionsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.categoryId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3955,7 +5012,11 @@ typedef $$CategoriesTableProcessedTableManager =
       $$CategoriesTableUpdateCompanionBuilder,
       (CategoryRow, $$CategoriesTableReferences),
       CategoryRow,
-      PrefetchHooks Function({bool groupId, bool transactionsRefs})
+      PrefetchHooks Function({
+        bool groupId,
+        bool transactionsRefs,
+        bool scheduledTransactionsRefs,
+      })
     >;
 typedef $$PayeesTableCreateCompanionBuilder =
     PayeesCompanion Function({
@@ -3993,6 +5054,31 @@ final class $$PayeesTableReferences
     ).filter((f) => f.payeeId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ScheduledTransactionsTable,
+    List<ScheduledTransactionRow>
+  >
+  _scheduledTransactionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.scheduledTransactions,
+        aliasName: 'payees__id__scheduled_transactions__payee_id',
+      );
+
+  $$ScheduledTransactionsTableProcessedTableManager
+  get scheduledTransactionsRefs {
+    final manager = $$ScheduledTransactionsTableTableManager(
+      $_db,
+      $_db.scheduledTransactions,
+    ).filter((f) => f.payeeId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _scheduledTransactionsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4055,6 +5141,32 @@ class $$PayeesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> scheduledTransactionsRefs(
+    Expression<bool> Function($$ScheduledTransactionsTableFilterComposer f) f,
+  ) {
+    final $$ScheduledTransactionsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.payeeId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableFilterComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -4142,6 +5254,32 @@ class $$PayeesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> scheduledTransactionsRefs<T extends Object>(
+    Expression<T> Function($$ScheduledTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$ScheduledTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.scheduledTransactions,
+          getReferencedColumn: (t) => t.payeeId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ScheduledTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.scheduledTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$PayeesTableTableManager
@@ -4157,7 +5295,10 @@ class $$PayeesTableTableManager
           $$PayeesTableUpdateCompanionBuilder,
           (PayeeRow, $$PayeesTableReferences),
           PayeeRow,
-          PrefetchHooks Function({bool transactionsRefs})
+          PrefetchHooks Function({
+            bool transactionsRefs,
+            bool scheduledTransactionsRefs,
+          })
         > {
   $$PayeesTableTableManager(_$AppDatabase db, $PayeesTable table)
     : super(
@@ -4208,35 +5349,63 @@ class $$PayeesTableTableManager
                     (e.readTable(table), $$PayeesTableReferences(db, table, e)),
               )
               .toList(),
-          prefetchHooksCallback: ({transactionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (transactionsRefs) db.transactions],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (transactionsRefs)
-                    await $_getPrefetchedData<
-                      PayeeRow,
-                      $PayeesTable,
-                      TransactionRow
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PayeesTableReferences
-                          ._transactionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$PayeesTableReferences(
-                        db,
-                        table,
-                        p0,
-                      ).transactionsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.payeeId == item.id),
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({transactionsRefs = false, scheduledTransactionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (transactionsRefs) db.transactions,
+                    if (scheduledTransactionsRefs) db.scheduledTransactions,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (transactionsRefs)
+                        await $_getPrefetchedData<
+                          PayeeRow,
+                          $PayeesTable,
+                          TransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PayeesTableReferences
+                              ._transactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PayeesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.payeeId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (scheduledTransactionsRefs)
+                        await $_getPrefetchedData<
+                          PayeeRow,
+                          $PayeesTable,
+                          ScheduledTransactionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PayeesTableReferences
+                              ._scheduledTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PayeesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).scheduledTransactionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.payeeId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -4253,7 +5422,10 @@ typedef $$PayeesTableProcessedTableManager =
       $$PayeesTableUpdateCompanionBuilder,
       (PayeeRow, $$PayeesTableReferences),
       PayeeRow,
-      PrefetchHooks Function({bool transactionsRefs})
+      PrefetchHooks Function({
+        bool transactionsRefs,
+        bool scheduledTransactionsRefs,
+      })
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
     TransactionsCompanion Function({
@@ -5373,6 +6545,701 @@ typedef $$TransactionImagesTableProcessedTableManager =
       TransactionImageRow,
       PrefetchHooks Function({bool transactionId})
     >;
+typedef $$ScheduledTransactionsTableCreateCompanionBuilder =
+    ScheduledTransactionsCompanion Function({
+      required String id,
+      required String accountId,
+      Value<String?> payeeId,
+      Value<String?> categoryId,
+      required String memo,
+      required int outflowCents,
+      required int inflowCents,
+      required String flag,
+      required String frequency,
+      required String nextDate,
+      required int anchorDay,
+      required int updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+typedef $$ScheduledTransactionsTableUpdateCompanionBuilder =
+    ScheduledTransactionsCompanion Function({
+      Value<String> id,
+      Value<String> accountId,
+      Value<String?> payeeId,
+      Value<String?> categoryId,
+      Value<String> memo,
+      Value<int> outflowCents,
+      Value<int> inflowCents,
+      Value<String> flag,
+      Value<String> frequency,
+      Value<String> nextDate,
+      Value<int> anchorDay,
+      Value<int> updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+
+final class $$ScheduledTransactionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ScheduledTransactionsTable,
+          ScheduledTransactionRow
+        > {
+  $$ScheduledTransactionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) => db.accounts
+      .createAlias('scheduled_transactions__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PayeesTable _payeeIdTable(_$AppDatabase db) =>
+      db.payees.createAlias('scheduled_transactions__payee_id__payees__id');
+
+  $$PayeesTableProcessedTableManager? get payeeId {
+    final $_column = $_itemColumn<String>('payee_id');
+    if ($_column == null) return null;
+    final manager = $$PayeesTableTableManager(
+      $_db,
+      $_db.payees,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_payeeIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) => db.categories
+      .createAlias('scheduled_transactions__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager? get categoryId {
+    final $_column = $_itemColumn<String>('category_id');
+    if ($_column == null) return null;
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ScheduledTransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledTransactionsTable> {
+  $$ScheduledTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get memo => $composableBuilder(
+    column: $table.memo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outflowCents => $composableBuilder(
+    column: $table.outflowCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inflowCents => $composableBuilder(
+    column: $table.inflowCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get flag => $composableBuilder(
+    column: $table.flag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextDate => $composableBuilder(
+    column: $table.nextDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get anchorDay => $composableBuilder(
+    column: $table.anchorDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PayeesTableFilterComposer get payeeId {
+    final $$PayeesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payeeId,
+      referencedTable: $db.payees,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PayeesTableFilterComposer(
+            $db: $db,
+            $table: $db.payees,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledTransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledTransactionsTable> {
+  $$ScheduledTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get memo => $composableBuilder(
+    column: $table.memo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outflowCents => $composableBuilder(
+    column: $table.outflowCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inflowCents => $composableBuilder(
+    column: $table.inflowCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get flag => $composableBuilder(
+    column: $table.flag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get frequency => $composableBuilder(
+    column: $table.frequency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextDate => $composableBuilder(
+    column: $table.nextDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get anchorDay => $composableBuilder(
+    column: $table.anchorDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PayeesTableOrderingComposer get payeeId {
+    final $$PayeesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payeeId,
+      referencedTable: $db.payees,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PayeesTableOrderingComposer(
+            $db: $db,
+            $table: $db.payees,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledTransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledTransactionsTable> {
+  $$ScheduledTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get memo =>
+      $composableBuilder(column: $table.memo, builder: (column) => column);
+
+  GeneratedColumn<int> get outflowCents => $composableBuilder(
+    column: $table.outflowCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get inflowCents => $composableBuilder(
+    column: $table.inflowCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get flag =>
+      $composableBuilder(column: $table.flag, builder: (column) => column);
+
+  GeneratedColumn<String> get frequency =>
+      $composableBuilder(column: $table.frequency, builder: (column) => column);
+
+  GeneratedColumn<String> get nextDate =>
+      $composableBuilder(column: $table.nextDate, builder: (column) => column);
+
+  GeneratedColumn<int> get anchorDay =>
+      $composableBuilder(column: $table.anchorDay, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PayeesTableAnnotationComposer get payeeId {
+    final $$PayeesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.payeeId,
+      referencedTable: $db.payees,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PayeesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.payees,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ScheduledTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledTransactionsTable,
+          ScheduledTransactionRow,
+          $$ScheduledTransactionsTableFilterComposer,
+          $$ScheduledTransactionsTableOrderingComposer,
+          $$ScheduledTransactionsTableAnnotationComposer,
+          $$ScheduledTransactionsTableCreateCompanionBuilder,
+          $$ScheduledTransactionsTableUpdateCompanionBuilder,
+          (ScheduledTransactionRow, $$ScheduledTransactionsTableReferences),
+          ScheduledTransactionRow,
+          PrefetchHooks Function({
+            bool accountId,
+            bool payeeId,
+            bool categoryId,
+          })
+        > {
+  $$ScheduledTransactionsTableTableManager(
+    _$AppDatabase db,
+    $ScheduledTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledTransactionsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ScheduledTransactionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ScheduledTransactionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String?> payeeId = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                Value<String> memo = const Value.absent(),
+                Value<int> outflowCents = const Value.absent(),
+                Value<int> inflowCents = const Value.absent(),
+                Value<String> flag = const Value.absent(),
+                Value<String> frequency = const Value.absent(),
+                Value<String> nextDate = const Value.absent(),
+                Value<int> anchorDay = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledTransactionsCompanion(
+                id: id,
+                accountId: accountId,
+                payeeId: payeeId,
+                categoryId: categoryId,
+                memo: memo,
+                outflowCents: outflowCents,
+                inflowCents: inflowCents,
+                flag: flag,
+                frequency: frequency,
+                nextDate: nextDate,
+                anchorDay: anchorDay,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String accountId,
+                Value<String?> payeeId = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
+                required String memo,
+                required int outflowCents,
+                required int inflowCents,
+                required String flag,
+                required String frequency,
+                required String nextDate,
+                required int anchorDay,
+                required int updatedAt,
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ScheduledTransactionsCompanion.insert(
+                id: id,
+                accountId: accountId,
+                payeeId: payeeId,
+                categoryId: categoryId,
+                memo: memo,
+                outflowCents: outflowCents,
+                inflowCents: inflowCents,
+                flag: flag,
+                frequency: frequency,
+                nextDate: nextDate,
+                anchorDay: anchorDay,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$ScheduledTransactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({accountId = false, payeeId = false, categoryId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (accountId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.accountId,
+                                    referencedTable:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._accountIdTable(db),
+                                    referencedColumn:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._accountIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (payeeId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.payeeId,
+                                    referencedTable:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._payeeIdTable(db),
+                                    referencedColumn:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._payeeIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (categoryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.categoryId,
+                                    referencedTable:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._categoryIdTable(db),
+                                    referencedColumn:
+                                        $$ScheduledTransactionsTableReferences
+                                            ._categoryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ScheduledTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledTransactionsTable,
+      ScheduledTransactionRow,
+      $$ScheduledTransactionsTableFilterComposer,
+      $$ScheduledTransactionsTableOrderingComposer,
+      $$ScheduledTransactionsTableAnnotationComposer,
+      $$ScheduledTransactionsTableCreateCompanionBuilder,
+      $$ScheduledTransactionsTableUpdateCompanionBuilder,
+      (ScheduledTransactionRow, $$ScheduledTransactionsTableReferences),
+      ScheduledTransactionRow,
+      PrefetchHooks Function({bool accountId, bool payeeId, bool categoryId})
+    >;
 typedef $$MetaTableCreateCompanionBuilder =
     MetaCompanion Function({
       required String key,
@@ -5516,5 +7383,7 @@ class $AppDatabaseManager {
       $$TransactionsTableTableManager(_db, _db.transactions);
   $$TransactionImagesTableTableManager get transactionImages =>
       $$TransactionImagesTableTableManager(_db, _db.transactionImages);
+  $$ScheduledTransactionsTableTableManager get scheduledTransactions =>
+      $$ScheduledTransactionsTableTableManager(_db, _db.scheduledTransactions);
   $$MetaTableTableManager get meta => $$MetaTableTableManager(_db, _db.meta);
 }

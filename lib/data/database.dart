@@ -85,6 +85,33 @@ class Transactions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A transaction waiting to be entered, optionally repeating (see
+/// `ScheduledTransaction`). Entering one creates a normal transaction.
+@DataClassName('ScheduledTransactionRow')
+class ScheduledTransactions extends Table {
+  TextColumn get id => text()();
+  TextColumn get accountId => text().references(Accounts, #id)();
+  TextColumn get payeeId => text().nullable().references(Payees, #id)();
+  TextColumn get categoryId => text().nullable().references(Categories, #id)();
+  TextColumn get memo => text()();
+  IntColumn get outflowCents => integer()();
+  IntColumn get inflowCents => integer()();
+  TextColumn get flag => text()();
+
+  /// A `Frequency` name.
+  TextColumn get frequency => text()();
+
+  /// The next due date as `yyyy-MM-dd`.
+  TextColumn get nextDate => text()();
+  IntColumn get anchorDay => integer()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('TransactionImageRow')
 class TransactionImages extends Table {
   TextColumn get transactionId => text().references(Transactions, #id)();
@@ -115,6 +142,7 @@ class Meta extends Table {
     Payees,
     Transactions,
     TransactionImages,
+    ScheduledTransactions,
     Meta,
   ],
 )
@@ -133,7 +161,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -146,6 +174,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(payees, payees.dirty);
         await m.addColumn(transactions, transactions.dirty);
         await m.addColumn(transactionImages, transactionImages.dirty);
+      }
+      if (from < 3) {
+        await m.createTable(scheduledTransactions);
       }
     },
     beforeOpen: (details) async {

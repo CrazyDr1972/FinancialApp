@@ -23,6 +23,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `lib/ui/transaction_grid.dart` / `transaction_row.dart` — the lazy
   transaction grid (`_TransactionTable`, `_GridRow`) and row cells/editors.
 - `lib/ui/navigation.dart`, `reports.dart`, `common_widgets.dart`.
+- `lib/ui/scheduled.dart` + `lib/models/scheduled_transaction.dart` — scheduled
+  / recurring transactions (section 3). Entering one creates the real
+  transaction(s) with ids derived from the schedule id and date
+  (`occurrenceId`), so two devices entering the same occurrence agree. The
+  `scheduled_transactions` table syncs like the others; its SQL is in
+  `supabase/schema.sql` and must be run before devices with this version sync.
 - `lib/ui/mobile.dart` — phone layout (width < `_compactWidth`): day-grouped
   transaction list, full-screen editor (saves through `_saveInlineEdit`, so
   transfers behave as on the desktop), read-only split sheet. Duplicate

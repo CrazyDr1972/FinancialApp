@@ -13,8 +13,10 @@ class _Navigation extends StatelessWidget {
     required this.onWidthChanged,
     this.sync,
     this.onSyncTap,
+    this.scheduledDue = 0,
   });
   final int selected;
+  final int scheduledDue;
   final String? selectedAccount;
   final Map<AccountType, List<MapEntry<String, double>>> balances;
   final Set<AccountType> collapsedGroups;
@@ -76,6 +78,13 @@ class _Navigation extends StatelessWidget {
                   label: 'Reports',
                   selected: selected == 2,
                   onTap: () => onSelect(2),
+                ),
+                _NavItem(
+                  icon: Icons.event_repeat_outlined,
+                  label: 'Προγραμματισμένες',
+                  selected: selected == 3,
+                  badge: scheduledDue,
+                  onTap: () => onSelect(3),
                 ),
                 const Divider(color: Color(0x335E7792), height: 26),
                 Expanded(
@@ -260,11 +269,15 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badge = 0,
   });
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// A count shown at the end of the row when above zero.
+  final int badge;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
@@ -280,6 +293,13 @@ class _NavItem extends StatelessWidget {
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
+      trailing: badge > 0
+          ? Badge(
+              backgroundColor: const Color(0xFFF5B971),
+              textColor: const Color(0xFF102A43),
+              label: Text('$badge'),
+            )
+          : null,
       selected: selected,
       selectedTileColor: const Color(0xFF1E4B63),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
