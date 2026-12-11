@@ -448,14 +448,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _beginNewSplit() {
     final draft = _editingDraft;
     if (draft == null || !_isCreatingTransaction) return;
+    // An amount typed before splitting is shared out equally.
+    final halves = allocateCents(draft.outflowCents + draft.inflowCents, const [
+      1,
+      1,
+    ]);
     final parts = [
-      for (final memo in ['Split (1/2)', 'Split (2/2)'])
+      for (var index = 0; index < 2; index++)
         draft.copyWith(
           id: newId(),
           category: '',
-          memo: memo,
-          outflowCents: 0,
-          inflowCents: 0,
+          memo: 'Split (${index + 1}/2)',
+          outflowCents: draft.outflowCents > 0 ? halves[index] : 0,
+          inflowCents: draft.outflowCents > 0 ? 0 : halves[index],
         ),
     ];
     setState(() {
@@ -892,14 +897,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
   }
 
+  /// A split's new total ([amount]: outflow positive, inflow negative),
+  /// shared out equally among its parts; each part can then be changed.
   void _updateInlineSplitAmount(List<Transaction> parts, double amount) {
     setState(() {
       _editingSplitOriginal ??= parts;
       final totalCents = toCents(amount.abs());
       final isOutflow = amount >= 0;
-      final allocated = allocateCents(totalCents, [
-        for (final part in parts) part.outflowCents + part.inflowCents,
-      ]);
+      final allocated = allocateCents(totalCents, [for (final _ in parts) 1]);
       final updated = <Transaction>[
         for (var index = 0; index < parts.length; index++)
           parts[index].copyWith(
@@ -986,6 +991,18 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       cleared: source.cleared,
       transferLinkId: source.transferLinkId,
     );
+  }
+
+  /// Save from the grid (button or Enter): leaves the focused field first,
+  /// so that a split total still being typed is shared out among the parts
+  /// (that happens when its cell loses focus) before the row is saved.
+  void _commitAndSave() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    // Focus listeners run in a microtask scheduled by unfocus; this one
+    // runs after them.
+    scheduleMicrotask(() {
+      if (mounted) _saveInlineEdit();
+    });
   }
 
   /// Saves the row being edited. Returns false, with a message, when it
@@ -2439,7 +2456,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             editingSplitKey: _editingSplitKey,
             editingSplitDraft: _editingSplitDraft,
             onEditChanged: _updateInlineEdit,
-            onEditSave: _saveInlineEdit,
+            onEditSave: _commitAndSave,
             onEditCancel: _cancelInlineEdit,
             highlightEditing: false,
             availableCategories: _categories,
@@ -2478,7 +2495,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           editingSplitKey: _editingSplitKey,
           editingSplitDraft: _editingSplitDraft,
           onEditChanged: _updateInlineEdit,
-          onEditSave: _saveInlineEdit,
+          onEditSave: _commitAndSave,
           onEditCancel: _cancelInlineEdit,
           highlightEditing: false,
           availableCategories: _categories,
@@ -2704,7 +2721,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             editingSplitKey: _editingSplitKey,
             editingSplitDraft: _editingSplitDraft,
             onEditChanged: _updateInlineEdit,
-            onEditSave: _saveInlineEdit,
+            onEditSave: _commitAndSave,
             onEditCancel: _cancelInlineEdit,
             highlightEditing: false,
             availableCategories: _categories,
@@ -2752,7 +2769,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           editingSplitKey: _editingSplitKey,
           editingSplitDraft: _editingSplitDraft,
           onEditChanged: _updateInlineEdit,
-          onEditSave: _saveInlineEdit,
+          onEditSave: _commitAndSave,
           onEditCancel: _cancelInlineEdit,
           highlightEditing: false,
           availableCategories: _categories,

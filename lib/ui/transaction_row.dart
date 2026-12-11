@@ -75,25 +75,30 @@ class _TransactionDisplayRow {
         contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       ),
     );
+    // Typing in one amount column sets it and empties the other: a row is
+    // either an outflow or an inflow. A split's total is shared out among
+    // its parts only once the cell is left (see [commitSplitAmount]).
     void updateColumnAmount(String value, bool outflowColumn) {
-      final parsed = _parseAmountInput(value);
+      final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
       if (parsed == null) return;
-      final amount = parsed.abs();
-      final signed = outflowColumn ? amount : -amount;
-      if (children != null) {
-        onEditSplitAmount(children!, signed);
-      } else {
-        onEditChanged(
-          transaction.copyWith(
-            // The edited column owns the amount; the opposite column is zero.
-            outflowCents: outflowColumn ? toCents(amount) : 0,
-            inflowCents: outflowColumn ? 0 : toCents(amount),
-          ),
-        );
-      }
+      final cents = toCents(parsed.abs());
+      onEditChanged(
+        transaction.copyWith(
+          outflowCents: outflowColumn ? cents : 0,
+          inflowCents: outflowColumn ? 0 : cents,
+        ),
+      );
     }
 
-    String editAmount(double value) => _formatAmountInput(value);
+    void commitSplitAmount(String value, bool outflowColumn) {
+      final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
+      if (parsed == null || children == null) return;
+      final amount = parsed.abs();
+      onEditSplitAmount(children!, outflowColumn ? amount : -amount);
+    }
+
+    String editAmount(double value) =>
+        value == 0 ? '' : _formatAmountInput(value);
     Widget displayAmount(double value, Color color) => value == 0
         ? const SizedBox.shrink()
         : Align(
@@ -378,6 +383,9 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.outflow),
                     onChanged: (value) => updateColumnAmount(value, true),
+                    onCommitted: isSplit
+                        ? (value) => commitSplitAmount(value, true)
+                        : null,
                     onSubmitted: onEditSave,
                   )
                 : displayAmount(transaction.outflow, const Color(0xFFD45D4C)),
@@ -390,6 +398,9 @@ class _TransactionDisplayRow {
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.inflow),
                     onChanged: (value) => updateColumnAmount(value, false),
+                    onCommitted: isSplit
+                        ? (value) => commitSplitAmount(value, false)
+                        : null,
                     onSubmitted: onEditSave,
                   )
                 : displayAmount(transaction.inflow, const Color(0xFF2D8A5F)),
@@ -417,11 +428,19 @@ class _AmountEditor extends StatefulWidget {
     required this.initialValue,
     required this.onChanged,
     required this.onSubmitted,
+    this.onCommitted,
   });
 
+  /// The amount to show; followed while the field is not focused, so a
+  /// change made elsewhere (the other column emptied, a split's total shared
+  /// out) appears here.
   final String initialValue;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
+
+  /// Called with the text when the field is left or submitted after its
+  /// text was changed.
+  final ValueChanged<String>? onCommitted;
 
   @override
   State<_AmountEditor> createState() => _AmountEditorState();
@@ -430,6 +449,8 @@ class _AmountEditor extends StatefulWidget {
 class _AmountEditorState extends State<_AmountEditor> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
+  // The text when the field gained focus, to tell whether it was changed.
+  String _focusedText = '';
 
   @override
   void initState() {
@@ -438,8 +459,40 @@ class _AmountEditorState extends State<_AmountEditor> {
     _focusNode = FocusNode()..addListener(_onFocusChanged);
   }
 
+  @override
+  void didUpdateWidget(covariant _AmountEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Typing here changes the amount too, so only an amount different from
+    // the typed one comes from elsewhere; it replaces the text even while
+    // the field is focused (e.g. clicked just as a split total was shared).
+    final wanted = _cents(widget.initialValue);
+    if (wanted == null || wanted == _cents(_controller.text)) return;
+    _controller.value = TextEditingValue(
+      text: widget.initialValue,
+      selection: TextSelection.collapsed(offset: widget.initialValue.length),
+    );
+    if (_focusNode.hasFocus) _focusedText = widget.initialValue;
+  }
+
+  static int? _cents(String text) {
+    if (text.trim().isEmpty) return 0;
+    final parsed = _parseAmountInput(text);
+    return parsed == null ? null : toCents(parsed.abs());
+  }
+
+  void _commit() {
+    final text = _controller.text;
+    if (text == _focusedText) return;
+    _focusedText = text;
+    widget.onCommitted?.call(text);
+  }
+
   void _onFocusChanged() {
-    if (_focusNode.hasFocus) return;
+    if (_focusNode.hasFocus) {
+      _focusedText = _controller.text;
+      return;
+    }
+    _commit();
     final parsed = _parseAmountInput(_controller.text);
     if (parsed == null) return;
     final formatted = _formatAmountInput(parsed);
@@ -466,7 +519,10 @@ class _AmountEditorState extends State<_AmountEditor> {
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
     onChanged: widget.onChanged,
-    onSubmitted: (_) => widget.onSubmitted(),
+    onSubmitted: (_) {
+      _commit();
+      widget.onSubmitted();
+    },
     decoration: const InputDecoration(
       isDense: true,
       contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),

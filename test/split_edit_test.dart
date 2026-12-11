@@ -1,0 +1,186 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:financial_app/data/database.dart';
+import 'package:financial_app/data/finance_repository.dart';
+import 'package:financial_app/main.dart';
+import 'package:financial_app/models/transaction.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// Synthetic data only.
+Transaction tx(
+  String memo, {
+  String category = 'Τρόφιμα',
+  int outflowCents = 0,
+  int inflowCents = 0,
+}) => Transaction(
+  account: 'Πορτοφόλι',
+  flag: '',
+  date: DateTime(2026, 9, 1),
+  payee: 'Ταβέρνα',
+  category: category,
+  categoryGroup: 'Καθημερινά',
+  memo: memo,
+  outflowCents: outflowCents,
+  inflowCents: inflowCents,
+  cleared: 'Uncleared',
+);
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late AppDatabase db;
+
+  setUp(() async {
+    await initializeDateFormatting('el_GR');
+    SharedPreferences.setMockInitialValues({});
+    db = AppDatabase(NativeDatabase.memory());
+  });
+
+  Future<void> pumpDesktop(WidgetTester tester, List<Transaction> data) async {
+    tester.view.physicalSize = const Size(1900, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => FinanceRepository(db).replaceAll(data));
+    await tester.pumpWidget(FinancialApp(openDatabase: () => db));
+    for (var i = 0; i < 50 && find.text('Ταβέρνα').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Waits for the queued database writes.
+  Future<List<Transaction>> stored(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    return (await tester.runAsync(
+      () => FinanceRepository(db).loadTransactions(),
+    ))!;
+  }
+
+  /// Rows open for editing on a double click.
+  Future<void> openRow(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
+  /// A desktop test; the sidebar title overflows with the test font only.
+  void desktopTest(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) async {
+      final original = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains('overflowed')) return;
+        original?.call(details);
+      };
+      try {
+        await body(tester);
+      } finally {
+        FlutterError.onError = original;
+      }
+    });
+  }
+
+  Finder field(String text) => find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.controller?.text == text,
+  );
+
+  /// The text fields in tree order (the inflow editor follows the outflow).
+  List<TextField> fields() => find
+      .byType(TextField)
+      .evaluate()
+      .map((e) => e.widget as TextField)
+      .toList();
+
+  final split = [
+    tx('Split (1/2) δείπνο', outflowCents: 600),
+    tx('Split (2/2) δείπνο', category: 'Ποτά', outflowCents: 400),
+  ];
+
+  desktopTest('a split total is shared equally once its cell is left', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, split);
+    await openRow(tester, 'Split (Multiple Categories)...');
+
+    await tester.enterText(field('10,00'), '30');
+    await tester.pump();
+    // Not yet: the parts change when the cell is left.
+    expect(field('6,00'), findsOneWidget);
+    expect(field('4,00'), findsOneWidget);
+
+    // Leaving the cell for a part's amount shares the total out.
+    await tester.tap(field('6,00'));
+    await tester.pumpAndSettle();
+    expect(field('15,00'), findsNWidgets(2));
+
+    // The parts can then be changed one by one.
+    await tester.enterText(field('15,00').first, '20');
+    await tester.enterText(field('15,00'), '10');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final saved = await stored(tester);
+    expect(saved.map((item) => item.outflowCents).toList()..sort(), [
+      1000,
+      2000,
+    ]);
+  });
+
+  desktopTest('Save shares out a total still being typed', (tester) async {
+    await pumpDesktop(tester, split);
+    await openRow(tester, 'Split (Multiple Categories)...');
+
+    await tester.enterText(field('10,00'), '7');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final saved = await stored(tester);
+    expect(saved.map((item) => item.outflowCents).toList()..sort(), [350, 350]);
+  });
+
+  desktopTest('typing an inflow empties the outflow', (tester) async {
+    await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
+    await openRow(tester, 'καφές');
+
+    final all = fields();
+    final outflow = all.indexWhere((f) => f.controller?.text == '2,40');
+    final inflowField = find.byWidget(all[outflow + 1]);
+    expect(all[outflow + 1].controller?.text, '');
+    await tester.enterText(inflowField, '5');
+    await tester.pump();
+    await tester.pump();
+    expect(all[outflow].controller?.text, '');
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = (await stored(tester)).single;
+    expect(saved.outflowCents, 0);
+    expect(saved.inflowCents, 500);
+  });
+
+  desktopTest('an unbalanced split is not saved', (tester) async {
+    await pumpDesktop(tester, split);
+    await openRow(tester, 'Split (Multiple Categories)...');
+
+    await tester.enterText(field('6,00'), '9');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('δεν ισοσκελίζεται'), findsOneWidget);
+    final saved = await stored(tester);
+    expect(saved.map((item) => item.outflowCents).toList()..sort(), [400, 600]);
+  });
+}

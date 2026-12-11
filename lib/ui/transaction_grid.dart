@@ -462,7 +462,6 @@ class _TransactionTable extends StatelessWidget {
       remainingCents < 0 ? -remainingCents : 0,
     );
     final remainingInflow = fromCents(remainingCents > 0 ? remainingCents : 0);
-    final canSave = remainingCents == 0;
     final amount = (double value) => Text(
       _formatAmountInput(value),
       style: TextStyle(
@@ -534,10 +533,9 @@ class _TransactionTable extends StatelessWidget {
           children: [
             OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
             const SizedBox(width: 6),
-            FilledButton(
-              onPressed: canSave ? onSave : null,
-              child: const Text('Save'),
-            ),
+            // Always enabled: saving first shares out a total still being
+            // typed, then refuses an unbalanced split with a message.
+            FilledButton(onPressed: onSave, child: const Text('Save')),
           ],
         ),
       ),
