@@ -681,8 +681,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (totalCents == null || !mounted) return;
     final amounts = rescaleSignedCents(signed, totalCents);
     final total = fromCents(totalCents);
-    var memos = [for (final item in parts) _memoWithTotal(item.memo, total)];
-    if (splitParts != null) memos = _uniqueSplitMemos(memos, date, parts.first);
+    // Split parts carry the split's total in their memo; a plain
+    // transaction keeps its memo as it is.
+    final memos = splitParts == null
+        ? [transaction.memo]
+        : _uniqueSplitMemos(
+            [for (final item in parts) _memoWithTotal(item.memo, total)],
+            date,
+            parts.first,
+          );
     final duplicates = <Transaction>[];
     final counterparts = <Transaction>[];
     for (var index = 0; index < parts.length; index++) {

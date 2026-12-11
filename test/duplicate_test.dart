@@ -134,6 +134,8 @@ void main() {
       tester,
     )).where((item) => !ids.contains(item.id)).toList();
     expect(copies, hasLength(2));
+    // A plain transaction keeps its memo, without the total.
+    expect(copies.every((item) => item.memo == 'ανάληψη'), isTrue);
     final link = copies.first.transferLinkId;
     expect(link, isNotNull);
     expect(link, isNot('L1'));
