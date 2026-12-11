@@ -687,7 +687,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         : signed.fold<int>(0, (sum, value) => sum + value.abs());
     final date = await showDatePicker(
       context: context,
-      initialDate: transaction.date,
+      initialDate: DateUtils.dateOnly(DateTime.now()),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );

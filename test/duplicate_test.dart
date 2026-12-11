@@ -19,10 +19,11 @@ Transaction tx(
   int inflowCents = 0,
   String cleared = 'Uncleared',
   String? transferLinkId,
+  DateTime? date,
 }) => Transaction(
   account: account,
   flag: '',
-  date: DateTime(2026, 9, 1),
+  date: date ?? DateTime(2026, 9, 1),
   payee: payee,
   category: 'Τρόφιμα',
   categoryGroup: 'Καθημερινά',
@@ -87,7 +88,7 @@ void main() {
     });
   }
 
-  /// Right click on [rowText], Duplicate, keep the date.
+  /// Right click on [rowText], Duplicate, keep the date (today).
   Future<void> openDuplicate(WidgetTester tester, String rowText) async {
     await tester.tap(find.text(rowText).first, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
@@ -169,9 +170,11 @@ void main() {
   desktopTest('a split copy keeps directions and does not merge', (
     tester,
   ) async {
+    final today = DateUtils.dateOnly(DateTime.now());
     final original = [
-      tx('Split (1/2) δείπνο - ΣΥΝΟΛΟ: 50,00', outflowCents: 6000),
-      tx('Split (2/2) δείπνο - ΣΥΝΟΛΟ: 50,00', inflowCents: 1000),
+      // Dated today, the duplicate's default date.
+      tx('Split (1/2) δείπνο - ΣΥΝΟΛΟ: 50,00', outflowCents: 6000, date: today),
+      tx('Split (2/2) δείπνο - ΣΥΝΟΛΟ: 50,00', inflowCents: 1000, date: today),
     ];
     await pumpDesktop(tester, original);
     await openDuplicate(tester, 'Split (Multiple Categories)...');
