@@ -5,11 +5,13 @@ class FinanceHomePage extends StatefulWidget {
     super.key,
     required this.openDatabase,
     this.loadSeed = false,
+    this.checkUpdates = false,
   });
 
   /// Opens the local database (an in-memory one in tests).
   final AppDatabase Function() openDatabase;
   final bool loadSeed;
+  final bool checkUpdates;
 
   @override
   State<FinanceHomePage> createState() => _FinanceHomePageState();
@@ -60,6 +62,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   // Data arrived from another device while a row was being edited; the list
   // is reloaded once the edit ends.
   bool _reloadPending = false;
+  // Automatic updates (ui/updates.dart).
+  AppUpdater? _updater;
+  Directory? _updateInstallFolder;
+  Timer? _updateTimer;
+  DateTime? _lastUpdateCheck;
+  bool _updateBusy = false;
+  String? _declinedUpdate;
+  File? _updateAwaitingPermission;
 
   @override
   void initState() {
@@ -75,6 +85,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.addListener(this);
     }
+    _startUpdateChecks();
   }
 
   Future<void> _loadSidebarWidth() async {
@@ -218,6 +229,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _syncTimer?.cancel();
     _syncSoon?.cancel();
     _backupTimer?.cancel();
+    _updateTimer?.cancel();
     _syncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -1457,7 +1469,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// its timers were paused): fetch what changed meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _runSync();
+    if (state == AppLifecycleState.resumed) {
+      _runSync();
+      _resumeUpdates();
+    }
   }
 
   /// Pull-to-refresh on the phone list.

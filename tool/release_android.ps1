@@ -1,12 +1,14 @@
-# Builds the Android release APK and copies it to <Dropbox>\FinancialApp\android,
-# to install on the phone from the Dropbox app.
+# Builds the Android release APK, copies it to <Dropbox>\FinancialApp\android
+# and attaches it to the GitHub release the phone updates itself from.
 #
 # The APK is signed with the release key named in android/key.properties
 # (git-ignored; the key itself is outside the repository). Android installs
 # an update only over an app signed with the same key: keep a backup of it.
 param(
-  [string]$Version = '1.2.1',
-  [int]$BuildNumber = 99
+  [string]$Version = '1.2.2',
+  [int]$BuildNumber = 100,
+  # Skip the GitHub release the installed apps update themselves from.
+  [switch]$NoGitHub
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,6 +46,14 @@ Get-ChildItem -LiteralPath $target -Filter 'FinancialApp-*.apk' | Remove-Item -F
 $name = "FinancialApp-v$Version.apk"
 Copy-Item -LiteralPath $apk -Destination (Join-Path $target $name)
 Write-Host "Published $name to $target"
+
+# Publish to GitHub: the phone offers the update at its next start.
+if (-not $NoGitHub) {
+  . (Join-Path $PSScriptRoot 'github_release.ps1')
+  $upload = Join-Path $project "build\$name"
+  Copy-Item -LiteralPath $apk -Destination $upload -Force
+  Publish-GitHubRelease $Version $upload
+}
 
 # Install straight onto a phone connected by USB (with USB debugging and,
 # on Xiaomi, "Install via USB" enabled).

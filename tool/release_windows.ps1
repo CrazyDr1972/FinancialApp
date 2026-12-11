@@ -1,8 +1,10 @@
 param(
-  [string]$Version = '1.2.1',
-  [int]$BuildNumber = 99,
+  [string]$Version = '1.2.2',
+  [int]$BuildNumber = 100,
   # Skip copying the build to Dropbox for the other Windows machines.
-  [switch]$NoPublish
+  [switch]$NoPublish,
+  # Skip the GitHub release the installed apps update themselves from.
+  [switch]$NoGitHub
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +79,26 @@ if ($dropbox) {
     Sort-Object CreationTime -Descending | Select-Object -Skip 3 |
     Remove-Item -Recurse -Force
   Write-Host "Published $id to $root"
+}
+
+# Publish to GitHub: the installed apps download it at their next start.
+if (-not $NoGitHub) {
+  . (Join-Path $PSScriptRoot 'github_release.ps1')
+  $release = Split-Path -Parent $exe
+  $staging = Join-Path $project 'build\github-windows'
+  $zip = Join-Path $project "build\FinancialApp-v$Version-windows.zip"
+  if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+  # The private seed stays out: the repository and its releases are public.
+  robocopy $release $staging /E /XF register.csv /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Copy for GitHub failed (robocopy $LASTEXITCODE)." }
+  if (Get-ChildItem -LiteralPath $staging -Recurse -File -Include *.csv, *.zip, *.db, *.sqlite) {
+    throw 'The build contains data files; not publishing it to GitHub.'
+  }
+  if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::CreateFromDirectory($staging, $zip)
+  Remove-Item -LiteralPath $staging -Recurse -Force
+  Publish-GitHubRelease $Version $zip
 }
 
 Start-Process -FilePath $exe -WorkingDirectory $project

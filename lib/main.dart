@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory, File, Platform, exit;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -17,6 +19,7 @@ import 'data/database.dart';
 import 'data/finance_repository.dart';
 import 'data/supabase_sync.dart';
 import 'data/sync.dart';
+import 'data/updater.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/ids.dart';
@@ -31,8 +34,9 @@ part 'ui/navigation.dart';
 part 'ui/reports.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
+part 'ui/updates.dart';
 
-const appVersion = 'v1.2.1';
+const appVersion = 'v1.2.2';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -65,6 +69,7 @@ Future<void> main() async {
   runApp(
     FinancialApp(
       loadSeed: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
+      checkUpdates: true,
     ),
   );
 }
@@ -74,6 +79,7 @@ class FinancialApp extends StatelessWidget {
     super.key,
     this.openDatabase = AppDatabase.open,
     this.loadSeed = false,
+    this.checkUpdates = false,
   });
 
   /// Opens the local database; tests pass an in-memory one.
@@ -81,6 +87,9 @@ class FinancialApp extends StatelessWidget {
 
   /// Fill an empty database from the bundled private seed.
   final bool loadSeed;
+
+  /// Look for new releases on GitHub (off in tests).
+  final bool checkUpdates;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +130,11 @@ class FinancialApp extends StatelessWidget {
           ),
         ),
       ),
-      home: FinanceHomePage(openDatabase: openDatabase, loadSeed: loadSeed),
+      home: FinanceHomePage(
+        openDatabase: openDatabase,
+        loadSeed: loadSeed,
+        checkUpdates: checkUpdates,
+      ),
     );
   }
 }
