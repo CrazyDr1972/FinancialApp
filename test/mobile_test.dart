@@ -170,4 +170,43 @@ void main() {
       1200,
     ]);
   });
+
+  testWidgets('a search that finds one split part shows and copies it all', (
+    tester,
+  ) async {
+    final original = [
+      tx('Leroy Merlin', memo: 'Split (1/2) εργαλεία', outflowCents: 3000),
+      tx('Κατάστημα', memo: 'Split (2/2) εργαλεία', outflowCents: 2000),
+      tx('Φούρνος', memo: 'ψωμί'),
+    ];
+    await pumpPhone(tester, original);
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == 'Αναζήτηση...',
+      ),
+      'leroy',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Φούρνος'), findsNothing);
+
+    await tester.longPress(find.text('Leroy Merlin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    // The whole split's total, not only the part that matched.
+    final field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.controller!.text, '50,00');
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+
+    final ids = original.map((item) => item.id).toSet();
+    final copies = (await stored(
+      tester,
+    )).where((item) => !ids.contains(item.id)).toList();
+    expect(copies.map((item) => item.outflowCents).toSet(), {3000, 2000});
+  });
 }

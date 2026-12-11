@@ -357,6 +357,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           _selectedCategory == null || category == _selectedCategory;
       return matchesSearch && matchesAccount && matchesCategory;
     }).toList();
+    _addMissingSplitParts(filtered);
     filtered.sort((first, second) {
       final comparison = _compareTransactions(
         first,
@@ -366,6 +367,23 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       return _transactionSortAscending ? comparison : -comparison;
     });
     return filtered;
+  }
+
+  /// A filter that matches one part of a split shows the whole split, so it
+  /// is displayed (and duplicated, deleted) as one transaction.
+  void _addMissingSplitParts(List<Transaction> filtered) {
+    final splitKeys = _splitKeys;
+    final matched = filtered
+        .map(_splitKeyOf)
+        .where((key) => key != null && splitKeys.contains(key))
+        .toSet();
+    if (matched.isEmpty) return;
+    final present = filtered.toSet();
+    for (final transaction in _transactions) {
+      if (present.contains(transaction)) continue;
+      final key = _splitKeyOf(transaction);
+      if (key != null && matched.contains(key)) filtered.add(transaction);
+    }
   }
 
   int _compareTransactions(Transaction first, Transaction second, int column) {
