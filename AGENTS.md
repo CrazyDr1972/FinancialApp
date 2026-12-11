@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-10, v1.2.1)
+## Current status (2026-12-11, v1.2.3)
 
 Done and in daily use on all three devices:
 
@@ -36,11 +36,13 @@ Done and in daily use on all three devices:
 - On Android, the app id is `com.financialapp.personal` and releases are
   signed with the permanent release key. The phone has been migrated to it:
   the old `com.example.financial_app` was synced and uninstalled, and v1.2.1
-  is installed.
+  was installed by USB; later versions come from GitHub.
 - The phone layout covers the transaction list, the full-screen editor, the
   read-only split sheet and pull-to-refresh. The app syncs whenever it
   returns to the foreground.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
+- The apps update themselves from GitHub releases (since v1.2.2; the
+  Windows restart works from v1.2.3). Releases are public: the repo is public.
 
 - The new phone app is signed in and synced.
 - At the user's request, the release keystore and `key.properties` are also

@@ -5,10 +5,12 @@
 # (git-ignored; the key itself is outside the repository). Android installs
 # an update only over an app signed with the same key: keep a backup of it.
 param(
-  [string]$Version = '1.2.2',
-  [int]$BuildNumber = 100,
+  [string]$Version = '1.2.3',
+  [int]$BuildNumber = 101,
   # Skip the GitHub release the installed apps update themselves from.
-  [switch]$NoGitHub
+  [switch]$NoGitHub,
+  # Do not install over USB (the phone then updates itself from GitHub).
+  [switch]$NoInstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +61,10 @@ if (-not $NoGitHub) {
 # on Xiaomi, "Install via USB" enabled).
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\sdk' }
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
-if (Test-Path -LiteralPath $adb) {
+if ($NoInstall) {
+  Write-Host 'Skipping the USB install.'
+}
+elseif (Test-Path -LiteralPath $adb) {
   $devices = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '\tdevice$' }
   foreach ($line in $devices) {
     $serial = ($line -split '\t')[0]

@@ -116,8 +116,7 @@ extension _AppUpdates on _FinanceHomePageState {
     }
   }
 
-  bool get _updateIsWindows =>
-      _updater?.platform == UpdatePlatform.windows;
+  bool get _updateIsWindows => _updater?.platform == UpdatePlatform.windows;
 
   Future<void> _installWindowsUpdate(File zip) async {
     final folder = _updateInstallFolder;

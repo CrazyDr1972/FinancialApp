@@ -138,7 +138,9 @@ class AppUpdater {
   /// its size and, when GitHub gives one, its SHA-256.
   Future<File> download(UpdateAsset asset) async {
     await downloadFolder.create(recursive: true);
-    final file = File('${downloadFolder.path}${Platform.pathSeparator}${asset.name}');
+    final file = File(
+      '${downloadFolder.path}${Platform.pathSeparator}${asset.name}',
+    );
     if (await file.exists() && await _verify(file, asset)) return file;
     // Older downloads are no longer needed.
     await for (final entity in downloadFolder.list()) {
@@ -224,19 +226,32 @@ Future<void> launchWindowsInstaller(File zip, Directory installFolder) async {
 \$exe = Join-Path \$target ${quote(exeName)}
 Wait-Process -Id $pid -Timeout 60 -ErrorAction SilentlyContinue
 robocopy \$source \$target /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
-"\$(Get-Date -Format s) robocopy \$LASTEXITCODE" | Add-Content -LiteralPath ${quote(log)}
-if (\$LASTEXITCODE -lt 8) {
+\$copied = \$LASTEXITCODE
+"\$(Get-Date -Format s) robocopy \$copied" | Add-Content -LiteralPath ${quote(log)}
+if (\$copied -lt 8) {
   Remove-Item -LiteralPath \$source -Recurse -Force -ErrorAction SilentlyContinue
 }
 Start-Process -FilePath \$exe -WorkingDirectory \$target
 ''', encoding: utf8);
-  await Process.start('powershell.exe', [
+  // A PowerShell started in detached mode does not run, so a normal one
+  // starts the script through Start-Process, independent of this process,
+  // and returns at once.
+  final scriptArgument = quote('"${script.path}"');
+  final result = await Process.run('powershell.exe', [
     '-NoProfile',
     '-ExecutionPolicy',
     'Bypass',
-    '-WindowStyle',
-    'Hidden',
-    '-File',
-    script.path,
-  ], mode: ProcessStartMode.detached);
+    '-Command',
+    'Start-Process -FilePath powershell.exe -WindowStyle Hidden '
+        "-ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', "
+        "'-File', $scriptArgument)",
+  ]);
+  if (result.exitCode != 0) {
+    throw ProcessException(
+      'powershell.exe',
+      const [],
+      '${result.stderr}'.trim(),
+      result.exitCode,
+    );
+  }
 }

@@ -83,6 +83,17 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   editing), and again whenever the app returns to the foreground; the
   phone list has pull-to-refresh. A device's first sync asks to replace or merge when both sides
   have data. Before the first sync an import deletes missing rows outright.
+- Updates (`lib/data/updater.dart`, `lib/ui/updates.dart`): at start,
+  every 6 hours and on resume, the app reads the latest GitHub release of
+  the (public) repo and downloads `FinancialApp-v<ver>-windows.zip` or
+  `FinancialApp-v<ver>.apk` when newer (size + SHA-256 checked), then offers
+  it. Windows: a PowerShell script started through `Start-Process` (a
+  detached `Process.start` of PowerShell does not run) waits for the app to
+  exit, copies the files over it and restarts it; skipped for builds under
+  `build\windows\` (the desktop). Android: `MainActivity.kt` opens the
+  installer through a FileProvider, after asking for the install permission.
+  The release scripts publish the release with `tool/github_release.ps1`
+  (`-NoGitHub` skips it); never attach personal data.
 - Backups (`lib/data/backup.dart`, Windows only): at most daily, a
   `VACUUM INTO` copy to `<Dropbox>\FinancialApp\backups`, named per
   computer, newest 14 kept.
