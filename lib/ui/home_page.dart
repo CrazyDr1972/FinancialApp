@@ -723,6 +723,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           ..addAll(counterparts),
       ),
     );
+    // The copy may land on a date that is not on screen.
+    _showMessage('Δημιουργήθηκε αντίγραφο στις ${_dateFormat.format(date)}.');
   }
 
   /// Split parts are grouped by date, account and memo, so a copy whose memo
@@ -2225,6 +2227,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             onTap: () => entry.splitParts == null
                 ? _openMobileEditor(entry.transaction)
                 : _openMobileSplit(entry.splitParts!),
+            onLongPress: () => _mobileRowMenu(entry),
             onClearedTap: entry.splitParts == null
                 ? () => _toggleTransactionCleared(entry.transaction)
                 : null,
@@ -2278,6 +2281,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     switch (result) {
       case _MobileDeleted():
         await _deleteTransaction(initial, null);
+      case _MobileDuplicate():
+        await _duplicateTransaction(initial, null);
       case _MobileSaved(:final transaction):
         setState(() {
           _resetEditingState();
@@ -2291,17 +2296,38 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   }
 
   Future<void> _openMobileSplit(List<Transaction> parts) async {
-    final delete = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<_MobileRowAction>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => _MobileSplitSheet(
         parts: parts,
         currency: _currency,
-        onDelete: () => Navigator.pop(sheetContext, true),
+        onDuplicate: () =>
+            Navigator.pop(sheetContext, _MobileRowAction.duplicate),
+        onDelete: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
       ),
     );
-    if (delete == true && mounted) await _deleteTransaction(parts.first, parts);
+    if (action == null || !mounted) return;
+    await _mobileRowAction(action, parts.first, parts);
   }
+
+  Future<void> _mobileRowMenu(_MobileTransactionEntry entry) async {
+    final action = await _showMobileRowMenu(context);
+    if (action == null || !mounted) return;
+    await _mobileRowAction(action, entry.transaction, entry.splitParts);
+  }
+
+  Future<void> _mobileRowAction(
+    _MobileRowAction action,
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) => switch (action) {
+    _MobileRowAction.duplicate => _duplicateTransaction(
+      transaction,
+      splitParts,
+    ),
+    _MobileRowAction.delete => _deleteTransaction(transaction, splitParts),
+  };
 
   Widget _buildDashboard() {
     if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);

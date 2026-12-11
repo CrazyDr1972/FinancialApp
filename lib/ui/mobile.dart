@@ -126,6 +126,7 @@ class _MobileTransactionTile extends StatelessWidget {
     required this.showAccount,
     required this.hasImage,
     required this.onTap,
+    required this.onLongPress,
     required this.onClearedTap,
   });
 
@@ -134,6 +135,7 @@ class _MobileTransactionTile extends StatelessWidget {
   final bool showAccount;
   final bool hasImage;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
   final VoidCallback? onClearedTap;
 
   @override
@@ -163,6 +165,7 @@ class _MobileTransactionTile extends StatelessWidget {
       color: Colors.white,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 16, 6),
           child: Row(
@@ -344,6 +347,38 @@ class _MobileDeleted extends _MobileEditResult {
   const _MobileDeleted();
 }
 
+/// Copy the transaction as it was saved (see `_duplicateTransaction`).
+class _MobileDuplicate extends _MobileEditResult {
+  const _MobileDuplicate();
+}
+
+/// The choices of a long press on a phone row, and of a split's sheet.
+enum _MobileRowAction { duplicate, delete }
+
+/// Long press on a phone row: what the desktop's right click offers.
+Future<_MobileRowAction?> _showMobileRowMenu(BuildContext context) =>
+    showModalBottomSheet<_MobileRowAction>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('Αντιγραφή'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _MobileRowAction.duplicate),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Διαγραφή'),
+              onTap: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
+            ),
+          ],
+        ),
+      ),
+    );
+
 const _noCategory = 'Category not needed';
 final _transferPayee = RegExp(r'^Transfer\s*:\s*(.+)$', caseSensitive: false);
 
@@ -495,12 +530,18 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
       appBar: AppBar(
         title: Text(widget.isNew ? 'Νέα συναλλαγή' : 'Συναλλαγή'),
         actions: [
-          if (!widget.isNew)
+          if (!widget.isNew) ...[
+            IconButton(
+              tooltip: 'Αντιγραφή',
+              onPressed: () => Navigator.pop(context, const _MobileDuplicate()),
+              icon: const Icon(Icons.copy_outlined),
+            ),
             IconButton(
               tooltip: 'Διαγραφή',
               onPressed: _delete,
               icon: const Icon(Icons.delete_outline),
             ),
+          ],
           TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: _save,
@@ -723,10 +764,12 @@ class _MobileSplitSheet extends StatelessWidget {
   const _MobileSplitSheet({
     required this.parts,
     required this.currency,
+    required this.onDuplicate,
     required this.onDelete,
   });
   final List<Transaction> parts;
   final NumberFormat currency;
+  final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   @override
@@ -781,6 +824,11 @@ class _MobileSplitSheet extends StatelessWidget {
                       fontSize: 12,
                     ),
                   ),
+                ),
+                TextButton.icon(
+                  onPressed: onDuplicate,
+                  icon: const Icon(Icons.copy_outlined),
+                  label: const Text('Αντιγραφή'),
                 ),
                 TextButton.icon(
                   onPressed: onDelete,

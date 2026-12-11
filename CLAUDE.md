@@ -25,7 +25,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `lib/ui/navigation.dart`, `reports.dart`, `common_widgets.dart`.
 - `lib/ui/mobile.dart` — phone layout (width < `_compactWidth`): day-grouped
   transaction list, full-screen editor (saves through `_saveInlineEdit`, so
-  transfers behave as on the desktop), read-only split sheet.
+  transfers behave as on the desktop), read-only split sheet. Duplicate
+  (`_duplicateTransaction`, shared with the desktop's right-click menu) from
+  a long press, the editor's copy button or the split sheet.
 - `test/` — unit tests for models and import (synthetic data only) plus a
   widget smoke test that loads the private seed register.
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop

@@ -114,4 +114,60 @@ void main() {
     expect(counterpart.inflowCents, 2000);
     expect(counterpart.payee, 'Transfer: Πορτοφόλι');
   });
+
+  testWidgets('a long press duplicates a transaction', (tester) async {
+    await pumpPhone(tester, [tx('Φούρνος', memo: 'ψωμί')]);
+    await tester.longPress(find.text('Φούρνος'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '3,50');
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Δημιουργήθηκε αντίγραφο'), findsOneWidget);
+    final saved = await stored(tester);
+    expect(saved, hasLength(2));
+    expect(saved.map((item) => item.outflowCents).toSet(), {240, 350});
+    expect(saved.every((item) => item.memo == 'ψωμί'), isTrue);
+  });
+
+  testWidgets('the editor and a split\'s sheet duplicate too', (tester) async {
+    await pumpPhone(tester, [
+      tx('Φούρνος', memo: 'ψωμί'),
+      tx('Αγορά', memo: 'Split (1/2) ψώνια', outflowCents: 600),
+      tx('Αγορά', memo: 'Split (2/2) ψώνια', outflowCents: 400),
+    ]);
+
+    // The editor's copy button.
+    await tester.tap(find.text('Φούρνος'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Αντιγραφή'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+
+    // The split's sheet.
+    await tester.tap(find.text('Αγορά'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '20');
+    await tester.tap(find.text('Αντιγραφή'));
+    await tester.pumpAndSettle();
+
+    final saved = await stored(tester);
+    expect(saved, hasLength(6));
+    final parts = saved.where((item) => item.memo.contains('ΣΥΝΟΛΟ: 20,00'));
+    expect(parts.map((item) => item.outflowCents).toList()..sort(), [
+      800,
+      1200,
+    ]);
+  });
 }
