@@ -392,6 +392,7 @@ class _MobileTransactionEditor extends StatefulWidget {
     required this.categories,
     required this.image,
     required this.onPickImage,
+    this.onRemoveImage,
   });
 
   final Transaction initial;
@@ -405,6 +406,9 @@ class _MobileTransactionEditor extends StatefulWidget {
 
   /// Picks and stores an image for the transaction; returns its bytes.
   final Future<Uint8List?> Function()? onPickImage;
+
+  /// Deletes the stored image after asking; returns whether it was deleted.
+  final Future<bool> Function()? onRemoveImage;
 
   @override
   State<_MobileTransactionEditor> createState() =>
@@ -493,6 +497,11 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
   Future<void> _pickImage() async {
     final bytes = await widget.onPickImage?.call();
     if (bytes != null && mounted) setState(() => _image = bytes);
+  }
+
+  Future<void> _removeImage() async {
+    final removed = await widget.onRemoveImage?.call() ?? false;
+    if (removed && mounted) setState(() => _image = null);
   }
 
   void _save() {
@@ -688,15 +697,23 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
                 borderRadius: BorderRadius.circular(10),
                 child: Image.memory(_image!, fit: BoxFit.contain),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: widget.onPickImage == null ? null : _pickImage,
-                icon: const Icon(Icons.add_photo_alternate_outlined),
-                label: Text(
-                  _image == null ? 'Προσθήκη εικόνας' : 'Αλλαγή εικόνας',
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: widget.onPickImage == null ? null : _pickImage,
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    _image == null ? 'Προσθήκη εικόνας' : 'Αλλαγή εικόνας',
+                  ),
                 ),
-              ),
+                if (_image != null && widget.onRemoveImage != null)
+                  TextButton.icon(
+                    onPressed: _removeImage,
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Διαγραφή εικόνας'),
+                  ),
+              ],
             ),
           ],
         ],

@@ -242,6 +242,29 @@ void main() {
       expect(await desktop.repository.loadImages(), isEmpty);
     });
 
+    test('deleting only the image deletes it everywhere', () async {
+      await desktop.repository.replaceAll([tx('a')]);
+      await desktop.repository.saveImage('a', photo);
+      await desktop.sync();
+      await phone.sync();
+
+      phone.now = 2000;
+      await phone.repository.deleteImage('a');
+      expect(await phone.repository.loadImages(), isEmpty);
+      await phone.sync();
+      expect(remote.images, isEmpty);
+      await desktop.sync();
+      expect(await desktop.repository.loadImages(), isEmpty);
+      expect(await desktop.repository.loadTransactions(), hasLength(1));
+
+      // A new image can be added again afterwards.
+      phone.now = 3000;
+      await phone.repository.saveImage('a', other);
+      await phone.sync();
+      await desktop.sync();
+      expect(await desktop.repository.loadImages(), {'a': other});
+    });
+
     test('a newer unsent local image is kept', () async {
       await desktop.repository.replaceAll([tx('a')]);
       await desktop.repository.saveImage('a', photo);

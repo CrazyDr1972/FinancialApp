@@ -153,6 +153,35 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     }
   }
 
+  /// Removes [transaction]'s image after the user confirms; returns whether
+  /// it was removed.
+  Future<bool> _removeTransactionImage(Transaction transaction) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Διαγραφή εικόνας'),
+        content: const Text('Να διαγραφεί η εικόνα αυτής της συναλλαγής;'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Διαγραφή'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    setState(() => _transactionImages.remove(transaction));
+    final repository = _repository;
+    if (repository != null) {
+      _enqueueWrite(() => repository.deleteImage(transaction.id));
+    }
+    return true;
+  }
+
   void _scheduleWindowSave() {
     _windowSaveTimer?.cancel();
     _windowSaveTimer = Timer(
@@ -2292,6 +2321,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   await _pickTransactionImage(initial);
                   return _transactionImages[initial];
                 },
+          onRemoveImage: isNew ? null : () => _removeTransactionImage(initial),
         ),
       ),
     );
@@ -2526,6 +2556,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             scheduled: true,
             transactionImages: _transactionImages,
             onImageDoubleTap: _pickTransactionImage,
+            onImageDelete: _removeTransactionImage,
             onContextMenu: _showTransactionMenu,
             editingTransaction: _editingDraft,
             onEdit: _requestInlineEdit,
@@ -2565,6 +2596,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           scheduled: false,
           transactionImages: _transactionImages,
           onImageDoubleTap: _pickTransactionImage,
+          onImageDelete: _removeTransactionImage,
           onContextMenu: _showTransactionMenu,
           editingTransaction: _editingDraft,
           onEdit: _requestInlineEdit,
@@ -2791,6 +2823,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             scheduled: true,
             transactionImages: _transactionImages,
             onImageDoubleTap: _pickTransactionImage,
+            onImageDelete: _removeTransactionImage,
             onContextMenu: _showTransactionMenu,
             editingTransaction: _editingDraft,
             onEdit: _requestInlineEdit,
@@ -2839,6 +2872,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           scheduled: false,
           transactionImages: _transactionImages,
           onImageDoubleTap: _pickTransactionImage,
+          onImageDelete: _removeTransactionImage,
           onContextMenu: _showTransactionMenu,
           editingTransaction: _editingDraft,
           onEdit: _requestInlineEdit,

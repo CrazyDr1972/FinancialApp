@@ -323,6 +323,20 @@ class FinanceRepository {
         ),
       );
 
+  /// Soft-deletes the image of [transactionId] (synced like other rows).
+  Future<void> deleteImage(String transactionId) =>
+      (_db.update(_db.transactionImages)..where(
+            (t) =>
+                t.transactionId.equals(transactionId) & t.deleted.equals(false),
+          ))
+          .write(
+            TransactionImagesCompanion(
+              deleted: const Value(true),
+              updatedAt: Value(_clock()),
+              dirty: const Value(true),
+            ),
+          );
+
   Future<String?> getMeta(String key) async {
     final row = await (_db.select(
       _db.meta,

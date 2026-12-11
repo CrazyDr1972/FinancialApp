@@ -32,6 +32,7 @@ class _TransactionTable extends StatelessWidget {
     required this.onFlagPressed,
     required this.transactionImages,
     required this.onImageDoubleTap,
+    required this.onImageDelete,
     required this.onContextMenu,
     required this.onEdit,
     required this.editingSplitKey,
@@ -71,6 +72,7 @@ class _TransactionTable extends StatelessWidget {
   final ValueChanged<Transaction> onFlagPressed;
   final Map<Transaction, Uint8List> transactionImages;
   final ValueChanged<Transaction> onImageDoubleTap;
+  final Future<bool> Function(Transaction) onImageDelete;
   final void Function(Offset, Transaction, List<Transaction>?) onContextMenu;
   final void Function(Transaction, [String?]) onEdit;
   final String? editingSplitKey;
@@ -223,6 +225,7 @@ class _TransactionTable extends StatelessWidget {
             onFlagPressed: onFlagPressed,
             transactionImages: transactionImages,
             onImageDoubleTap: onImageDoubleTap,
+            onImageDelete: onImageDelete,
             onContextMenu: onContextMenu,
             editingTransaction: editingTransaction,
             editingSplitKey: editingSplitKey,
@@ -282,6 +285,7 @@ class _TransactionTable extends StatelessWidget {
               onFlagPressed: onFlagPressed,
               transactionImages: transactionImages,
               onImageDoubleTap: onImageDoubleTap,
+              onImageDelete: onImageDelete,
               onContextMenu: onContextMenu,
               editingTransaction: editingTransaction,
               editingSplitKey: editingSplitKey,

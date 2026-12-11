@@ -25,6 +25,7 @@ class _TransactionDisplayRow {
     required ValueChanged<Transaction> onFlagPressed,
     required Map<Transaction, Uint8List> transactionImages,
     required ValueChanged<Transaction> onImageDoubleTap,
+    required Future<bool> Function(Transaction) onImageDelete,
     required void Function(Offset, Transaction, List<Transaction>?)
     onContextMenu,
     required Transaction? editingTransaction,
@@ -158,6 +159,7 @@ class _TransactionDisplayRow {
             child: _TransactionImageCell(
               bytes: transactionImages[transaction],
               onDoubleTap: () => onImageDoubleTap(transaction),
+              onDelete: () => onImageDelete(transaction),
             ),
           ),
         ),
@@ -562,9 +564,16 @@ class _AmountEditorState extends State<_AmountEditor> {
 }
 
 class _TransactionImageCell extends StatelessWidget {
-  const _TransactionImageCell({required this.bytes, required this.onDoubleTap});
+  const _TransactionImageCell({
+    required this.bytes,
+    required this.onDoubleTap,
+    required this.onDelete,
+  });
   final Uint8List? bytes;
+
+  /// Picks a new image (add or replace).
   final VoidCallback onDoubleTap;
+  final Future<bool> Function() onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -575,20 +584,67 @@ class _TransactionImageCell extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       onEnter: bytes == null
           ? null
-          : (_) => showDialog<void>(
-              context: context,
-              builder: (_) => Dialog(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Image.memory(bytes!, fit: BoxFit.contain),
-                ),
-              ),
+          : (_) => _showImageViewer(
+              context,
+              image: bytes!,
+              onChange: onDoubleTap,
+              onDelete: onDelete,
             ),
       child: GestureDetector(
         onDoubleTap: onDoubleTap,
         child: Center(child: image),
       ),
     );
+  }
+}
+
+/// Shows [image] with buttons to replace or delete it.
+Future<void> _showImageViewer(
+  BuildContext context, {
+  required Uint8List image,
+  required VoidCallback onChange,
+  required Future<bool> Function() onDelete,
+}) async {
+  final action = await showDialog<String>(
+    context: context,
+    builder: (context) => Dialog(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Image.memory(image, fit: BoxFit.contain)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, 'delete'),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Διαγραφή'),
+                ),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, 'change'),
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: const Text('Αλλαγή'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Κλείσιμο'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  switch (action) {
+    case 'change':
+      onChange();
+    case 'delete':
+      await onDelete();
   }
 }
 
