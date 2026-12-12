@@ -879,6 +879,18 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         enabled: !multi,
         onSelect: () => _duplicateTransaction(transaction, splitParts),
       ),
+      if (!multi &&
+          splitParts == null &&
+          transferTargetOf(transaction.payee) != null)
+        _MenuEntry(
+          label: 'Go To Other Side',
+          icon: Icons.swap_horiz,
+          enabled: _pairedOf(transaction) != null,
+          onSelect: () {
+            final other = _pairedOf(transaction);
+            if (other != null) _goToTransaction(other);
+          },
+        ),
       _MenuEntry(
         label: 'Make Repeating…',
         icon: Icons.repeat,
@@ -1176,20 +1188,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _showMessage('Δημιουργήθηκε αντίγραφο στις ${_dateFormat.format(date)}.');
   }
 
-  String _memoWithTotal(String memo, double amount) {
-    final formatted = amount.toStringAsFixed(2).replaceAll('.', ',');
-    final totalPattern = RegExp(
-      r'ΣΥΝΟΛΟ\s*:\s*[-+]?\d+(?:[.,]\d+)?',
-      caseSensitive: false,
-    );
-    if (totalPattern.hasMatch(memo)) {
-      return memo.replaceFirst(totalPattern, 'ΣΥΝΟΛΟ: $formatted');
-    }
-    final trimmed = memo.trim();
-    return trimmed.isEmpty
-        ? 'ΣΥΝΟΛΟ: $formatted'
-        : '$trimmed - ΣΥΝΟΛΟ: $formatted';
-  }
+  String _memoWithTotal(String memo, double amount) =>
+      memoWithTotal(memo, amount);
 
   Future<void> _deleteTransaction(
     Transaction transaction,
@@ -1199,7 +1199,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   ]);
 
   /// Deletes transactions (a split's parts count as one group), after one
-  /// confirmation. A transfer's other side goes with it.
+  /// confirmation. A transfer's other side goes with it, unless that side is
+  /// part of a split: then the user is told and can go and see the split.
   Future<void> _deleteGroups(List<List<Transaction>> groups) async {
     final chosen = {for (final group in groups) ...group};
     final linkIds = {
@@ -1212,41 +1213,113 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!chosen.contains(item) && linkIds.contains(item.transferLinkId))
           item,
     ];
-    final parts = [...chosen, ...linkedTransfer];
+    // Transfers imported from YNAB have no link: their other side is found
+    // by date, amount and the accounts they name.
+    final pairs = pairTransfers(_transactions);
+    final outflowOf = {
+      for (final entry in pairs.entries) entry.value.id: entry.key,
+    };
+    final byId = {for (final item in _transactions) item.id: item};
+    final others = <Transaction>{};
+    for (final item in chosen) {
+      final otherId = pairs[item.id]?.id ?? outflowOf[item.id];
+      final other = otherId == null ? null : byId[otherId];
+      if (other != null &&
+          !chosen.contains(other) &&
+          !linkedTransfer.contains(other)) {
+        others.add(other);
+      }
+    }
+    bool inSplit(Transaction item) {
+      final key = _splitKeyOf(item);
+      return key != null && _splitKeys.contains(key);
+    }
+
+    final splitOthers = [
+      for (final other in others)
+        if (inSplit(other)) other,
+    ];
+    final plainOthers = [
+      for (final other in others)
+        if (!inSplit(other)) other,
+    ];
+    final parts = [...chosen, ...linkedTransfer, ...plainOthers];
     final hasLinkedTransfer = linkedTransfer.isNotEmpty;
-    final confirmed = await showDialog<bool>(
+    final baseText = groups.length > 1
+        ? 'This will delete ${chosen.length + linkedTransfer.length} '
+              'transactions'
+              '${hasLinkedTransfer ? ', including linked transfers' : ''}.'
+        : hasLinkedTransfer
+        ? 'This will also delete the linked transfer transaction.'
+        : chosen.length > 1
+        ? 'This will delete all ${chosen.length} split parts.'
+        : 'This transaction will be deleted.';
+    String accountsOf(List<Transaction> list) =>
+        {for (final item in list) '«${item.account}»'}.join(', ');
+    final text = [
+      baseText,
+      if (plainOthers.isNotEmpty)
+        'Θα διαγραφεί και η αντίστοιχη γραμμή της μεταφοράς στον λογαριασμό '
+            '${accountsOf(plainOthers)}.',
+      if (splitOthers.isNotEmpty)
+        'Η αντίστοιχη γραμμή της μεταφοράς στον λογαριασμό '
+            '${accountsOf(splitOthers)} είναι μέρος μιας split συναλλαγής και '
+            'δεν θα διαγραφεί. Μπορείς να μεταβείς εκεί για να τη δεις '
+            'ολόκληρη.',
+    ].join('\n\n');
+    final choice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
           groups.length > 1 ? 'Delete transactions?' : 'Delete transaction?',
         ),
-        content: Text(
-          groups.length > 1
-              ? 'This will delete ${parts.length} transactions'
-                    '${hasLinkedTransfer ? ', including linked transfers' : ''}.'
-              : hasLinkedTransfer
-              ? 'This will also delete the linked transfer transaction.'
-              : parts.length > 1
-              ? 'This will delete all ${parts.length} split parts.'
-              : 'This transaction will be deleted.',
-        ),
+        content: Text(text),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
+          if (splitOthers.isNotEmpty)
+            OutlinedButton(
+              onPressed: () => Navigator.pop(dialogContext, 'goto'),
+              child: Text('Μετάβαση στον «${splitOthers.first.account}»'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, 'delete'),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (!mounted) return;
+    if (choice == 'goto') {
+      _goToTransaction(splitOthers.first);
+      return;
+    }
+    if (choice != 'delete') return;
     setState(() {
       _mutateTransactions((list) => list.removeWhere(parts.contains));
       _selectedTransactions.removeAll(parts);
     });
+  }
+
+  /// Opens [target]'s account, scrolls to the transaction and selects it
+  /// (a split opens so that its part shows).
+  void _goToTransaction(Transaction target) {
+    final key = _splitKeyOf(target);
+    setState(() {
+      _section = 1;
+      _selectedAccount = target.account;
+      _selectedCategory = null;
+      _searchController.clear();
+      if (key != null) _collapsedSplits.remove(key);
+      _selectedTransactions
+        ..clear()
+        ..add(target);
+      _revealId = target.id;
+    });
+    // The tables read it while building the next frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealId = null);
   }
 
   // --- Scheduled rows in the transaction lists ---
@@ -2987,6 +3060,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         );
 
   bool _futureExpanded = false;
+
+  /// Row to scroll to after Go To Other Side (read while building).
+  String? _revealId;
+  final _futureListKey = GlobalKey();
+  final _pastListKey = GlobalKey();
   final _expandedSplits = <String>{};
 
   List<_MobileEntry> get _mobileEntriesList => _memo(
@@ -3397,6 +3475,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!_futureTransactionsCollapsed)
           _TransactionTable(
             transactions: futureTransactions,
+            listKey: _futureListKey,
+            revealId: _revealId,
             repeatLabels: upcoming.labels,
             transferMerges: _transferMerges,
             currency: _currency,
@@ -3439,6 +3519,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (pastTransactions.isNotEmpty)
         _TransactionTable(
           transactions: pastTransactions,
+          listKey: _pastListKey,
+          revealId: _revealId,
           transferMerges: _transferMerges,
           currency: _currency,
           dateFormat: _dateFormat,
@@ -3669,6 +3751,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!_futureTransactionsCollapsed)
           _TransactionTable(
             transactions: future,
+            listKey: _futureListKey,
+            revealId: _revealId,
             repeatLabels: upcoming.labels,
             currency: _currency,
             dateFormat: _dateFormat,
@@ -3719,6 +3803,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       else
         _TransactionTable(
           transactions: current,
+          listKey: _pastListKey,
+          revealId: _revealId,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,

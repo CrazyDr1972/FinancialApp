@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -23,6 +24,7 @@ import 'data/updater.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/ids.dart';
+import 'models/memo_total.dart';
 import 'models/money.dart';
 import 'models/net_worth_point.dart';
 import 'models/reconciliation.dart';
@@ -43,7 +45,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.5.2';
+const appVersion = 'v1.5.3';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

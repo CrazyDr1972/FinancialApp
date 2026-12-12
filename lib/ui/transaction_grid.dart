@@ -49,6 +49,8 @@ class _TransactionTable extends StatelessWidget {
     required this.scheduled,
     this.transferMerges = const {},
     this.repeatLabels = const {},
+    this.listKey,
+    this.revealId,
     this.showNewTransaction = false,
     this.onNewDatePressed,
     this.onNewCategoryPressed,
@@ -98,6 +100,10 @@ class _TransactionTable extends StatelessWidget {
   /// Upcoming rows of scheduled transactions: row id -> how often it repeats.
   /// They cannot be selected or edited like real transactions.
   final Map<String, String> repeatLabels;
+
+  /// Key of the row list and the row to scroll to (Go To Other Side).
+  final GlobalKey? listKey;
+  final String? revealId;
   final bool showNewTransaction;
   final VoidCallback? onNewDatePressed;
   final VoidCallback? onNewCategoryPressed;
@@ -416,9 +422,36 @@ class _TransactionTable extends StatelessWidget {
     }
   }
 
+  /// Scrolls the page so that row [index] of this list is in the middle.
+  void _scheduleReveal(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = listKey?.currentContext;
+      final renderObject = context?.findRenderObject();
+      if (context == null || renderObject == null || !renderObject.attached) {
+        return;
+      }
+      final position = Scrollable.maybeOf(context)?.position;
+      if (position == null) return;
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) return;
+      final start = viewport.getOffsetToReveal(renderObject, 0).offset;
+      final target =
+          start + index * _kGridRowHeight - position.viewportDimension / 2;
+      position.jumpTo(
+        target.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = _gridEntries();
+    final revealIndex = revealId == null
+        ? -1
+        : entries.indexWhere(
+            (entry) => entry.source?.transaction.id == revealId,
+          );
+    if (revealIndex >= 0) _scheduleReveal(revealIndex);
     final selectable = entries.where(
       (entry) => entry.row.onSelectChanged != null,
     );
@@ -460,6 +493,7 @@ class _TransactionTable extends StatelessWidget {
             ),
           ),
           SliverFixedExtentList.builder(
+            key: listKey,
             itemExtent: _kGridRowHeight,
             itemCount: entries.length,
             itemBuilder: (context, index) {
