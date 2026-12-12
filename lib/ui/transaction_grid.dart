@@ -135,9 +135,8 @@ class _TransactionTable extends StatelessWidget {
       rowOrders.add(-1);
     }
     final hidden = {for (final other in transferMerges.values) other.id};
-    for (final transaction in transactions
-        .where((item) => !hidden.contains(item.id))
-        .take(250)) {
+    for (final transaction
+        in transactions.where((item) => !hidden.contains(item.id)).take(250)) {
       final key = _splitKeyOf(transaction);
       if (key == null) {
         rows.add(
@@ -173,9 +172,17 @@ class _TransactionTable extends StatelessWidget {
       final parentMemo = children
           .map((child) => _displaySplitMemo(child.memo))
           .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
+      // A collapsed split keeps the inflow of its merged transfer parts on
+      // the master row, since their own rows are hidden.
+      final collapsedSplit = collapsedSplits.contains(key);
       final totalInflow = children.fold<int>(
         0,
-        (sum, transaction) => sum + transaction.inflowCents,
+        (sum, transaction) =>
+            sum +
+            transaction.inflowCents +
+            (collapsedSplit
+                ? transferMerges[transaction.id]?.inflowCents ?? 0
+                : 0),
       );
       final totalOutflow = children.fold<int>(
         0,
