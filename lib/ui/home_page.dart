@@ -1307,19 +1307,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return (rows: rows, labels: labels);
   }
 
-  /// [future] with the upcoming scheduled rows added, in the list's order.
+  /// [future] with the upcoming scheduled rows added, latest date first
+  /// (rows of one date keep their order from the list's own sort).
   List<Transaction> _withUpcomingRows(
     List<Transaction> future,
     List<Transaction> upcoming,
   ) {
-    if (upcoming.isEmpty) return future;
-    return [...future, ...upcoming]..sort((first, second) {
-      final comparison = _compareTransactions(
-        first,
-        second,
-        _transactionSortColumn,
-      );
-      return _transactionSortAscending ? comparison : -comparison;
+    final all = [...future, ...upcoming];
+    final order = {for (final (index, item) in all.indexed) item.id: index};
+    return all..sort((first, second) {
+      final byDate = second.date.compareTo(first.date);
+      return byDate != 0
+          ? byDate
+          : order[first.id]!.compareTo(order[second.id]!);
     });
   }
 
