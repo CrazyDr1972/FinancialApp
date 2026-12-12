@@ -347,6 +347,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   List<String> _computeAccounts() =>
       _transactions.map((t) => t.account).toSet().toList()..sort();
 
+  /// Accounts offered for transfers and new entries: inactive ones are left
+  /// out, except [keep] (the account an edited item already belongs to).
+  List<String> _activeAccounts([String? keep]) => [
+    for (final account in _accounts)
+      if (account == keep || classifyAccount(account) != AccountType.inactive)
+        account,
+  ];
+
   List<String> _computeCategories() =>
       _transactions
           .map(
@@ -363,6 +371,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _transactions
           .map((transaction) => transaction.payee.trim())
           .where((payee) => payee.isNotEmpty)
+          .where((payee) {
+            final match = _transferPayee.firstMatch(payee);
+            return match == null ||
+                classifyAccount(match.group(1)!.trim()) !=
+                    AccountType.inactive;
+          })
           .toSet()
           .toList()
         ..sort(
@@ -577,7 +591,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             width: 360,
             height: 360,
             child: ListView(
-              children: _accounts
+              children: _activeAccounts()
                   .where((account) => account != _selectedAccount)
                   .map(
                     (account) => ListTile(
@@ -776,7 +790,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         label: 'Move to Account',
         icon: Icons.drive_file_move_outline,
         children: [
-          for (final account in _accounts)
+          for (final account in _activeAccounts())
             if (account != transaction.account)
               _MenuEntry(
                 label: account,
@@ -910,7 +924,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 height: 360,
                 child: ListView(
                   children: [
-                    for (final account in _accounts)
+                    for (final account in _activeAccounts())
                       if (account != current)
                         ListTile(
                           dense: true,
@@ -1141,7 +1155,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       context: context,
       builder: (_) => _ScheduledEditorDialog(
         initial: initial,
-        accounts: _accounts,
+        accounts: _activeAccounts(initial?.account),
         payees: _payees,
         categories: _categories,
       ),
@@ -2797,7 +2811,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         builder: (context) => _MobileTransactionEditor(
           initial: initial,
           isNew: isNew,
-          accounts: _accounts,
+          accounts: _activeAccounts(initial.account),
           payees: _payees,
           categories: _categories,
           image: isNew ? null : _transactionImages[initial],
