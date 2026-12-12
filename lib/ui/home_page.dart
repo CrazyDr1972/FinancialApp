@@ -1262,10 +1262,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         'Θα διαγραφεί και η αντίστοιχη γραμμή της μεταφοράς στον λογαριασμό '
             '${accountsOf(plainOthers)}.',
       if (splitOthers.isNotEmpty)
-        'Η αντίστοιχη γραμμή της μεταφοράς στον λογαριασμό '
-            '${accountsOf(splitOthers)} είναι μέρος μιας split συναλλαγής και '
-            'δεν θα διαγραφεί. Μπορείς να μεταβείς εκεί για να τη δεις '
-            'ολόκληρη.',
+        'Αυτή η συναλλαγή είναι μέρος μιας split συναλλαγής στον λογαριασμό '
+            '${accountsOf(splitOthers)}. Αν θέλεις να τη διαγράψεις, '
+            'μετάβαινε στον λογαριασμό που έχει ολόκληρη τη συναλλαγή και '
+            'διέγραψέ την από εκεί.',
     ].join('\n\n');
     final choice = await showDialog<String>(
       context: context,
@@ -1284,10 +1284,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               onPressed: () => Navigator.pop(dialogContext, 'goto'),
               child: Text('Μετάβαση στον «${splitOthers.first.account}»'),
             ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, 'delete'),
-            child: const Text('Delete'),
-          ),
+          if (splitOthers.isEmpty)
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, 'delete'),
+              child: const Text('Delete'),
+            ),
         ],
       ),
     );

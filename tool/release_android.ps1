@@ -5,8 +5,8 @@
 # (git-ignored; the key itself is outside the repository). Android installs
 # an update only over an app signed with the same key: keep a backup of it.
 param(
-  [string]$Version = '1.5.3',
-  [int]$BuildNumber = 131,
+  [string]$Version = '1.5.4',
+  [int]$BuildNumber = 132,
   # Skip the GitHub release the installed apps update themselves from.
   [switch]$NoGitHub,
   # Do not install over USB (the phone then updates itself from GitHub).
