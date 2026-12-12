@@ -674,8 +674,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   /// Split keys present in the current list (filters applied).
   Set<String> get _visibleSplitKeys => {
-    for (final transaction in _filteredTransactions)
-      ?_splitKeyOf(transaction),
+    for (final transaction in _filteredTransactions) ?_splitKeyOf(transaction),
   }..retainAll(_splitKeys);
 
   void _toggleAllSplits([Set<String>? only]) {
@@ -696,14 +695,48 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     Transaction transaction,
     List<Transaction>? splitParts,
   ) async {
-    final parts = splitParts ?? [transaction];
-    final isSplit = splitParts != null;
-    final reconciled = parts.any(
-      (part) => part.cleared.toLowerCase() == 'reconciled',
-    );
-    final allCleared = parts.every(
-      (part) => part.cleared.toLowerCase() == 'cleared',
-    );
+    final clicked = splitParts ?? [transaction];
+    // Right-clicking a selected row acts on the whole selection.
+    final onSelection =
+        _selectedTransactions.length > 1 &&
+        clicked.any(_selectedTransactions.contains);
+    final groups = onSelection ? _selectionGroups() : [clicked];
+    await _showContextMenu(context, position, _menuEntries(groups));
+  }
+
+  /// The selected transactions, a split counting as one group of its parts.
+  List<List<Transaction>> _selectionGroups() {
+    final groups = <List<Transaction>>[];
+    final seen = <String>{};
+    for (final transaction in _selectedTransactions) {
+      final key = _splitKeyOf(transaction);
+      if (key != null && _splitKeys.contains(key)) {
+        if (seen.add(key)) {
+          groups.add([
+            for (final item in _transactions)
+              if (_splitKeyOf(item) == key) item,
+          ]);
+        }
+      } else {
+        groups.add([transaction]);
+      }
+    }
+    return groups;
+  }
+
+  /// Menus opened from the selection bar (Categorize, Flag, More).
+  Future<void> _showSelectionMenu(Offset position, String which) async {
+    final groups = _selectionGroups();
+    if (groups.isEmpty) return;
+    final entries = switch (which) {
+      'flag' => _flagEntry(groups).children!,
+      'categorize' => _categorizeEntry(groups).children!,
+      _ => _menuEntries(groups, flag: false, categorize: false),
+    };
+    await _showContextMenu(context, position, entries);
+  }
+
+  _MenuEntry _flagEntry(List<List<Transaction>> groups) {
     const flagColors = {
       'Red': Color(0xFFF44336),
       'Orange': Color(0xFFFF9800),
@@ -712,31 +745,96 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       'Blue': Color(0xFF42A5F5),
       'Purple': Color(0xFFAB47BC),
     };
-    final groups = <String, List<String>>{};
+    final parts = [for (final group in groups) ...group];
+    return _MenuEntry(
+      label: 'Flag',
+      icon: Icons.flag,
+      children: [
+        _MenuEntry(
+          label: 'Clear',
+          icon: Icons.close,
+          onSelect: () => _setFlagFor(parts, ''),
+        ),
+        for (final entry in flagColors.entries)
+          _MenuEntry(
+            label: entry.key,
+            icon: Icons.flag,
+            iconColor: entry.value,
+            onSelect: () => _setFlagFor(parts, entry.key),
+          ),
+      ],
+    );
+  }
+
+  _MenuEntry _categorizeEntry(List<List<Transaction>> groups) {
+    final groupedCategories = <String, List<String>>{};
     final categories = {..._categories, 'Inflow: Ready to Assign'};
     for (final item in categories) {
       final separator = item.indexOf(':');
       final group = separator < 0 ? '' : item.substring(0, separator).trim();
-      groups.putIfAbsent(group, () => []).add(item);
+      groupedCategories.putIfAbsent(group, () => []).add(item);
     }
-    final groupNames = groups.keys.toList()
+    final groupNames = groupedCategories.keys.toList()
       ..sort((first, second) {
         if (first.isEmpty != second.isEmpty) return first.isEmpty ? 1 : -1;
         return first.toLowerCase().compareTo(second.toLowerCase());
       });
-    final canCategorize =
-        !isSplit &&
-        _transferCounterpart(transaction) == null &&
-        transaction.transferLinkId == null;
+    // Splits and transfers have no category of their own.
+    final eligible = [
+      for (final group in groups)
+        if (group.length == 1 &&
+            _transferCounterpart(group.first) == null &&
+            group.first.transferLinkId == null)
+          group.first,
+    ];
     _MenuEntry categoryEntry(String item) {
       final separator = item.indexOf(':');
       return _MenuEntry(
         label: separator < 0 ? item : item.substring(separator + 1).trim(),
-        onSelect: () => _categorizeTransaction(transaction, item),
+        onSelect: () => _categorizeTransactions(eligible, item),
       );
     }
 
-    await _showContextMenu(context, position, [
+    return _MenuEntry(
+      label: 'Categorize',
+      icon: Icons.category_outlined,
+      enabled: eligible.isNotEmpty,
+      children: [
+        for (final group in groupNames)
+          if (group.isEmpty)
+            for (final item in groupedCategories[group]!) categoryEntry(item)
+          else
+            _MenuEntry(
+              label: group,
+              children: [
+                for (final item in groupedCategories[group]!..sort())
+                  categoryEntry(item),
+              ],
+            ),
+      ],
+    );
+  }
+
+  /// The right-click menu for [groups] (a transaction, or a split's parts, per
+  /// group). [flag] and [categorize] leave out the two entries that the
+  /// selection bar has as buttons of their own.
+  List<_MenuEntry> _menuEntries(
+    List<List<Transaction>> groups, {
+    bool flag = true,
+    bool categorize = true,
+  }) {
+    final multi = groups.length > 1;
+    final transaction = groups.first.first;
+    final splitParts = groups.first.length > 1 ? groups.first : null;
+    final parts = [for (final group in groups) ...group];
+    final reconciled = parts.any(
+      (part) => part.cleared.toLowerCase() == 'reconciled',
+    );
+    final allCleared = parts.every(
+      (part) => part.cleared.toLowerCase() == 'cleared',
+    );
+    final hasSplit = groups.any((group) => group.length > 1);
+    return [
       _MenuEntry(
         label: allCleared ? 'Mark as Uncleared' : 'Mark as Cleared',
         icon: allCleared ? Icons.radio_button_unchecked : Icons.check_circle,
@@ -747,60 +845,36 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _MenuEntry(
         label: 'Duplicate',
         icon: Icons.copy_outlined,
+        enabled: !multi,
         onSelect: () => _duplicateTransaction(transaction, splitParts),
       ),
       const _MenuEntry.divider(),
-      _MenuEntry(
-        label: 'Flag',
-        icon: Icons.flag,
-        children: [
-          _MenuEntry(
-            label: 'Clear',
-            icon: Icons.close,
-            onSelect: () => _setFlagFor(parts, ''),
-          ),
-          for (final entry in flagColors.entries)
-            _MenuEntry(
-              label: entry.key,
-              icon: Icons.flag,
-              iconColor: entry.value,
-              onSelect: () => _setFlagFor(parts, entry.key),
-            ),
-        ],
-      ),
+      if (flag) _flagEntry(groups),
       _MenuEntry(
         label: 'Memo…',
         icon: Icons.sticky_note_2_outlined,
-        onSelect: () => _editMemo(transaction, splitParts),
+        enabled: !multi || !hasSplit,
+        onSelect: () =>
+            multi ? _editMemos(parts) : _editMemo(transaction, splitParts),
       ),
-      _MenuEntry(
-        label: 'Categorize',
-        icon: Icons.category_outlined,
-        enabled: canCategorize,
-        children: [
-          for (final group in groupNames)
-            if (group.isEmpty)
-              for (final item in groups[group]!) categoryEntry(item)
-            else
-              _MenuEntry(
-                label: group,
-                children: [
-                  for (final item in groups[group]!..sort())
-                    categoryEntry(item),
-                ],
-              ),
-        ],
-      ),
+      if (categorize) _categorizeEntry(groups),
       _MenuEntry(
         label: 'Move to Account',
         icon: Icons.drive_file_move_outline,
         children: [
           for (final account in _activeAccounts())
-            if (account != transaction.account)
+            if (parts.any((part) => part.account != account))
               _MenuEntry(
                 label: account,
-                onSelect: () =>
-                    _moveTransaction(transaction, splitParts, account),
+                onSelect: () async {
+                  for (final group in groups) {
+                    await _moveTransaction(
+                      group.first,
+                      group.length > 1 ? group : null,
+                      account,
+                    );
+                  }
+                },
               ),
         ],
       ),
@@ -808,9 +882,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _MenuEntry(
         label: 'Delete',
         icon: Icons.delete_outline,
-        onSelect: () => _deleteTransaction(transaction, splitParts),
+        onSelect: () => _deleteGroups(groups),
       ),
-    ]);
+    ];
   }
 
   /// Replaces stored transactions by [changes] (old -> new), keeping linked
@@ -846,28 +920,20 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         for (final part in parts) part: part.copyWith(flag: flag),
       });
 
-  void _categorizeTransaction(Transaction transaction, String category) {
+  void _categorizeTransactions(List<Transaction> items, String category) {
     final separator = category.indexOf(':');
+    final group = separator < 0 ? '' : category.substring(0, separator).trim();
+    final name = separator < 0
+        ? category
+        : category.substring(separator + 1).trim();
     _replaceTransactions({
-      transaction: transaction.copyWith(
-        categoryGroup: separator < 0
-            ? ''
-            : category.substring(0, separator).trim(),
-        category: separator < 0
-            ? category
-            : category.substring(separator + 1).trim(),
-      ),
+      for (final item in items)
+        item: item.copyWith(categoryGroup: group, category: name),
     });
   }
 
-  Future<void> _editMemo(
-    Transaction transaction,
-    List<Transaction>? splitParts,
-  ) async {
-    final oldMemo = splitParts == null ? '' : _masterMemoOf(splitParts);
-    final controller = TextEditingController(
-      text: splitParts == null ? transaction.memo : oldMemo,
-    );
+  Future<String?> _askMemo(String initial) async {
+    final controller = TextEditingController(text: initial);
     final memo = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -893,6 +959,26 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       ),
     );
     controller.dispose();
+    return memo;
+  }
+
+  /// Sets one memo on several plain transactions.
+  Future<void> _editMemos(List<Transaction> items) async {
+    final memo = await _askMemo('');
+    if (memo == null || !mounted) return;
+    _replaceTransactions({
+      for (final item in items) item: item.copyWith(memo: memo),
+    });
+  }
+
+  Future<void> _editMemo(
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final oldMemo = splitParts == null ? '' : _masterMemoOf(splitParts);
+    final memo = await _askMemo(
+      splitParts == null ? transaction.memo : oldMemo,
+    );
     if (memo == null || !mounted) return;
     if (splitParts == null) {
       _replaceTransactions({transaction: transaction.copyWith(memo: memo)});
@@ -1071,26 +1157,37 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   Future<void> _deleteTransaction(
     Transaction transaction,
     List<Transaction>? splitParts,
-  ) async {
-    final linkedTransfer =
-        splitParts == null && transaction.transferLinkId != null
-        ? _transactions.where(
-            (item) =>
-                item.transferLinkId == transaction.transferLinkId &&
-                item != transaction,
-          )
-        : const <Transaction>[];
-    final parts = [
-      ...(splitParts ?? [transaction]),
-      ...linkedTransfer,
+  ) => _deleteGroups([
+    splitParts ?? [transaction],
+  ]);
+
+  /// Deletes transactions (a split's parts count as one group), after one
+  /// confirmation. A transfer's other side goes with it.
+  Future<void> _deleteGroups(List<List<Transaction>> groups) async {
+    final chosen = {for (final group in groups) ...group};
+    final linkIds = {
+      for (final group in groups)
+        if (group.length == 1 && group.first.transferLinkId != null)
+          group.first.transferLinkId,
+    };
+    final linkedTransfer = [
+      for (final item in _transactions)
+        if (!chosen.contains(item) && linkIds.contains(item.transferLinkId))
+          item,
     ];
+    final parts = [...chosen, ...linkedTransfer];
     final hasLinkedTransfer = linkedTransfer.isNotEmpty;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete transaction?'),
+        title: Text(
+          groups.length > 1 ? 'Delete transactions?' : 'Delete transaction?',
+        ),
         content: Text(
-          hasLinkedTransfer
+          groups.length > 1
+              ? 'This will delete ${parts.length} transactions'
+                    '${hasLinkedTransfer ? ', including linked transfers' : ''}.'
+              : hasLinkedTransfer
               ? 'This will also delete the linked transfer transaction.'
               : parts.length > 1
               ? 'This will delete all ${parts.length} split parts.'
@@ -3084,6 +3181,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               _SelectionActionBar(
                 count: _selectedTransactions.length,
                 onClear: _clearSelection,
+                onMenu: _showSelectionMenu,
               ),
             const SizedBox(height: 10),
           ],
@@ -3366,6 +3464,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               _SelectionActionBar(
                 count: _selectedTransactions.length,
                 onClear: _clearSelection,
+                onMenu: _showSelectionMenu,
               ),
           ],
         ),

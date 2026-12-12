@@ -263,53 +263,58 @@ class _FilterDropdown extends StatelessWidget {
 }
 
 class _SelectionActionBar extends StatelessWidget {
-  const _SelectionActionBar({required this.count, required this.onClear});
+  const _SelectionActionBar({
+    required this.count,
+    required this.onClear,
+    required this.onMenu,
+  });
   final int count;
   final VoidCallback onClear;
 
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: const Color(0xFF1D1D4F),
-      borderRadius: BorderRadius.circular(8),
+  /// Opens the menu named `categorize`, `flag` or `more` below the button.
+  final void Function(Offset position, String which) onMenu;
+
+  Widget _button(IconData icon, String label, String which) => Builder(
+    builder: (context) => TextButton.icon(
+      onPressed: () {
+        final box = context.findRenderObject() as RenderBox;
+        onMenu(box.localToGlobal(Offset(0, box.size.height)), which);
+      },
+      icon: Icon(icon, color: Colors.white, size: 16),
+      label: Text(label, style: const TextStyle(color: Colors.white)),
     ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          onPressed: onClear,
-          tooltip: 'Καθαρισμός επιλογής',
-          icon: const Icon(Icons.close, color: Colors.white, size: 16),
-        ),
-        Text(
-          '$count ${count == 1 ? 'Transaction' : 'Transactions'}',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
+  );
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1D1D4F),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            onPressed: onClear,
+            tooltip: 'Καθαρισμός επιλογής',
+            icon: const Icon(Icons.close, color: Colors.white, size: 16),
           ),
-        ),
-        const SizedBox(width: 22),
-        TextButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.category, color: Colors.white, size: 16),
-          label: const Text(
-            'Categorize',
-            style: TextStyle(color: Colors.white),
+          Text(
+            '$count ${count == 1 ? 'Transaction' : 'Transactions'}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        TextButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.flag, color: Colors.white, size: 16),
-          label: const Text('Flag', style: TextStyle(color: Colors.white)),
-        ),
-        TextButton.icon(
-          onPressed: () {},
-          icon: const Icon(Icons.more_horiz, color: Colors.white, size: 16),
-          label: const Text('More', style: TextStyle(color: Colors.white)),
-        ),
-      ],
+          const SizedBox(width: 22),
+          _button(Icons.category, 'Categorize', 'categorize'),
+          _button(Icons.flag, 'Flag', 'flag'),
+          _button(Icons.more_horiz, 'More', 'more'),
+        ],
+      ),
     ),
   );
 }
