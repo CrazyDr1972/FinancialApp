@@ -175,4 +175,23 @@ void main() {
     expect(row.category, 'Εστιατόρια');
     expect(row.categoryGroup, 'Ψυχαγωγία');
   });
+
+  test('a split matches by the total of its parts', () {
+    final statement = parsePiraeusCardStatement(text);
+    Transaction part(int cents, String category) => _t(
+      'Card',
+      DateTime(2026, 11, 30),
+      'Wolt',
+      out: cents,
+      category: category,
+    ).copyWith(splitId: 'split-1');
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [part(500, 'A'), part(330, 'B')],
+    );
+    expect(plan.known.map((l) => l.line.reference), ['1']);
+    expect(plan.stamped, hasLength(1));
+    expect(plan.stamped.single.splitId, 'split-1');
+  });
 }

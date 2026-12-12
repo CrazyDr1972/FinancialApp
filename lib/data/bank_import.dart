@@ -187,6 +187,14 @@ BankImportPlan planBankImport({
   final used = <String>{};
   final matches = <String, (Transaction, String)>{};
 
+  // A split counts as one transaction with the total of its parts, since
+  // the bank charges the total.
+  String unitOf(Transaction t) => t.splitId ?? t.id;
+  final units = <String, List<Transaction>>{};
+  for (final t in inAccount) {
+    units.putIfAbsent(unitOf(t), () => []).add(t);
+  }
+
   // 1. Lines already imported before (same bank reference).
   final byRef = {
     for (final t in inAccount)
@@ -194,38 +202,41 @@ BankImportPlan planBankImport({
   };
   for (final line in statement.lines) {
     final found = byRef[line.reference];
-    if (found != null && used.add(found.id)) {
+    if (found != null && used.add(unitOf(found))) {
       matches[line.reference] = (found, 'reference');
     }
   }
 
   // 2. Rows from before (e.g. YNAB): same amount, near the same date.
-  bool sameAmount(Transaction t, BankLine line) => line.isPayment
-      ? t.inflowCents == -line.cents && t.outflowCents == 0
-      : t.outflowCents == line.cents && t.inflowCents == 0;
   int gap(DateTime a, DateTime b) => a.difference(b).inDays.abs();
   final ordered = [...statement.lines]
     ..sort((a, b) => a.date.compareTo(b.date));
   for (final line in ordered) {
     if (matches.containsKey(line.reference)) continue;
-    Transaction? best;
+    List<Transaction>? best;
     var bestGap = dayTolerance + 1;
-    for (final t in inAccount) {
-      if (t.bankRef != null || used.contains(t.id) || !sameAmount(t, line)) {
+    for (final entry in units.entries) {
+      final parts = entry.value;
+      if (used.contains(entry.key) || parts.any((t) => t.bankRef != null)) {
         continue;
       }
+      final net = parts.fold<int>(0, (sum, t) => sum + t.netCents);
+      if (net != -line.cents) continue;
+      final date = parts
+          .map((t) => t.date)
+          .reduce((a, b) => a.isBefore(b) ? a : b);
       final distance = [
-        gap(t.date, line.transactionDate),
-        gap(t.date, line.valueDate),
+        gap(date, line.transactionDate),
+        gap(date, line.valueDate),
       ].reduce((a, b) => a < b ? a : b);
       if (distance < bestGap) {
-        best = t;
+        best = parts;
         bestGap = distance;
       }
     }
     if (best != null) {
-      used.add(best.id);
-      matches[line.reference] = (best, 'amount');
+      used.add(unitOf(best.first));
+      matches[line.reference] = (best.first, 'amount');
     }
   }
 
@@ -235,7 +246,11 @@ BankImportPlan planBankImport({
     final match = matches[line.reference];
     if (match == null || line.isPayment) continue;
     final t = match.$1;
-    if (t.payee.isEmpty || transferTargetOf(t.payee) != null) continue;
+    if (t.splitId != null ||
+        t.payee.isEmpty ||
+        transferTargetOf(t.payee) != null) {
+      continue;
+    }
     learned[_key(bankPayeeName(line.description))] = (
       payee: t.payee,
       category: t.category,
