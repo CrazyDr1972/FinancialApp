@@ -2679,6 +2679,21 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
   }
 
+  /// In the all-accounts list a transfer's two rows show as one.
+  Map<String, Transaction> get _transferMerges => _selectedAccount != null
+      ? const {}
+      : _memo(
+          '_transferMerges',
+          [_filteredTransactions],
+          () => pairTransfers(
+            _filteredTransactions,
+            canHide: (t) {
+              final key = _splitKeyOf(t);
+              return key == null || !_splitKeys.contains(key);
+            },
+          ),
+        );
+
   bool _futureExpanded = false;
   final _expandedSplits = <String>{};
 
@@ -3072,6 +3087,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!_futureTransactionsCollapsed)
           _TransactionTable(
             transactions: futureTransactions,
+            transferMerges: _transferMerges,
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
@@ -3112,6 +3128,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (pastTransactions.isNotEmpty)
         _TransactionTable(
           transactions: pastTransactions,
+            transferMerges: _transferMerges,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,

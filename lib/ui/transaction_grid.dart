@@ -47,6 +47,7 @@ class _TransactionTable extends StatelessWidget {
     required this.collapsedSplits,
     required this.onSplitToggled,
     required this.scheduled,
+    this.transferMerges = const {},
     this.showNewTransaction = false,
     this.onNewDatePressed,
     this.onNewCategoryPressed,
@@ -88,6 +89,10 @@ class _TransactionTable extends StatelessWidget {
   final Set<String> collapsedSplits;
   final void Function(String key, bool collapsed) onSplitToggled;
   final bool scheduled;
+
+  /// Transfers shown as one row: the outflow row's id -> its inflow row,
+  /// which is left out of the list (see `pairTransfers`).
+  final Map<String, Transaction> transferMerges;
   final bool showNewTransaction;
   final VoidCallback? onNewDatePressed;
   final VoidCallback? onNewCategoryPressed;
@@ -129,10 +134,18 @@ class _TransactionTable extends StatelessWidget {
       rows.add(_TransactionDisplayRow(editingTransaction!));
       rowOrders.add(-1);
     }
-    for (final transaction in transactions.take(250)) {
+    final hidden = {for (final other in transferMerges.values) other.id};
+    for (final transaction in transactions
+        .where((item) => !hidden.contains(item.id))
+        .take(250)) {
       final key = _splitKeyOf(transaction);
       if (key == null) {
-        rows.add(_TransactionDisplayRow(transaction));
+        rows.add(
+          _TransactionDisplayRow(
+            transaction,
+            mergedWith: transferMerges[transaction.id],
+          ),
+        );
         rowOrders.add(order);
         order++;
         continue;
@@ -147,7 +160,12 @@ class _TransactionTable extends StatelessWidget {
           ? editingSplitDraft!
           : splitGroups[key]!;
       if (children.length < 2) {
-        rows.add(_TransactionDisplayRow(children.first));
+        rows.add(
+          _TransactionDisplayRow(
+            children.first,
+            mergedWith: transferMerges[children.first.id],
+          ),
+        );
         rowOrders.add(splitFirstOrder[key]!);
         continue;
       }
@@ -268,6 +286,7 @@ class _TransactionTable extends StatelessWidget {
           child,
           childOnly: true,
           splitKey: displayRow.splitKey,
+          mergedWith: transferMerges[child.id],
         );
         entries.add(
           _GridEntry(

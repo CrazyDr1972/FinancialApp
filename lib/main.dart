@@ -28,6 +28,7 @@ import 'models/net_worth_point.dart';
 import 'models/reconciliation.dart';
 import 'models/scheduled_transaction.dart';
 import 'models/split_groups.dart';
+import 'models/transfer_pairs.dart';
 import 'models/transaction.dart';
 
 part 'ui/common_widgets.dart';
@@ -42,7 +43,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.4.3';
+const appVersion = 'v1.4.4';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

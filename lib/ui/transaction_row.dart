@@ -7,7 +7,11 @@ class _TransactionDisplayRow {
     this.childOnly = false,
     this.collapsed = false,
     this.splitKey,
+    this.mergedWith,
   });
+
+  /// The inflow side of a transfer shown on this (outflow) row.
+  final Transaction? mergedWith;
   final Transaction transaction;
   final List<Transaction>? children;
   final bool childOnly;
@@ -261,7 +265,10 @@ class _TransactionDisplayRow {
                     autofocus: !isChild,
                   )
                 : Text(
-                    transaction.payee.isEmpty
+                    mergedWith != null
+                        ? '${transferTargetOf(transaction.payee)} <--> '
+                              '${transferTargetOf(mergedWith!.payee)}'
+                        : transaction.payee.isEmpty
                         ? 'Χωρίς όνομα'
                         : transaction.payee,
                     overflow: TextOverflow.ellipsis,
@@ -416,7 +423,12 @@ class _TransactionDisplayRow {
                         : null,
                     onSubmitted: onEditSave,
                   )
-                : displayAmount(transaction.inflow, const Color(0xFF2D8A5F)),
+                : displayAmount(
+                    mergedWith != null
+                        ? transaction.outflow
+                        : transaction.inflow,
+                    const Color(0xFF2D8A5F),
+                  ),
           ),
         ),
         DataCell(
