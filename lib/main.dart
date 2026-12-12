@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io' show Directory, File, Platform, exit;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -16,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'data/backup.dart';
+import 'data/bank_import.dart';
 import 'data/database.dart';
 import 'data/finance_repository.dart';
 import 'data/supabase_sync.dart';
@@ -33,6 +35,7 @@ import 'models/split_groups.dart';
 import 'models/transfer_pairs.dart';
 import 'models/transaction.dart';
 
+part 'ui/bank_import.dart';
 part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
@@ -45,7 +48,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.5.5';
+const appVersion = 'v1.5.6';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

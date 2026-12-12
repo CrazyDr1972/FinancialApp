@@ -80,6 +80,9 @@ class Transactions extends Table {
 
   /// Groups the parts of a split transaction (null when not part of one).
   TextColumn get splitId => text().nullable()();
+
+  /// The bank's reference number of a line imported from a bank file.
+  TextColumn get bankRef => text().nullable()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
   BoolColumn get dirty => boolean().withDefault(const Constant(true))();
@@ -164,7 +167,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -185,6 +188,9 @@ class AppDatabase extends _$AppDatabase {
         // Existing splits get their id when the transactions are first read
         // (see `assignMissingSplitIds`).
         await m.addColumn(transactions, transactions.splitId);
+      }
+      if (from < 5) {
+        await m.addColumn(transactions, transactions.bankRef);
       }
     },
     beforeOpen: (details) async {

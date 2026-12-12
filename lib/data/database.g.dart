@@ -1615,6 +1615,17 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bankRefMeta = const VerificationMeta(
+    'bankRef',
+  );
+  @override
+  late final GeneratedColumn<String> bankRef = GeneratedColumn<String>(
+    'bank_ref',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -1668,6 +1679,7 @@ class $TransactionsTable extends Transactions
     flag,
     transferLinkId,
     splitId,
+    bankRef,
     updatedAt,
     deleted,
     dirty,
@@ -1778,6 +1790,12 @@ class $TransactionsTable extends Transactions
         splitId.isAcceptableOrUnknown(data['split_id']!, _splitIdMeta),
       );
     }
+    if (data.containsKey('bank_ref')) {
+      context.handle(
+        _bankRefMeta,
+        bankRef.isAcceptableOrUnknown(data['bank_ref']!, _bankRefMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -1855,6 +1873,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}split_id'],
       ),
+      bankRef: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bank_ref'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
@@ -1893,6 +1915,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
 
   /// Groups the parts of a split transaction (null when not part of one).
   final String? splitId;
+
+  /// The bank's reference number of a line imported from a bank file.
+  final String? bankRef;
   final int updatedAt;
   final bool deleted;
   final bool dirty;
@@ -1909,6 +1934,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     required this.flag,
     this.transferLinkId,
     this.splitId,
+    this.bankRef,
     required this.updatedAt,
     required this.deleted,
     required this.dirty,
@@ -1935,6 +1961,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     }
     if (!nullToAbsent || splitId != null) {
       map['split_id'] = Variable<String>(splitId);
+    }
+    if (!nullToAbsent || bankRef != null) {
+      map['bank_ref'] = Variable<String>(bankRef);
     }
     map['updated_at'] = Variable<int>(updatedAt);
     map['deleted'] = Variable<bool>(deleted);
@@ -1964,6 +1993,9 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       splitId: splitId == null && nullToAbsent
           ? const Value.absent()
           : Value(splitId),
+      bankRef: bankRef == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bankRef),
       updatedAt: Value(updatedAt),
       deleted: Value(deleted),
       dirty: Value(dirty),
@@ -1988,6 +2020,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       flag: serializer.fromJson<String>(json['flag']),
       transferLinkId: serializer.fromJson<String?>(json['transferLinkId']),
       splitId: serializer.fromJson<String?>(json['splitId']),
+      bankRef: serializer.fromJson<String?>(json['bankRef']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       deleted: serializer.fromJson<bool>(json['deleted']),
       dirty: serializer.fromJson<bool>(json['dirty']),
@@ -2009,6 +2042,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
       'flag': serializer.toJson<String>(flag),
       'transferLinkId': serializer.toJson<String?>(transferLinkId),
       'splitId': serializer.toJson<String?>(splitId),
+      'bankRef': serializer.toJson<String?>(bankRef),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'deleted': serializer.toJson<bool>(deleted),
       'dirty': serializer.toJson<bool>(dirty),
@@ -2028,6 +2062,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     String? flag,
     Value<String?> transferLinkId = const Value.absent(),
     Value<String?> splitId = const Value.absent(),
+    Value<String?> bankRef = const Value.absent(),
     int? updatedAt,
     bool? deleted,
     bool? dirty,
@@ -2046,6 +2081,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
         ? transferLinkId.value
         : this.transferLinkId,
     splitId: splitId.present ? splitId.value : this.splitId,
+    bankRef: bankRef.present ? bankRef.value : this.bankRef,
     updatedAt: updatedAt ?? this.updatedAt,
     deleted: deleted ?? this.deleted,
     dirty: dirty ?? this.dirty,
@@ -2072,6 +2108,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
           ? data.transferLinkId.value
           : this.transferLinkId,
       splitId: data.splitId.present ? data.splitId.value : this.splitId,
+      bankRef: data.bankRef.present ? data.bankRef.value : this.bankRef,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
       dirty: data.dirty.present ? data.dirty.value : this.dirty,
@@ -2093,6 +2130,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
           ..write('flag: $flag, ')
           ..write('transferLinkId: $transferLinkId, ')
           ..write('splitId: $splitId, ')
+          ..write('bankRef: $bankRef, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted, ')
           ..write('dirty: $dirty')
@@ -2114,6 +2152,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
     flag,
     transferLinkId,
     splitId,
+    bankRef,
     updatedAt,
     deleted,
     dirty,
@@ -2134,6 +2173,7 @@ class TransactionRow extends DataClass implements Insertable<TransactionRow> {
           other.flag == this.flag &&
           other.transferLinkId == this.transferLinkId &&
           other.splitId == this.splitId &&
+          other.bankRef == this.bankRef &&
           other.updatedAt == this.updatedAt &&
           other.deleted == this.deleted &&
           other.dirty == this.dirty);
@@ -2152,6 +2192,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
   final Value<String> flag;
   final Value<String?> transferLinkId;
   final Value<String?> splitId;
+  final Value<String?> bankRef;
   final Value<int> updatedAt;
   final Value<bool> deleted;
   final Value<bool> dirty;
@@ -2169,6 +2210,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     this.flag = const Value.absent(),
     this.transferLinkId = const Value.absent(),
     this.splitId = const Value.absent(),
+    this.bankRef = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deleted = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -2187,6 +2229,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     required String flag,
     this.transferLinkId = const Value.absent(),
     this.splitId = const Value.absent(),
+    this.bankRef = const Value.absent(),
     required int updatedAt,
     this.deleted = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -2213,6 +2256,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     Expression<String>? flag,
     Expression<String>? transferLinkId,
     Expression<String>? splitId,
+    Expression<String>? bankRef,
     Expression<int>? updatedAt,
     Expression<bool>? deleted,
     Expression<bool>? dirty,
@@ -2231,6 +2275,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
       if (flag != null) 'flag': flag,
       if (transferLinkId != null) 'transfer_link_id': transferLinkId,
       if (splitId != null) 'split_id': splitId,
+      if (bankRef != null) 'bank_ref': bankRef,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deleted != null) 'deleted': deleted,
       if (dirty != null) 'dirty': dirty,
@@ -2251,6 +2296,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     Value<String>? flag,
     Value<String?>? transferLinkId,
     Value<String?>? splitId,
+    Value<String?>? bankRef,
     Value<int>? updatedAt,
     Value<bool>? deleted,
     Value<bool>? dirty,
@@ -2269,6 +2315,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
       flag: flag ?? this.flag,
       transferLinkId: transferLinkId ?? this.transferLinkId,
       splitId: splitId ?? this.splitId,
+      bankRef: bankRef ?? this.bankRef,
       updatedAt: updatedAt ?? this.updatedAt,
       deleted: deleted ?? this.deleted,
       dirty: dirty ?? this.dirty,
@@ -2315,6 +2362,9 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
     if (splitId.present) {
       map['split_id'] = Variable<String>(splitId.value);
     }
+    if (bankRef.present) {
+      map['bank_ref'] = Variable<String>(bankRef.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
@@ -2345,6 +2395,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionRow> {
           ..write('flag: $flag, ')
           ..write('transferLinkId: $transferLinkId, ')
           ..write('splitId: $splitId, ')
+          ..write('bankRef: $bankRef, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted, ')
           ..write('dirty: $dirty, ')
@@ -5492,6 +5543,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required String flag,
       Value<String?> transferLinkId,
       Value<String?> splitId,
+      Value<String?> bankRef,
       required int updatedAt,
       Value<bool> deleted,
       Value<bool> dirty,
@@ -5511,6 +5563,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> flag,
       Value<String?> transferLinkId,
       Value<String?> splitId,
+      Value<String?> bankRef,
       Value<int> updatedAt,
       Value<bool> deleted,
       Value<bool> dirty,
@@ -5645,6 +5698,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get splitId => $composableBuilder(
     column: $table.splitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bankRef => $composableBuilder(
+    column: $table.bankRef,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5812,6 +5870,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get bankRef => $composableBuilder(
+    column: $table.bankRef,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -5938,6 +6001,9 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get splitId =>
       $composableBuilder(column: $table.splitId, builder: (column) => column);
+
+  GeneratedColumn<String> get bankRef =>
+      $composableBuilder(column: $table.bankRef, builder: (column) => column);
 
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -6089,6 +6155,7 @@ class $$TransactionsTableTableManager
                 Value<String> flag = const Value.absent(),
                 Value<String?> transferLinkId = const Value.absent(),
                 Value<String?> splitId = const Value.absent(),
+                Value<String?> bankRef = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -6106,6 +6173,7 @@ class $$TransactionsTableTableManager
                 flag: flag,
                 transferLinkId: transferLinkId,
                 splitId: splitId,
+                bankRef: bankRef,
                 updatedAt: updatedAt,
                 deleted: deleted,
                 dirty: dirty,
@@ -6125,6 +6193,7 @@ class $$TransactionsTableTableManager
                 required String flag,
                 Value<String?> transferLinkId = const Value.absent(),
                 Value<String?> splitId = const Value.absent(),
+                Value<String?> bankRef = const Value.absent(),
                 required int updatedAt,
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -6142,6 +6211,7 @@ class $$TransactionsTableTableManager
                 flag: flag,
                 transferLinkId: transferLinkId,
                 splitId: splitId,
+                bankRef: bankRef,
                 updatedAt: updatedAt,
                 deleted: deleted,
                 dirty: dirty,

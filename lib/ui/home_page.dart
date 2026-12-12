@@ -2135,6 +2135,67 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return points;
   }
 
+  /// Imports a bank statement file into an account (Windows): shows what is
+  /// new, then adds those lines (see `planBankImport`).
+  Future<void> _importBankFile() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['txt', 'csv', 'tsv'],
+    );
+    if (file == null || !mounted) return;
+    var text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    if (text.startsWith('\uFEFF')) text = text.substring(1);
+    final statement = parsePiraeusCardStatement(text);
+    if (statement.lines.isEmpty) {
+      _showMessage('Δεν βρέθηκαν συναλλαγές στο αρχείο.');
+      return;
+    }
+    final preferences = await SharedPreferences.getInstance();
+    final accounts = _activeAccounts();
+    if (accounts.isEmpty || !mounted) return;
+    final key = 'bank-import-account:${statement.cardLast4 ?? ''}';
+    final remembered = preferences.getString(key);
+    String guess() {
+      if (remembered != null && accounts.contains(remembered)) {
+        return remembered;
+      }
+      for (final account in accounts) {
+        final name = account.toLowerCase();
+        if (name.contains('visa') && name.contains('πειραι')) return account;
+      }
+      return accounts.firstWhere(
+        (account) => classifyAccount(account) == AccountType.creditCard,
+        orElse: () => accounts.first,
+      );
+    }
+
+    final choice = await showDialog<_BankImportChoice>(
+      context: context,
+      builder: (context) => _BankImportDialog(
+        statement: statement,
+        accounts: accounts,
+        initialAccount: guess(),
+        existing: _transactions,
+        currency: _currency,
+        dateFormat: _dateFormat,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    await preferences.setString(key, choice.account);
+    final stamped = {for (final t in choice.stamped) t.id: t};
+    setState(() {
+      _mutateTransactions((list) {
+        for (var i = 0; i < list.length; i++) {
+          final replacement = stamped[list[i].id];
+          if (replacement != null) list[i] = replacement;
+        }
+        list.addAll(choice.rows);
+      });
+    });
+    final added = choice.rows.where((r) => r.account == choice.account).length;
+    _showMessage('Προστέθηκαν $added συναλλαγές στον «${choice.account}».');
+  }
+
   Future<void> _importRegister() async {
     setState(() {
       _loading = true;
@@ -3700,6 +3761,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   icon: const Icon(Icons.upload_file),
                   label: const Text('Import ZIP'),
                 ),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+                  OutlinedButton.icon(
+                    onPressed: _importBankFile,
+                    icon: const Icon(Icons.account_balance),
+                    label: const Text('Import Τράπεζας'),
+                  ),
                 TextButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.undo),

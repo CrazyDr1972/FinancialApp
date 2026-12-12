@@ -64,6 +64,13 @@ void main() {
     expect(await fresh.exportDate(), '2026-08-27 14:24');
   });
 
+  test('the bank reference is stored and loaded back', () async {
+    final item = tx().copyWith(bankRef: '3226913293');
+    await repository.saveChanges(upserts: [item]);
+    final loaded = await repository.loadTransactions();
+    expect(loaded.single.bankRef, '3226913293');
+  });
+
   test('an import without a date clears the stored one', () async {
     await repository.replaceAll([tx()], exportDate: '2026-08-27 14:24');
     await repository.replaceAll([tx()]);

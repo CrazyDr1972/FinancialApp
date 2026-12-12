@@ -1,0 +1,178 @@
+// ignore_for_file: prefer_interpolation_to_compose_strings
+import 'package:financial_app/data/bank_import.dart';
+import 'package:financial_app/models/transaction.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _header =
+    'Τράπεζα\nΚινήσεις\n\nVisa Classic: \t123456******0001\t\n\n'
+    'Κατηγορία\tΗμ/νία Συναλλαγής\tΗμ/νία Αξίας\tΠεριγραφή\tΑριθμός\tΠοσό\t\n';
+
+String _row(
+  String date,
+  String value,
+  String description,
+  String ref,
+  String amount,
+) => 'Cat\t$date\t$value\t$description\t$ref\t$amount\t\t\n';
+
+Transaction _t(
+  String account,
+  DateTime date,
+  String payee, {
+  int out = 0,
+  int inn = 0,
+  String category = '',
+  String group = '',
+  String? bankRef,
+}) => Transaction(
+  account: account,
+  flag: '',
+  date: date,
+  payee: payee,
+  category: category,
+  categoryGroup: group,
+  memo: '',
+  outflowCents: out,
+  inflowCents: inn,
+  cleared: 'Uncleared',
+  bankRef: bankRef,
+);
+
+void main() {
+  final text =
+      _header +
+      _row(
+        '30/11/2026',
+        '01/12/2026',
+        'ΑΓΟΡΑ -WOLT        ATHENS    GR',
+        '1',
+        '8,30 EUR',
+      ) +
+      _row(
+        '25/11/2026',
+        '25/11/2026',
+        'ΑΥΤΟΜΑΤΗ ΠΛΗΡΩΜΗ - ΕΥΧΑΡΙΣΤΟΥΜΕ',
+        '2',
+        '-974,26 EUR',
+      ) +
+      _row(
+        '23/10/2026',
+        '23/11/2026',
+        'ΑΓΟΡΑ ΜΕ ΔΟΣΕΙΣ -BIKERS WORLD   ΔΟΣΗ 02/03     GR',
+        '3',
+        '1.175,20 EUR',
+      ) +
+      'Ημερομηνία Ενημέρωσης: 12/12/2026\n';
+
+  test('parses lines, amounts, instalments and the card', () {
+    final statement = parsePiraeusCardStatement(text);
+    expect(statement.cardLast4, '0001');
+    expect(statement.lines, hasLength(3));
+    final wolt = statement.lines[0];
+    expect(wolt.cents, 830);
+    expect(wolt.date, DateTime(2026, 11, 30));
+    expect(statement.lines[1].isPayment, isTrue);
+    expect(statement.lines[1].cents, -97426);
+    final installment = statement.lines[2];
+    expect(installment.cents, 117520);
+    expect(installment.installment, 2);
+    expect(installment.installmentCount, 3);
+    expect(installment.date, DateTime(2026, 11, 23));
+  });
+
+  test('cleans the merchant name', () {
+    expect(bankPayeeName('ΑΓΟΡΑ -WOLT        ATHENS    GR'), 'WOLT');
+    expect(
+      bankPayeeName('ΑΓΟΡΑ ΜΕ ΔΟΣΕΙΣ -BIKERS WORLD M A E   ΔΟΣΗ 02/03   GR'),
+      'BIKERS WORLD M A E',
+    );
+    expect(
+      bankPayeeName('ΑΥΤΟΜΑΤΗ ΠΛΗΡΩΜΗ - ΕΥΧΑΡΙΣΤΟΥΜΕ'),
+      'ΑΥΤΟΜΑΤΗ ΠΛΗΡΩΜΗ - ΕΥΧΑΡΙΣΤΟΥΜΕ',
+    );
+  });
+
+  test('matches existing rows by amount and date, adds the rest', () {
+    final statement = parsePiraeusCardStatement(text);
+    final existing = [
+      _t(
+        'Card',
+        DateTime(2026, 12, 1),
+        'Wolt',
+        out: 830,
+        category: 'Εστιατόρια',
+        group: 'Ψυχαγωγία',
+      ),
+      _t(
+        'Card',
+        DateTime(2026, 6, 1),
+        'Bikers',
+        out: 117520,
+        category: 'Αυτοκίνητο',
+      ),
+      _t('Card', DateTime(2026, 10, 25), 'Transfer : Bank', inn: 5000),
+    ];
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: existing,
+    );
+    // Wolt matched (1 day from the value date); the payment is new.
+    expect(plan.known.map((l) => l.line.reference), ['1']);
+    expect(plan.stamped.single.bankRef, '1');
+    expect(plan.fresh, hasLength(2));
+    final payment = plan.fresh.firstWhere((l) => l.line.reference == '2');
+    expect(payment.rows, hasLength(2));
+    expect(payment.rows[0].payee, 'Transfer: Bank');
+    expect(payment.rows[0].inflowCents, 97426);
+    expect(payment.rows[1].account, 'Bank');
+    expect(payment.rows[1].outflowCents, 97426);
+    expect(payment.rows[0].transferLinkId, payment.rows[1].transferLinkId);
+    // The instalment is far from the old row: new, with its own memo.
+    final installment = plan.fresh.firstWhere((l) => l.line.reference == '3');
+    expect(installment.rows.single.memo, 'Δόση 2/3');
+    expect(installment.rows.single.date, DateTime(2026, 11, 23));
+  });
+
+  test('a second import finds everything by reference', () {
+    final statement = parsePiraeusCardStatement(text);
+    final first = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: const [],
+    );
+    final added = [for (final l in first.fresh) ...l.rows];
+    final second = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: added,
+    );
+    expect(second.fresh, isEmpty);
+    expect(second.known, hasLength(3));
+  });
+
+  test('reuses an existing payee and its category', () {
+    final statement = parsePiraeusCardStatement(text);
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        _t(
+          'Other',
+          DateTime(2026, 1, 1),
+          'Wolt',
+          out: 100,
+          category: 'Εστιατόρια',
+          group: 'Ψυχαγωγία',
+        ),
+      ],
+    );
+    final row = plan.fresh
+        .firstWhere((l) => l.line.reference == '1')
+        .rows
+        .single;
+    expect(row.payee, 'Wolt');
+    expect(row.category, 'Εστιατόρια');
+    expect(row.categoryGroup, 'Ψυχαγωγία');
+  });
+}

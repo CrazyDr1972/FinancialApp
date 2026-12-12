@@ -522,6 +522,7 @@ class FinanceRepository {
       cleared: row.cleared,
       transferLinkId: row.transferLinkId,
       splitId: row.splitId,
+      bankRef: row.bankRef,
     );
   }
 
@@ -626,6 +627,7 @@ class FinanceRepository {
         flag: transaction.flag,
         transferLinkId: Value(transaction.transferLinkId),
         splitId: Value(transaction.splitId),
+        bankRef: Value(transaction.bankRef),
         updatedAt: now,
         deleted: const Value(false),
         dirty: const Value(true),

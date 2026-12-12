@@ -18,6 +18,7 @@ class Transaction {
     required this.cleared,
     this.transferLinkId,
     this.splitId,
+    this.bankRef,
   }) : id = id ?? newId();
 
   final String id;
@@ -36,6 +37,10 @@ class Transaction {
   /// Shared by every part of a split; null for a plain transaction. Parts
   /// are grouped by this, never by their memo (which may differ per part).
   final String? splitId;
+
+  /// The bank's reference number of an imported line (not shown); lets a
+  /// later import recognise the line again.
+  final String? bankRef;
 
   int get netCents => inflowCents - outflowCents;
 
@@ -63,6 +68,7 @@ class Transaction {
     bool clearTransferLink = false,
     String? splitId,
     bool clearSplitId = false,
+    String? bankRef,
   }) => Transaction(
     id: id ?? this.id,
     account: account ?? this.account,
@@ -79,6 +85,7 @@ class Transaction {
         ? null
         : transferLinkId ?? this.transferLinkId,
     splitId: clearSplitId ? null : splitId ?? this.splitId,
+    bankRef: bankRef ?? this.bankRef,
   );
 
   /// True when every field except [id] matches, i.e. an edit changed nothing.
@@ -94,7 +101,8 @@ class Transaction {
       inflowCents == other.inflowCents &&
       cleared == other.cleared &&
       transferLinkId == other.transferLinkId &&
-      splitId == other.splitId;
+      splitId == other.splitId &&
+      bankRef == other.bankRef;
 
   @override
   bool operator ==(Object other) => other is Transaction && other.id == id;
