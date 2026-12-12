@@ -222,4 +222,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Μέλλον'), findsOneWidget);
   });
+
+  testWidgets('a split shows its master first and expands to its parts', (
+    tester,
+  ) async {
+    await pumpPhone(tester, [
+      tx('Αγορά', memo: 'Split (1/2) ψώνια', outflowCents: 600),
+      tx('Αγορά', memo: 'Split (2/2) ψώνια', outflowCents: 400),
+    ]);
+    expect(find.textContaining('Split · 2'), findsOneWidget);
+    expect(find.text('Τρόφιμα'), findsNothing);
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
+    expect(find.text('Τρόφιμα'), findsNWidgets(2));
+  });
 }

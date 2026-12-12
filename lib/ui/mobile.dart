@@ -52,9 +52,10 @@ List<_MobileEntry> _mobileEntries(
   if (future.isEmpty) return pastEntries;
   final futureEntries = _mobileDayEntries(future, splitKeys);
   final count = futureEntries.whereType<_MobileTransactionEntry>().length;
-  final net = futureEntries
-      .whereType<_MobileTransactionEntry>()
-      .fold<int>(0, (sum, entry) => sum + entry.netCents);
+  final net = futureEntries.whereType<_MobileTransactionEntry>().fold<int>(
+    0,
+    (sum, entry) => sum + entry.netCents,
+  );
   return [
     _MobileFutureHeader(count, net, futureExpanded),
     if (futureExpanded) ...futureEntries,
@@ -196,8 +197,12 @@ class _MobileTransactionTile extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onClearedTap,
+    this.expanded = false,
+    this.onToggleExpand,
   });
 
+  final bool expanded;
+  final VoidCallback? onToggleExpand;
   final _MobileTransactionEntry entry;
   final NumberFormat currency;
   final bool showAccount;
@@ -231,79 +236,146 @@ class _MobileTransactionTile extends StatelessWidget {
     };
     return Material(
       color: Colors.white,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 16, 6),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: onClearedTap,
-                icon: Icon(statusIcon, color: statusColor, size: 22),
-                tooltip: transaction.cleared,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      transaction.payee.isEmpty ? '—' : transaction.payee,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        color: Color(0xFF102A43),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.blueGrey.shade600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (memo.isNotEmpty)
-                      Text(
-                        memo,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.blueGrey.shade400,
-                          fontSize: 12,
-                          fontStyle: FontStyle.italic,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 16, 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: onClearedTap,
+                    icon: Icon(statusIcon, color: statusColor, size: 22),
+                    tooltip: transaction.cleared,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          transaction.payee.isEmpty ? '—' : transaction.payee,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: Color(0xFF102A43),
+                          ),
                         ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.blueGrey.shade600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (memo.isNotEmpty)
+                          Text(
+                            memo,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.blueGrey.shade400,
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (hasImage)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Icon(
+                        Icons.image_outlined,
+                        size: 18,
+                        color: Colors.blueGrey.shade400,
                       ),
-                  ],
-                ),
+                    ),
+                  const SizedBox(width: 10),
+                  Text(
+                    currency.format(fromCents(net)),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: net < 0
+                          ? const Color(0xFF102A43)
+                          : const Color(0xFF16803C),
+                    ),
+                  ),
+                  if (parts != null)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: expanded ? 'Σύμπτυξη' : 'Ανάπτυξη',
+                      onPressed: onToggleExpand,
+                      icon: Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        color: Colors.blueGrey.shade500,
+                      ),
+                    ),
+                ],
               ),
-              if (hasImage)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(
-                    Icons.image_outlined,
-                    size: 18,
-                    color: Colors.blueGrey.shade400,
+            ),
+          ),
+          if (parts != null && expanded)
+            for (final part in parts) _splitChild(part),
+        ],
+      ),
+    );
+  }
+
+  Widget _splitChild(Transaction part) {
+    final label = part.category.isEmpty
+        ? (part.payee.isEmpty ? 'Χωρίς κατηγορία' : part.payee)
+        : part.category;
+    return Container(
+      color: const Color(0xFFF8FAFC),
+      padding: const EdgeInsets.fromLTRB(56, 6, 16, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF334E68),
                   ),
                 ),
-              const SizedBox(width: 10),
-              Text(
-                currency.format(fromCents(net)),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  color: net < 0
-                      ? const Color(0xFF102A43)
-                      : const Color(0xFF16803C),
-                ),
-              ),
-            ],
+                if (part.memo.isNotEmpty)
+                  Text(
+                    part.memo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.blueGrey.shade400,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 10),
+          Text(
+            currency.format(fromCents(part.netCents)),
+            style: TextStyle(
+              fontSize: 14,
+              color: part.netCents < 0
+                  ? const Color(0xFF102A43)
+                  : const Color(0xFF16803C),
+            ),
+          ),
+        ],
       ),
     );
   }

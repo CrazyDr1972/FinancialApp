@@ -9,6 +9,7 @@ class _Navigation extends StatelessWidget {
     required this.sidebarWidth,
     required this.onSelect,
     required this.onAccountSelect,
+    required this.onAllAccountsSelect,
     required this.onToggleGroup,
     required this.onWidthChanged,
     this.sync,
@@ -23,6 +24,7 @@ class _Navigation extends StatelessWidget {
   final double sidebarWidth;
   final ValueChanged<int> onSelect;
   final ValueChanged<String> onAccountSelect;
+  final VoidCallback onAllAccountsSelect;
   final void Function(AccountType, bool) onToggleGroup;
   final ValueChanged<double> onWidthChanged;
   final SyncService? sync;
@@ -87,6 +89,12 @@ class _Navigation extends StatelessWidget {
                   onTap: () => onSelect(3),
                 ),
                 const Divider(color: Color(0x335E7792), height: 26),
+                _NavItem(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'ΟΛΟΙ ΟΙ ΛΟΓΑΡΙΑΣΜΟΙ',
+                  selected: selected == 1 && selectedAccount == null,
+                  onTap: onAllAccountsSelect,
+                ),
                 Expanded(
                   child: SingleChildScrollView(
                     child: Column(

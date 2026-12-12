@@ -2455,6 +2455,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 sidebarWidth: _sidebarWidth,
                 onSelect: _selectSection,
                 onAccountSelect: _selectAccount,
+                onAllAccountsSelect: _selectAllAccounts,
                 onToggleGroup: (type, collapsed) =>
                     _setGroupCollapsed(type, collapsed),
                 onWidthChanged: _setSidebarWidth,
@@ -2474,6 +2475,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               sidebarWidth: _sidebarWidth,
               onSelect: _selectSection,
               onAccountSelect: _selectAccount,
+              onAllAccountsSelect: _selectAllAccounts,
               onToggleGroup: (type, collapsed) =>
                   _setGroupCollapsed(type, collapsed),
               onWidthChanged: _setSidebarWidth,
@@ -2522,6 +2524,16 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _selectSection(int index) {
     Navigator.maybePop(context);
     setState(() => _section = index);
+  }
+
+  void _selectAllAccounts() {
+    Navigator.maybePop(context);
+    setState(() {
+      _section = 1;
+      _selectedAccount = null;
+      _selectedCategory = null;
+      _searchController.clear();
+    });
   }
 
   void _selectAccount(String account) {
@@ -2668,6 +2680,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   }
 
   bool _futureExpanded = false;
+  final _expandedSplits = <String>{};
 
   List<_MobileEntry> get _mobileEntriesList => _memo(
     '_mobileEntries',
@@ -2784,6 +2797,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             currency: _currency,
             showAccount: account == null,
             hasImage: _transactionImages.containsKey(entry.transaction),
+            expanded: _expandedSplits.contains(_splitKeyOf(entry.transaction)),
+            onToggleExpand: () => setState(() {
+              final key = _splitKeyOf(entry.transaction);
+              if (key != null && !_expandedSplits.remove(key)) {
+                _expandedSplits.add(key);
+              }
+            }),
             onTap: () => entry.splitParts == null
                 ? _openMobileEditor(entry.transaction)
                 : _openMobileSplit(entry.splitParts!),
