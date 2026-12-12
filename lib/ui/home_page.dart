@@ -536,7 +536,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               ListTile(
                 leading: const Icon(Icons.add_circle_outline),
                 title: const Text('Inflow: Ready to Assign'),
-                onTap: () => Navigator.pop(dialogContext, 'Inflow: Ready to Assign'),
+                onTap: () =>
+                    Navigator.pop(dialogContext, 'Inflow: Ready to Assign'),
               ),
               ListTile(
                 leading: const Icon(Icons.swap_horiz),
@@ -680,28 +681,200 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     Transaction transaction,
     List<Transaction>? splitParts,
   ) async {
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        MediaQuery.sizeOf(context).width - position.dx,
-        MediaQuery.sizeOf(context).height - position.dy,
-      ),
-      items: const [
-        PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-        PopupMenuItem(value: 'move', child: Text('Move To…')),
-        PopupMenuItem(value: 'delete', child: Text('Delete')),
-      ],
+    final parts = splitParts ?? [transaction];
+    final isSplit = splitParts != null;
+    final reconciled = parts.any(
+      (part) => part.cleared.toLowerCase() == 'reconciled',
     );
-    if (!mounted) return;
-    if (choice == 'duplicate') {
-      await _duplicateTransaction(transaction, splitParts);
-    } else if (choice == 'move') {
-      await _moveTransaction(transaction, splitParts);
-    } else if (choice == 'delete') {
-      await _deleteTransaction(transaction, splitParts);
+    final allCleared = parts.every(
+      (part) => part.cleared.toLowerCase() == 'cleared',
+    );
+    const flagColors = {
+      'Red': Color(0xFFF44336),
+      'Orange': Color(0xFFFF9800),
+      'Yellow': Color(0xFFFFC107),
+      'Green': Color(0xFF4CAF50),
+      'Blue': Color(0xFF42A5F5),
+      'Purple': Color(0xFFAB47BC),
+    };
+    final groups = <String, List<String>>{};
+    final categories = {..._categories, 'Inflow: Ready to Assign'};
+    for (final item in categories) {
+      final separator = item.indexOf(':');
+      final group = separator < 0 ? '' : item.substring(0, separator).trim();
+      groups.putIfAbsent(group, () => []).add(item);
     }
+    final groupNames = groups.keys.toList()
+      ..sort((first, second) {
+        if (first.isEmpty != second.isEmpty) return first.isEmpty ? 1 : -1;
+        return first.toLowerCase().compareTo(second.toLowerCase());
+      });
+    final canCategorize =
+        !isSplit &&
+        _transferCounterpart(transaction) == null &&
+        transaction.transferLinkId == null;
+    _MenuEntry categoryEntry(String item) {
+      final separator = item.indexOf(':');
+      return _MenuEntry(
+        label: separator < 0 ? item : item.substring(separator + 1).trim(),
+        onSelect: () => _categorizeTransaction(transaction, item),
+      );
+    }
+
+    await _showContextMenu(context, position, [
+      _MenuEntry(
+        label: allCleared ? 'Mark as Uncleared' : 'Mark as Cleared',
+        icon: allCleared ? Icons.radio_button_unchecked : Icons.check_circle,
+        enabled: !reconciled,
+        onSelect: () => _setClearedFor(parts, !allCleared),
+      ),
+      const _MenuEntry.divider(),
+      _MenuEntry(
+        label: 'Duplicate',
+        icon: Icons.copy_outlined,
+        onSelect: () => _duplicateTransaction(transaction, splitParts),
+      ),
+      const _MenuEntry.divider(),
+      _MenuEntry(
+        label: 'Flag',
+        icon: Icons.flag,
+        children: [
+          _MenuEntry(
+            label: 'Clear',
+            icon: Icons.close,
+            onSelect: () => _setFlagFor(parts, ''),
+          ),
+          for (final entry in flagColors.entries)
+            _MenuEntry(
+              label: entry.key,
+              icon: Icons.flag,
+              iconColor: entry.value,
+              onSelect: () => _setFlagFor(parts, entry.key),
+            ),
+        ],
+      ),
+      _MenuEntry(
+        label: 'Memo…',
+        icon: Icons.sticky_note_2_outlined,
+        enabled: !isSplit,
+        onSelect: () => _editMemo(transaction),
+      ),
+      _MenuEntry(
+        label: 'Categorize',
+        icon: Icons.category_outlined,
+        enabled: canCategorize,
+        children: [
+          for (final group in groupNames)
+            if (group.isEmpty)
+              for (final item in groups[group]!) categoryEntry(item)
+            else
+              _MenuEntry(
+                label: group,
+                children: [
+                  for (final item in groups[group]!..sort())
+                    categoryEntry(item),
+                ],
+              ),
+        ],
+      ),
+      _MenuEntry(
+        label: 'Move to Account',
+        icon: Icons.drive_file_move_outline,
+        children: [
+          for (final account in _accounts)
+            if (account != transaction.account)
+              _MenuEntry(
+                label: account,
+                onSelect: () =>
+                    _moveTransaction(transaction, splitParts, account),
+              ),
+        ],
+      ),
+      const _MenuEntry.divider(),
+      _MenuEntry(
+        label: 'Delete',
+        icon: Icons.delete_outline,
+        onSelect: () => _deleteTransaction(transaction, splitParts),
+      ),
+    ]);
+  }
+
+  /// Replaces stored transactions by [changes] (old -> new), keeping linked
+  /// transfers in step and the selection on the new rows.
+  void _replaceTransactions(Map<Transaction, Transaction> changes) {
+    if (changes.isEmpty) return;
+    setState(() {
+      _mutateTransactions((list) {
+        for (var index = 0; index < list.length; index++) {
+          final replacement = changes[list[index]];
+          if (replacement == null) continue;
+          list[index] = replacement;
+          _syncTransferMetadata(list, replacement);
+        }
+      });
+      for (final entry in changes.entries) {
+        if (_selectedTransactions.remove(entry.key)) {
+          _selectedTransactions.add(entry.value);
+        }
+      }
+    });
+  }
+
+  void _setClearedFor(List<Transaction> parts, bool cleared) =>
+      _replaceTransactions({
+        for (final part in parts)
+          if (part.cleared.toLowerCase() != 'reconciled')
+            part: part.copyWith(cleared: cleared ? 'Cleared' : 'Uncleared'),
+      });
+
+  void _setFlagFor(List<Transaction> parts, String flag) =>
+      _replaceTransactions({
+        for (final part in parts) part: part.copyWith(flag: flag),
+      });
+
+  void _categorizeTransaction(Transaction transaction, String category) {
+    final separator = category.indexOf(':');
+    _replaceTransactions({
+      transaction: transaction.copyWith(
+        categoryGroup: separator < 0
+            ? ''
+            : category.substring(0, separator).trim(),
+        category: separator < 0
+            ? category
+            : category.substring(separator + 1).trim(),
+      ),
+    });
+  }
+
+  Future<void> _editMemo(Transaction transaction) async {
+    final controller = TextEditingController(text: transaction.memo);
+    final memo = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Memo'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            onSubmitted: (value) => Navigator.pop(dialogContext, value),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Αποθήκευση'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (memo == null || !mounted) return;
+    _replaceTransactions({transaction: transaction.copyWith(memo: memo)});
   }
 
   /// Moves a transaction, or every part of a split, to another account. The
@@ -710,33 +883,36 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// either of them, as it would become a transfer to itself.
   Future<void> _moveTransaction(
     Transaction transaction,
-    List<Transaction>? splitParts,
-  ) async {
+    List<Transaction>? splitParts, [
+    String? chosenTarget,
+  ]) async {
     final parts = splitParts ?? [transaction];
     final current = transaction.account;
-    final target = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: const Text('Move To'),
-        children: [
-          SizedBox(
-            width: 320,
-            height: 360,
-            child: ListView(
-              children: [
-                for (final account in _accounts)
-                  if (account != current)
-                    ListTile(
-                      dense: true,
-                      title: Text(account),
-                      onTap: () => Navigator.pop(dialogContext, account),
-                    ),
-              ],
-            ),
+    final target =
+        chosenTarget ??
+        await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => SimpleDialog(
+            title: const Text('Move To'),
+            children: [
+              SizedBox(
+                width: 320,
+                height: 360,
+                child: ListView(
+                  children: [
+                    for (final account in _accounts)
+                      if (account != current)
+                        ListTile(
+                          dense: true,
+                          title: Text(account),
+                          onTap: () => Navigator.pop(dialogContext, account),
+                        ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
     if (target == null || !mounted) return;
     for (final part in parts) {
       final counterpart = _transferCounterpart(part);

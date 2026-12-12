@@ -30,6 +30,7 @@ import 'models/scheduled_transaction.dart';
 import 'models/transaction.dart';
 
 part 'ui/common_widgets.dart';
+part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
 part 'ui/mobile.dart';
 part 'ui/navigation.dart';
@@ -40,7 +41,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.3.6';
+const appVersion = 'v1.3.7';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
