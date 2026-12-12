@@ -374,8 +374,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           .where((payee) {
             final match = _transferPayee.firstMatch(payee);
             return match == null ||
-                classifyAccount(match.group(1)!.trim()) !=
-                    AccountType.inactive;
+                classifyAccount(match.group(1)!.trim()) != AccountType.inactive;
           })
           .toSet()
           .toList()
@@ -673,8 +672,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         .toSet();
   }
 
-  void _toggleAllSplits() {
-    final keys = _splitKeys;
+  /// Split keys present in the current list (filters applied).
+  Set<String> get _visibleSplitKeys => {
+    for (final transaction in _filteredTransactions)
+      ?_splitKeyOf(transaction),
+  }..retainAll(_splitKeys);
+
+  void _toggleAllSplits([Set<String>? only]) {
+    final keys = only ?? _splitKeys;
     if (keys.isEmpty) return;
     final collapse = keys.any((key) => !_collapsedSplits.contains(key));
     setState(() {
@@ -3044,6 +3049,25 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   onChanged: (value) =>
                       setState(() => _selectedCategory = value),
                 ),
+                Builder(
+                  builder: (context) {
+                    final keys = _visibleSplitKeys;
+                    final allCollapsed =
+                        keys.isNotEmpty &&
+                        keys.every(_collapsedSplits.contains);
+                    return OutlinedButton.icon(
+                      onPressed: keys.isEmpty
+                          ? null
+                          : () => _toggleAllSplits(keys),
+                      icon: Icon(
+                        allCollapsed ? Icons.unfold_more : Icons.unfold_less,
+                      ),
+                      label: Text(
+                        allCollapsed ? 'Expand splits' : 'Collapse splits',
+                      ),
+                    );
+                  },
+                ),
                 if (_searchController.text.isNotEmpty ||
                     _selectedAccount != null ||
                     _selectedCategory != null)
@@ -3128,7 +3152,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (pastTransactions.isNotEmpty)
         _TransactionTable(
           transactions: pastTransactions,
-            transferMerges: _transferMerges,
+          transferMerges: _transferMerges,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,
