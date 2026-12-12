@@ -266,7 +266,7 @@ class _TransactionDisplayRow {
                   )
                 : Text(
                     mergedWith != null
-                        ? '${transferTargetOf(transaction.payee)} <--> '
+                        ? '${transferTargetOf(transaction.payee)} ⟷ '
                               '${transferTargetOf(mergedWith!.payee)}'
                         : transaction.payee.isEmpty
                         ? 'Χωρίς όνομα'
