@@ -201,27 +201,32 @@ class _TransactionDisplayRow {
                       onEditChanged(transaction.copyWith(date: parsed));
                     }
                   })
-                : Text(isChild ? '' : dateFormat.format(transaction.date)),
-          ),
-        ),
-        DataCell(
-          SizedBox(
-            width: columnWidths[3],
-            child: repeatLabel == null
-                ? null
-                : Tooltip(
-                    message: repeatLabel!,
-                    child: const Icon(
-                      Icons.repeat,
-                      size: 17,
-                      color: Color(0xFF52667A),
-                    ),
+                : Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          isChild ? '' : dateFormat.format(transaction.date),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (repeatLabel != null) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: repeatLabel!,
+                          child: const Icon(
+                            Icons.repeat,
+                            size: 16,
+                            color: Color(0xFF52667A),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
           ),
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[4],
+            width: columnWidths[3],
             child: editing && isNewTransaction && !isSplit
                 ? Autocomplete<String>(
                     // Recreated only when the payee is set from outside the
@@ -296,7 +301,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[5],
+            width: columnWidths[4],
             child: editing && isNewTransaction && !isSplit
                 ? InkWell(
                     onTap: onNewCategoryPressed,
@@ -403,7 +408,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[6],
+            width: columnWidths[5],
             child: editing
                 ? editor(
                     transaction.memo,
@@ -417,7 +422,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[7],
+            width: columnWidths[6],
             child: editing
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.outflow),
@@ -432,7 +437,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[8],
+            width: columnWidths[7],
             child: editing
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.inflow),
@@ -452,7 +457,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[9],
+            width: columnWidths[8],
             child: editing
                 ? const SizedBox.shrink()
                 : _TransactionStatusIcon(

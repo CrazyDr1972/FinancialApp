@@ -288,7 +288,7 @@ class _TransactionTable extends StatelessWidget {
         if (isEditingRow && (editingIsNew || editingDirty)) {
           entries.addAll(
             _newEditFooterRows(onSave: onEditSave, onCancel: onEditCancel).map(
-              (row) => _GridEntry(row, spans: const {7: 3}, stripe: stripe),
+              (row) => _GridEntry(row, spans: const {6: 3}, stripe: stripe),
             ),
           );
         }
@@ -351,7 +351,7 @@ class _TransactionTable extends StatelessWidget {
             // The second footer row holds Save/Cancel, which need room.
             (item) => _GridEntry(
               item.$2,
-              spans: item.$1 == 1 ? const {7: 3} : const {},
+              spans: item.$1 == 1 ? const {6: 3} : const {},
               stripe: stripe,
             ),
           ),
@@ -450,13 +450,12 @@ class _TransactionTable extends StatelessWidget {
                 _iconColumnHeader(0, Icons.flag_outlined),
                 _iconColumnHeader(1, Icons.image_outlined),
                 _columnHeader(2, 'Ημερομηνία'),
-                _iconColumnHeader(3, Icons.repeat),
-                _columnHeader(4, 'Πληρωτής / Έμπορος'),
-                _columnHeader(5, 'Κατηγορία'),
-                _columnHeader(6, 'Memo'),
-                _columnHeader(7, 'Outflow'),
-                _columnHeader(8, 'Inflow'),
-                _columnHeader(9, 'Κατάσταση'),
+                _columnHeader(3, 'Πληρωτής / Έμπορος'),
+                _columnHeader(4, 'Κατηγορία'),
+                _columnHeader(5, 'Memo'),
+                _columnHeader(6, 'Outflow'),
+                _columnHeader(7, 'Inflow'),
+                _columnHeader(8, 'Κατάσταση'),
               ],
             ),
           ),
@@ -518,11 +517,11 @@ class _TransactionTable extends StatelessWidget {
       cells: cells,
     );
     final emptyCells = List<DataCell>.generate(
-      10,
+      9,
       (_) => const DataCell(SizedBox.shrink()),
     );
     final amountsRow = [...emptyCells];
-    amountsRow[4] = DataCell(
+    amountsRow[3] = DataCell(
       TextButton.icon(
         onPressed: onAddSplit,
         style: TextButton.styleFrom(
@@ -533,7 +532,7 @@ class _TransactionTable extends StatelessWidget {
         label: const Text('Add another split'),
       ),
     );
-    amountsRow[6] = const DataCell(
+    amountsRow[5] = const DataCell(
       Align(
         alignment: Alignment.centerRight,
         child: Text(
@@ -542,9 +541,9 @@ class _TransactionTable extends StatelessWidget {
         ),
       ),
     );
-    amountsRow[7] = DataCell(
+    amountsRow[6] = DataCell(
       SizedBox(
-        width: columnWidths[7],
+        width: columnWidths[6],
         child: Padding(
           padding: const EdgeInsets.only(right: 15),
           child: Align(
@@ -554,9 +553,9 @@ class _TransactionTable extends StatelessWidget {
         ),
       ),
     );
-    amountsRow[8] = DataCell(
+    amountsRow[7] = DataCell(
       SizedBox(
-        width: columnWidths[8],
+        width: columnWidths[7],
         child: Padding(
           padding: const EdgeInsets.only(right: 15),
           child: Align(
@@ -568,7 +567,7 @@ class _TransactionTable extends StatelessWidget {
     );
 
     final actionsRow = [...emptyCells];
-    actionsRow[7] = DataCell(
+    actionsRow[6] = DataCell(
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
@@ -591,11 +590,11 @@ class _TransactionTable extends StatelessWidget {
     required VoidCallback onCancel,
   }) {
     final emptyCells = List<DataCell>.generate(
-      10,
+      9,
       (_) => const DataCell(SizedBox.shrink()),
     );
     final cells = [...emptyCells];
-    cells[7] = DataCell(
+    cells[6] = DataCell(
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(

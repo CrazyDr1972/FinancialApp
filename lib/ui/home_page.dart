@@ -38,7 +38,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
-  List<double> _columnWidths = [34, 34, 120, 34, 220, 180, 220, 110, 110, 90];
+  List<double> _columnWidths = [34, 34, 120, 220, 180, 220, 110, 110, 90];
   final Set<Transaction> _selectedTransactions = {};
   final Map<Transaction, Uint8List> _transactionImages = {};
   Transaction? _editingOriginal;
@@ -119,7 +119,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   Future<void> _setColumnWidth(int index, double width) async {
     final widths = [..._columnWidths];
-    final minimum = index < 2 || index == 3 ? 34.0 : 80.0;
+    final minimum = index < 2 ? 34.0 : 80.0;
     widths[index] = width.clamp(minimum, 420).toDouble();
     setState(() => _columnWidths = widths);
     final preferences = await SharedPreferences.getInstance();
@@ -132,10 +132,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   Future<void> _loadTransactionSort() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      final column = preferences.getInt('transaction-sort-column-2');
+      final column = preferences.getInt('transaction-sort-column-3');
       final ascending = preferences.getBool('transaction-sort-ascending');
       if (!mounted || column == null || ascending == null) return;
-      if (column < 0 || column > 9) return;
+      if (column < 0 || column > 8) return;
       setState(() {
         _transactionSortColumn = column;
         _transactionSortAscending = ascending;
@@ -435,17 +435,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     switch (column) {
       case 2:
         return first.date.compareTo(second.date);
-      case 4:
+      case 3:
         return compareText(first.payee, second.payee);
-      case 5:
+      case 4:
         return compareText(first.category, second.category);
-      case 6:
+      case 5:
         return compareText(first.memo, second.memo);
-      case 7:
+      case 6:
         return first.outflowCents.compareTo(second.outflowCents);
-      case 8:
+      case 7:
         return first.inflowCents.compareTo(second.inflowCents);
-      case 9:
+      case 8:
         int statusRank(String status) => switch (status.toLowerCase()) {
           'uncleared' => 0,
           'cleared' => 1,
@@ -464,7 +464,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _transactionSortAscending = ascending;
     });
     SharedPreferences.getInstance().then((preferences) async {
-      await preferences.setInt('transaction-sort-column-2', column);
+      await preferences.setInt('transaction-sort-column-3', column);
       await preferences.setBool('transaction-sort-ascending', ascending);
     });
   }
