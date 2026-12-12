@@ -536,7 +536,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               ListTile(
                 leading: const Icon(Icons.add_circle_outline),
                 title: const Text('Inflow: Ready to Assign'),
-                onTap: () => Navigator.pop(dialogContext, 'inflow'),
+                onTap: () => Navigator.pop(dialogContext, 'Inflow: Ready to Assign'),
               ),
               ListTile(
                 leading: const Icon(Icons.swap_horiz),
