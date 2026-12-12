@@ -25,6 +25,7 @@ import 'models/account_type.dart';
 import 'models/ids.dart';
 import 'models/money.dart';
 import 'models/net_worth_point.dart';
+import 'models/reconciliation.dart';
 import 'models/scheduled_transaction.dart';
 import 'models/transaction.dart';
 
@@ -32,13 +33,14 @@ part 'ui/common_widgets.dart';
 part 'ui/home_page.dart';
 part 'ui/mobile.dart';
 part 'ui/navigation.dart';
+part 'ui/reconcile.dart';
 part 'ui/reports.dart';
 part 'ui/scheduled.dart';
 part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.3.4';
+const appVersion = 'v1.3.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

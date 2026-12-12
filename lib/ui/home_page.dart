@@ -2335,6 +2335,38 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
   }
 
+  /// Asks for the bank statement balance and marks the account's cleared
+  /// transactions as reconciled, adding an adjustment for any difference.
+  Future<void> _reconcileAccount(String account) async {
+    final statement = await showDialog<int>(
+      context: context,
+      builder: (context) => _ReconcileDialog(
+        account: account,
+        clearedCents: clearedBalanceCents(_transactions, account),
+        currency: _currency,
+      ),
+    );
+    if (statement == null || !mounted) return;
+    setState(() {
+      _mutateTransactions((list) {
+        final reconciled = reconcileAccount(
+          list,
+          account,
+          statement,
+          DateTime.now(),
+        );
+        list
+          ..clear()
+          ..addAll(reconciled);
+      });
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Ο λογαριασμός «$account» συμφωνήθηκε.')),
+      );
+  }
+
   /// Mirrors [source]'s shared fields onto its linked transfer in [list].
   void _syncTransferMetadata(List<Transaction> list, Transaction source) {
     final linkId = source.transferLinkId;
@@ -2345,7 +2377,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         list[index] = item.copyWith(
           date: source.date,
           memo: source.memo,
-          cleared: source.cleared,
+          // The other account's statement is its own: keep it reconciled.
+          cleared: item.cleared.toLowerCase() == 'reconciled'
+              ? item.cleared
+              : source.cleared,
           outflowCents: source.inflowCents,
           inflowCents: source.outflowCents,
         );
@@ -2943,7 +2978,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   label: const Text('Επεξεργασία'),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: () {}, child: const Text('Reconcile')),
+                FilledButton(
+                  onPressed: () => _reconcileAccount(account),
+                  child: const Text('Reconcile'),
+                ),
               ],
             ),
             const SizedBox(height: 20),

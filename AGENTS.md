@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-11, v1.3.3)
+## Current status (2026-12-12, v1.3.5)
 
 Done and in daily use on all three devices:
 
@@ -40,6 +40,10 @@ Done and in daily use on all three devices:
 - The phone layout covers the transaction list, the full-screen editor, the
   read-only split sheet and pull-to-refresh. The app syncs whenever it
   returns to the foreground.
+- Scheduled / recurring transactions and account reconciliation (the
+  Reconcile button; cleared -> reconciled, with an adjustment for any
+  difference) are done. Run `supabase/schema.sql` before devices sync
+  scheduled transactions.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
@@ -56,8 +60,6 @@ Done and in daily use on all three devices:
 1. Receipt photo from the phone camera (attach an image to a transaction).
 2. Budgeting (roadmap step 4): monthly assignments, Ready to Assign,
    rollover, targets, plus management of accounts, categories and payees.
-3. Reconciliation.
-4. Scheduled / recurring transactions.
-5. Split editing on the phone.
-6. Bank CSV import, more reports, Undo/Redo.
-7. Parallel run with YNAB, then cutover (until then YNAB stays master).
+3. Split editing on the phone.
+4. Bank CSV import, more reports, Undo/Redo.
+5. Parallel run with YNAB, then cutover (until then YNAB stays master).
