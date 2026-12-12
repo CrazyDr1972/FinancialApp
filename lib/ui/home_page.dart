@@ -38,7 +38,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
-  List<double> _columnWidths = [34, 34, 120, 220, 180, 220, 110, 110, 90];
+  List<double> _columnWidths = [34, 34, 120, 34, 220, 180, 220, 110, 110, 90];
   final Set<Transaction> _selectedTransactions = {};
   final Map<Transaction, Uint8List> _transactionImages = {};
   Transaction? _editingOriginal;
@@ -119,7 +119,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   Future<void> _setColumnWidth(int index, double width) async {
     final widths = [..._columnWidths];
-    final minimum = index < 2 ? 34.0 : 80.0;
+    final minimum = index < 2 || index == 3 ? 34.0 : 80.0;
     widths[index] = width.clamp(minimum, 420).toDouble();
     setState(() => _columnWidths = widths);
     final preferences = await SharedPreferences.getInstance();
@@ -132,10 +132,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   Future<void> _loadTransactionSort() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      final column = preferences.getInt('transaction-sort-column');
+      final column = preferences.getInt('transaction-sort-column-2');
       final ascending = preferences.getBool('transaction-sort-ascending');
       if (!mounted || column == null || ascending == null) return;
-      if (column < 0 || column > 8) return;
+      if (column < 0 || column > 9) return;
       setState(() {
         _transactionSortColumn = column;
         _transactionSortAscending = ascending;
@@ -435,17 +435,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     switch (column) {
       case 2:
         return first.date.compareTo(second.date);
-      case 3:
-        return compareText(first.payee, second.payee);
       case 4:
-        return compareText(first.category, second.category);
+        return compareText(first.payee, second.payee);
       case 5:
-        return compareText(first.memo, second.memo);
+        return compareText(first.category, second.category);
       case 6:
-        return first.outflowCents.compareTo(second.outflowCents);
+        return compareText(first.memo, second.memo);
       case 7:
-        return first.inflowCents.compareTo(second.inflowCents);
+        return first.outflowCents.compareTo(second.outflowCents);
       case 8:
+        return first.inflowCents.compareTo(second.inflowCents);
+      case 9:
         int statusRank(String status) => switch (status.toLowerCase()) {
           'uncleared' => 0,
           'cleared' => 1,
@@ -464,12 +464,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _transactionSortAscending = ascending;
     });
     SharedPreferences.getInstance().then((preferences) async {
-      await preferences.setInt('transaction-sort-column', column);
+      await preferences.setInt('transaction-sort-column-2', column);
       await preferences.setBool('transaction-sort-ascending', ascending);
     });
   }
 
   void _setTransactionSelected(Transaction transaction, bool selected) {
+    if (_isScheduledRow(transaction)) return;
     setState(() {
       if (selected) {
         _selectedTransactions.add(transaction);
@@ -695,6 +696,36 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     Transaction transaction,
     List<Transaction>? splitParts,
   ) async {
+    if (_isScheduledRow(transaction)) {
+      final item = _scheduledOf(transaction);
+      if (item == null) return;
+      await _showContextMenu(context, position, [
+        _MenuEntry(
+          label: 'Enter Now',
+          icon: Icons.check_circle_outline,
+          onSelect: () => _enterScheduled(item),
+        ),
+        _MenuEntry(
+          label: item.frequency == Frequency.once
+              ? 'Skip (Delete)'
+              : 'Skip This Occurrence',
+          icon: Icons.skip_next_outlined,
+          onSelect: () => _skipScheduled(item),
+        ),
+        const _MenuEntry.divider(),
+        _MenuEntry(
+          label: 'Edit Scheduled…',
+          icon: Icons.edit_outlined,
+          onSelect: () => _editScheduled(item),
+        ),
+        _MenuEntry(
+          label: 'Delete Scheduled',
+          icon: Icons.delete_outline,
+          onSelect: () => _deleteScheduled(item),
+        ),
+      ]);
+      return;
+    }
     final clicked = splitParts ?? [transaction];
     // Right-clicking a selected row acts on the whole selection.
     final onSelection =
@@ -847,6 +878,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         icon: Icons.copy_outlined,
         enabled: !multi,
         onSelect: () => _duplicateTransaction(transaction, splitParts),
+      ),
+      _MenuEntry(
+        label: 'Make Repeating…',
+        icon: Icons.repeat,
+        enabled: !multi && splitParts == null && !reconciled,
+        onSelect: () => _makeRepeating(transaction),
       ),
       const _MenuEntry.divider(),
       if (flag) _flagEntry(groups),
@@ -1212,6 +1249,134 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
   }
 
+  // --- Scheduled rows in the transaction lists ---
+
+  static const _scheduledRowPrefix = 'scheduled:';
+
+  bool _isScheduledRow(Transaction transaction) =>
+      transaction.id.startsWith(_scheduledRowPrefix);
+
+  ScheduledTransaction? _scheduledOf(Transaction row) {
+    final id = row.id.substring(_scheduledRowPrefix.length);
+    for (final item in _scheduled) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  /// The next occurrence of each scheduled transaction that lies ahead, as
+  /// rows for the future group of the lists (honouring the filters), with
+  /// how often each repeats.
+  ({List<Transaction> rows, Map<String, String> labels})
+  _upcomingScheduledRows() {
+    final now = DateTime.now();
+    final query = _searchController.text.trim().toLowerCase();
+    final rows = <Transaction>[];
+    final labels = <String, String>{};
+    for (final item in _scheduled) {
+      if (!item.nextDate.isAfter(now)) continue;
+      if (_selectedAccount != null && item.account != _selectedAccount) {
+        continue;
+      }
+      final category = item.categoryGroup.isEmpty
+          ? item.category
+          : '${item.categoryGroup}: ${item.category}';
+      if (_selectedCategory != null && category != _selectedCategory) continue;
+      if (query.isNotEmpty &&
+          !'${item.payee} ${item.memo} $category ${item.account}'
+              .toLowerCase()
+              .contains(query)) {
+        continue;
+      }
+      final row = Transaction(
+        id: '$_scheduledRowPrefix${item.id}',
+        account: item.account,
+        flag: item.flag,
+        date: item.nextDate,
+        payee: item.payee,
+        category: item.category,
+        categoryGroup: item.categoryGroup,
+        memo: item.memo,
+        outflowCents: item.outflowCents,
+        inflowCents: item.inflowCents,
+        cleared: 'Uncleared',
+      );
+      rows.add(row);
+      labels[row.id] = item.frequency.label;
+    }
+    return (rows: rows, labels: labels);
+  }
+
+  /// [future] with the upcoming scheduled rows added, in the list's order.
+  List<Transaction> _withUpcomingRows(
+    List<Transaction> future,
+    List<Transaction> upcoming,
+  ) {
+    if (upcoming.isEmpty) return future;
+    return [...future, ...upcoming]..sort((first, second) {
+      final comparison = _compareTransactions(
+        first,
+        second,
+        _transactionSortColumn,
+      );
+      return _transactionSortAscending ? comparison : -comparison;
+    });
+  }
+
+  /// The other side of a transfer, when it is in the list.
+  Transaction? _pairedOf(Transaction transaction) {
+    if (transferTargetOf(transaction.payee) == null) return null;
+    final pairs = pairTransfers(_transactions);
+    final direct = pairs[transaction.id];
+    if (direct != null) return direct;
+    for (final entry in pairs.entries) {
+      if (entry.value.id == transaction.id) {
+        return _transactions.firstWhere((item) => item.id == entry.key);
+      }
+    }
+    return null;
+  }
+
+  /// Turns a transaction into a scheduled one (as YNAB's Make Repeating):
+  /// the real transaction, and a transfer's other side, are removed and the
+  /// schedule starts on the chosen date.
+  Future<void> _makeRepeating(Transaction transaction) async {
+    final result = await showDialog<({DateTime date, Frequency frequency})>(
+      context: context,
+      builder: (_) => _MakeRepeatingDialog(transactionDate: transaction.date),
+    );
+    if (result == null || !mounted) return;
+    final item = ScheduledTransaction(
+      account: transaction.account,
+      payee: transaction.payee,
+      category: transaction.category,
+      categoryGroup: transaction.categoryGroup,
+      memo: transaction.memo,
+      outflowCents: transaction.outflowCents,
+      inflowCents: transaction.inflowCents,
+      flag: transaction.flag,
+      frequency: result.frequency,
+      nextDate: DateUtils.dateOnly(result.date),
+    );
+    final paired = _pairedOf(transaction);
+    setState(() {
+      _mutateScheduled((list) => list.add(item));
+      _mutateTransactions(
+        (list) => list.removeWhere(
+          (other) =>
+              other == transaction || (paired != null && other == paired),
+        ),
+      );
+      _selectedTransactions
+        ..remove(transaction)
+        ..remove(paired);
+    });
+    _showMessage(
+      'Η συναλλαγή έγινε προγραμματισμένη (${result.frequency.label}) από '
+      'τις ${_dateFormat.format(item.nextDate)}.',
+    );
+  }
+
   // --- Scheduled transactions (ui/scheduled.dart) ---
 
   /// Scheduled transactions due today or earlier.
@@ -1384,6 +1549,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// Opens [transaction] for editing, first saving the row being edited.
   /// Stays on the current row if it cannot be saved.
   void _requestInlineEdit(Transaction transaction, [String? splitKey]) {
+    if (_isScheduledRow(transaction)) {
+      final item = _scheduledOf(transaction);
+      if (item != null) _editScheduled(item);
+      return;
+    }
     if (_editingDraft != null) {
       final sameRow = splitKey != null
           ? splitKey == _editingSplitKey
@@ -3121,9 +3291,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   List<Widget> _buildTransactionSlivers() {
     if (_selectedAccount != null) return _buildAccountSlivers();
     final transactions = _filteredTransactions;
-    final futureTransactions = transactions
-        .where((transaction) => transaction.date.isAfter(DateTime.now()))
-        .toList();
+    final upcoming = _upcomingScheduledRows();
+    final futureTransactions = _withUpcomingRows(
+      transactions
+          .where((transaction) => transaction.date.isAfter(DateTime.now()))
+          .toList(),
+      upcoming.rows,
+    );
     final pastTransactions = transactions
         .where((transaction) => !transaction.date.isAfter(DateTime.now()))
         .toList();
@@ -3223,6 +3397,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!_futureTransactionsCollapsed)
           _TransactionTable(
             transactions: futureTransactions,
+            repeatLabels: upcoming.labels,
             transferMerges: _transferMerges,
             currency: _currency,
             dateFormat: _dateFormat,
@@ -3319,9 +3494,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final current = transactions
         .where((transaction) => !transaction.date.isAfter(DateTime.now()))
         .toList();
-    final future = transactions
-        .where((transaction) => transaction.date.isAfter(DateTime.now()))
-        .toList();
+    final upcoming = _upcomingScheduledRows();
+    final future = _withUpcomingRows(
+      transactions
+          .where((transaction) => transaction.date.isAfter(DateTime.now()))
+          .toList(),
+      upcoming.rows,
+    );
     final clearedCents = current
         .where(
           (transaction) =>
@@ -3490,6 +3669,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (!_futureTransactionsCollapsed)
           _TransactionTable(
             transactions: future,
+            repeatLabels: upcoming.labels,
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,

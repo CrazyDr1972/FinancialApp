@@ -104,4 +104,38 @@ void main() {
     ))!;
     expect(scheduled.single.nextDate, DateTime(2026, 10, 5));
   });
+
+  test('the extra frequencies follow YNAB', () {
+    DateTime? next(Frequency f, DateTime d) => nextOccurrence(d, f, d.day);
+    expect(next(Frequency.daily, DateTime(2026, 12, 31)), DateTime(2027, 1, 1));
+    expect(
+      next(Frequency.everyFourWeeks, DateTime(2026, 12, 12)),
+      DateTime(2027, 1, 9),
+    );
+    expect(
+      next(Frequency.everyFourMonths, DateTime(2026, 10, 31)),
+      DateTime(2027, 2, 28),
+    );
+    expect(
+      next(Frequency.twiceYearly, DateTime(2026, 12, 5)),
+      DateTime(2027, 6, 5),
+    );
+    expect(
+      next(Frequency.everyTwoYears, DateTime(2026, 12, 5)),
+      DateTime(2028, 12, 5),
+    );
+    // Twice a month: the 11th and the 26th, then the 11th of the next month.
+    expect(
+      next(Frequency.twiceMonthly, DateTime(2026, 12, 11)),
+      DateTime(2026, 12, 26),
+    );
+    expect(
+      nextOccurrence(DateTime(2026, 12, 26), Frequency.twiceMonthly, 11),
+      DateTime(2027, 1, 11),
+    );
+    expect(
+      nextOccurrence(DateTime(2027, 1, 11), Frequency.twiceMonthly, 11),
+      DateTime(2027, 1, 26),
+    );
+  });
 }

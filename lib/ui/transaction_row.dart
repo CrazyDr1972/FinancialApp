@@ -8,7 +8,11 @@ class _TransactionDisplayRow {
     this.collapsed = false,
     this.splitKey,
     this.mergedWith,
+    this.repeatLabel,
   });
+
+  /// Set for a scheduled transaction's upcoming row: how often it repeats.
+  final String? repeatLabel;
 
   /// The inflow side of a transfer shown on this (outflow) row.
   final Transaction? mergedWith;
@@ -203,6 +207,21 @@ class _TransactionDisplayRow {
         DataCell(
           SizedBox(
             width: columnWidths[3],
+            child: repeatLabel == null
+                ? null
+                : Tooltip(
+                    message: repeatLabel!,
+                    child: const Icon(
+                      Icons.repeat,
+                      size: 17,
+                      color: Color(0xFF52667A),
+                    ),
+                  ),
+          ),
+        ),
+        DataCell(
+          SizedBox(
+            width: columnWidths[4],
             child: editing && isNewTransaction && !isSplit
                 ? Autocomplete<String>(
                     // Recreated only when the payee is set from outside the
@@ -277,7 +296,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[4],
+            width: columnWidths[5],
             child: editing && isNewTransaction && !isSplit
                 ? InkWell(
                     onTap: onNewCategoryPressed,
@@ -384,7 +403,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[5],
+            width: columnWidths[6],
             child: editing
                 ? editor(
                     transaction.memo,
@@ -398,7 +417,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[6],
+            width: columnWidths[7],
             child: editing
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.outflow),
@@ -413,7 +432,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[7],
+            width: columnWidths[8],
             child: editing
                 ? _AmountEditor(
                     initialValue: editAmount(transaction.inflow),
@@ -433,7 +452,7 @@ class _TransactionDisplayRow {
         ),
         DataCell(
           SizedBox(
-            width: columnWidths[8],
+            width: columnWidths[9],
             child: editing
                 ? const SizedBox.shrink()
                 : _TransactionStatusIcon(

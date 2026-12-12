@@ -4,12 +4,18 @@ import 'transaction.dart';
 /// How often a scheduled transaction comes due.
 enum Frequency {
   once('Μία φορά'),
+  daily('Καθημερινά'),
   weekly('Εβδομαδιαία'),
   everyTwoWeeks('Κάθε 2 εβδομάδες'),
+  twiceMonthly('Δύο φορές τον μήνα'),
+  everyFourWeeks('Κάθε 4 εβδομάδες'),
   monthly('Μηνιαία'),
   everyTwoMonths('Κάθε 2 μήνες'),
   everyThreeMonths('Κάθε 3 μήνες'),
-  yearly('Ετήσια');
+  everyFourMonths('Κάθε 4 μήνες'),
+  twiceYearly('Δύο φορές τον χρόνο'),
+  yearly('Ετήσια'),
+  everyTwoYears('Κάθε 2 χρόνια');
 
   const Frequency(this.label);
   final String label;
@@ -19,7 +25,10 @@ enum Frequency {
     monthly => 1,
     everyTwoMonths => 2,
     everyThreeMonths => 3,
+    everyFourMonths => 4,
+    twiceYearly => 6,
     yearly => 12,
+    everyTwoYears => 24,
     _ => 0,
   };
 
@@ -159,14 +168,38 @@ DateTime? nextOccurrence(DateTime date, Frequency frequency, int anchorDay) {
   switch (frequency) {
     case Frequency.once:
       return null;
+    case Frequency.daily:
+      return DateTime(date.year, date.month, date.day + 1);
     case Frequency.weekly:
       return DateTime(date.year, date.month, date.day + 7);
     case Frequency.everyTwoWeeks:
       return DateTime(date.year, date.month, date.day + 14);
+    case Frequency.everyFourWeeks:
+      return DateTime(date.year, date.month, date.day + 28);
+    case Frequency.twiceMonthly:
+      // The anchor day and the day 15 days apart from it, e.g. 11th & 26th.
+      final other = anchorDay > 15 ? anchorDay - 15 : anchorDay + 15;
+      final days = [anchorDay, other]..sort();
+      for (final day in days) {
+        final lastDay = DateTime(date.year, date.month + 1, 0).day;
+        final candidate = day < lastDay ? day : lastDay;
+        if (candidate > date.day) {
+          return DateTime(date.year, date.month, candidate);
+        }
+      }
+      final lastDay = DateTime(date.year, date.month + 2, 0).day;
+      return DateTime(
+        date.year,
+        date.month + 1,
+        days.first < lastDay ? days.first : lastDay,
+      );
     case Frequency.monthly:
     case Frequency.everyTwoMonths:
     case Frequency.everyThreeMonths:
+    case Frequency.everyFourMonths:
+    case Frequency.twiceYearly:
     case Frequency.yearly:
+    case Frequency.everyTwoYears:
       final index = date.year * 12 + (date.month - 1) + frequency.months;
       final year = index ~/ 12;
       final month = index % 12 + 1;

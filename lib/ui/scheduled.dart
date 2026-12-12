@@ -539,3 +539,94 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
     );
   }
 }
+
+/// Date and repeat choice for Make Repeating, as in YNAB's date popup.
+class _MakeRepeatingDialog extends StatefulWidget {
+  const _MakeRepeatingDialog({required this.transactionDate});
+  final DateTime transactionDate;
+
+  @override
+  State<_MakeRepeatingDialog> createState() => _MakeRepeatingDialogState();
+}
+
+class _MakeRepeatingDialogState extends State<_MakeRepeatingDialog> {
+  Frequency _frequency = Frequency.monthly;
+  late DateTime _date = _firstDate(Frequency.monthly);
+  bool _dateChosen = false;
+
+  /// Until the user picks a date, the schedule starts at the occurrence after
+  /// the transaction's own date.
+  DateTime _firstDate(Frequency frequency) {
+    final date = DateUtils.dateOnly(widget.transactionDate);
+    return nextOccurrence(date, frequency, date.day) ?? date;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Make Repeating'),
+    content: SizedBox(
+      width: 320,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 330,
+            child: CalendarDatePicker(
+              key: ValueKey(_date),
+              initialDate: _date,
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100),
+              onDateChanged: (value) {
+                _date = DateUtils.dateOnly(value);
+                _dateChosen = true;
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text('Repeat:'),
+          const SizedBox(height: 4),
+          DropdownButtonFormField<Frequency>(
+            initialValue: _frequency,
+            isDense: true,
+            items: [
+              for (final frequency in Frequency.values)
+                DropdownMenuItem(
+                  value: frequency,
+                  child: Text(
+                    frequency == Frequency.once
+                        ? 'Ποτέ (μία φορά)'
+                        : frequency.label,
+                  ),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                _frequency = value;
+                if (!_dateChosen) _date = _firstDate(value);
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Η συναλλαγή γίνεται προγραμματισμένη και φεύγει από τη λίστα '
+            'μέχρι την καταχώρησή της.',
+            style: TextStyle(fontSize: 12, color: Colors.blueGrey.shade600),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Άκυρο'),
+      ),
+      FilledButton(
+        onPressed: () =>
+            Navigator.pop(context, (date: _date, frequency: _frequency)),
+        child: const Text('Αποθήκευση'),
+      ),
+    ],
+  );
+}
