@@ -2585,7 +2585,27 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               onSyncTap: _openSyncDialog,
               scheduledDue: _scheduledDueCount,
             ),
-          Expanded(child: _buildContent(wide)),
+          Expanded(
+            child: Stack(
+              children: [
+                _buildContent(wide),
+                // Floats over the bottom of the list while rows are selected.
+                if (!compact &&
+                    _section == 1 &&
+                    _selectedTransactions.isNotEmpty)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 20,
+                    child: _SelectionActionBar(
+                      count: _selectedTransactions.length,
+                      onClear: _clearSelection,
+                      onMenu: _showSelectionMenu,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: wide
@@ -3177,12 +3197,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             ),
             const SizedBox(height: 14),
             if (_error != null) _ErrorBanner(message: _error!),
-            if (_selectedTransactions.isNotEmpty)
-              _SelectionActionBar(
-                count: _selectedTransactions.length,
-                onClear: _clearSelection,
-                onMenu: _showSelectionMenu,
-              ),
             const SizedBox(height: 10),
           ],
         ),
@@ -3460,12 +3474,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             ),
             const SizedBox(height: 16),
             if (_error != null) _ErrorBanner(message: _error!),
-            if (_selectedTransactions.isNotEmpty)
-              _SelectionActionBar(
-                count: _selectedTransactions.length,
-                onClear: _clearSelection,
-                onMenu: _showSelectionMenu,
-              ),
           ],
         ),
       ),
