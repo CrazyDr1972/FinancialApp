@@ -506,7 +506,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         draft.copyWith(
           id: newId(),
           category: '',
-          memo: 'Split (${index + 1}/2)',
+          memo: _splitMemo(index + 1, 2, draft.memo),
           outflowCents: draft.outflowCents > 0 ? halves[index] : 0,
           inflowCents: draft.outflowCents > 0 ? 0 : halves[index],
         ),
@@ -756,8 +756,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _MenuEntry(
         label: 'Memo…',
         icon: Icons.sticky_note_2_outlined,
-        enabled: !isSplit,
-        onSelect: () => _editMemo(transaction),
+        onSelect: () => _editMemo(transaction, splitParts),
       ),
       _MenuEntry(
         label: 'Categorize',
@@ -846,8 +845,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
   }
 
-  Future<void> _editMemo(Transaction transaction) async {
-    final controller = TextEditingController(text: transaction.memo);
+  Future<void> _editMemo(
+    Transaction transaction,
+    List<Transaction>? splitParts,
+  ) async {
+    final oldMemo = splitParts == null ? '' : _masterMemoOf(splitParts);
+    final controller = TextEditingController(
+      text: splitParts == null ? transaction.memo : oldMemo,
+    );
     final memo = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -874,7 +879,16 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
     controller.dispose();
     if (memo == null || !mounted) return;
-    _replaceTransactions({transaction: transaction.copyWith(memo: memo)});
+    if (splitParts == null) {
+      _replaceTransactions({transaction: transaction.copyWith(memo: memo)});
+      return;
+    }
+    final updated = await _splitPartsWithMemo(splitParts, oldMemo, memo.trim());
+    if (!mounted || identical(updated, splitParts)) return;
+    _replaceTransactions({
+      for (var index = 0; index < splitParts.length; index++)
+        splitParts[index]: updated[index],
+    });
   }
 
   /// Moves a transaction, or every part of a split, to another account. The
@@ -1427,14 +1441,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       cleared: first.cleared,
     );
     final updated = [...parts, next];
-    final baseMemo = parts
-        .map((part) => _displaySplitMemo(part.memo))
-        .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
+    // A new part starts with the master's memo; the others keep their own.
+    final masterMemo = (_editingDraft?.memo ?? '').trim();
+    final baseMemo = masterMemo.isNotEmpty ? masterMemo : _masterMemoOf(parts);
     _editingSplitDraft = [
       for (var index = 0; index < updated.length; index++)
         updated[index].copyWith(
-          memo:
-              'Split (${index + 1}/${updated.length})${baseMemo.isEmpty ? '' : ' $baseMemo'}',
+          memo: _splitMemo(
+            index + 1,
+            updated.length,
+            identical(updated[index], next)
+                ? baseMemo
+                : _displaySplitMemo(updated[index].memo),
+          ),
         ),
     ];
     setState(() {});
@@ -1488,9 +1507,80 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     FocusManager.instance.primaryFocus?.unfocus();
     // Focus listeners run in a microtask scheduled by unfocus; this one
     // runs after them.
-    scheduleMicrotask(() {
+    scheduleMicrotask(() async {
+      if (!mounted) return;
+      await _applyMasterMemoToSplit();
       if (mounted) _saveInlineEdit();
     });
+  }
+
+  /// `Split (i/n) memo`, the memo every part of a split carries.
+  String _splitMemo(int index, int count, String memo) {
+    final text = memo.trim();
+    return 'Split ($index/$count)${text.isEmpty ? '' : ' $text'}';
+  }
+
+  /// The master memo of a split: its first non-empty part memo.
+  String _masterMemoOf(List<Transaction> parts) => parts
+      .map((part) => _displaySplitMemo(part.memo))
+      .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
+
+  /// Gives every part of a split the memo [newMemo] in place of [oldMemo], the
+  /// master's memo until now. When some part has a memo of its own, asks
+  /// first; if the user declines, the parts are returned unchanged.
+  Future<List<Transaction>> _splitPartsWithMemo(
+    List<Transaction> parts,
+    String oldMemo,
+    String newMemo,
+  ) async {
+    if (newMemo == oldMemo) return parts;
+    final allSame = parts.every(
+      (part) => _displaySplitMemo(part.memo) == oldMemo,
+    );
+    if (!allSame) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Memo των μερών'),
+          content: const Text(
+            'Κάποια μέρη του split έχουν διαφορετικό memo από το κύριο. '
+            'Να αντικατασταθούν όλα με το νέο memo;',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Όχι, να μείνουν'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Αντικατάσταση όλων'),
+            ),
+          ],
+        ),
+      );
+      if (replace != true) return parts;
+    }
+    return [
+      for (var index = 0; index < parts.length; index++)
+        parts[index].copyWith(
+          memo: _splitMemo(index + 1, parts.length, newMemo),
+        ),
+    ];
+  }
+
+  /// Before saving an edited split: a changed master memo goes to the parts.
+  Future<void> _applyMasterMemoToSplit() async {
+    final draft = _editingDraft;
+    final original = _editingSplitOriginal;
+    if (draft == null || original == null || _editingSplitKey == null) return;
+    final current = _editingSplitDraft ?? original;
+    final updated = await _splitPartsWithMemo(
+      current,
+      _masterMemoOf(original),
+      _displaySplitMemo(draft.memo),
+    );
+    if (!mounted || identical(updated, current)) return;
+    setState(() => _editingSplitDraft = updated);
   }
 
   /// Saves the row being edited. Returns false, with a message, when it
