@@ -62,7 +62,9 @@ void main() {
       part('Split (1/2) c', day: 5),
       part('Split (2/2) d', day: 5),
     ];
-    final ids = importIds(groupImportedSplits(rows));
+    final ids = stripSplitPrefixes(importIds(groupImportedSplits(rows)));
+    expect(ids[0].memo, 'one');
+    expect(ids[1].memo, 'plain');
     expect({ids[0].splitId, ids[2].splitId, ids[3].splitId}.length, 1);
     expect(ids[1].splitId, isNull);
     expect(ids[4].splitId, ids[5].splitId);
@@ -82,6 +84,7 @@ void main() {
     final first = await repository.loadTransactions();
     expect(first[0].splitId, isNotNull);
     expect(first[0].splitId, first[1].splitId);
+    expect(first.map((t) => t.memo), ['x', 'x']);
     final second = await repository.loadTransactions();
     expect(second.map((t) => t.splitId), first.map((t) => t.splitId));
   });

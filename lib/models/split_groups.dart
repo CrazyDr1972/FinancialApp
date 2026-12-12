@@ -10,10 +10,22 @@ bool hasSplitPrefix(String memo) => _splitPrefix.hasMatch(memo);
 String withoutSplitPrefix(String memo) =>
     memo.replaceFirst(RegExp(r'^Split \(\d+/\d+\)\s*'), '').trim();
 
-/// `Split (i/n) memo`: how a part of a split carries its memo.
-String splitPartMemo(int index, int count, String memo) {
-  final text = memo.trim();
-  return 'Split ($index/$count)${text.isEmpty ? '' : ' $text'}';
+/// [transactions] with the `Split (i/n)` prefix removed from the memo of
+/// every part that has a split id. YNAB numbers the parts that way; here the
+/// id groups them, so the prefix is dropped.
+List<Transaction> stripSplitPrefixes(List<Transaction> transactions) {
+  var changed = false;
+  final result = [
+    for (final t in transactions)
+      if (t.splitId != null && hasSplitPrefix(t.memo))
+        () {
+          changed = true;
+          return t.copyWith(memo: withoutSplitPrefix(t.memo));
+        }()
+      else
+        t,
+  ];
+  return changed ? result : transactions;
 }
 
 /// How splits were grouped before [Transaction.splitId] existed: by date,

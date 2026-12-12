@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../models/ids.dart';
 import '../models/money.dart';
+import '../models/split_groups.dart';
 import '../models/transaction.dart';
 
 /// Columns that must be present in a YNAB `Register.csv` export.
@@ -109,7 +110,8 @@ List<Transaction> parseRegister(String rawText) {
   }
   final grouped = groupImportedSplits(imported);
   grouped.sort((a, b) => b.date.compareTo(a.date));
-  return importIds(grouped);
+  // Ids come from the rows as exported; then the prefix goes.
+  return stripSplitPrefixes(importIds(grouped));
 }
 
 /// Finds the parts of each split in the register's rows (given in file

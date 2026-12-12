@@ -508,7 +508,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           id: newId(),
           splitId: splitId,
           category: '',
-          memo: splitPartMemo(index + 1, 2, draft.memo),
+          memo: draft.memo.trim(),
           outflowCents: draft.outflowCents > 0 ? halves[index] : 0,
           inflowCents: draft.outflowCents > 0 ? 0 : halves[index],
         ),
@@ -1398,22 +1398,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       cleared: first.cleared,
       splitId: first.splitId,
     );
-    final updated = [...parts, next];
     // A new part starts with the master's memo; the others keep their own.
     final masterMemo = (_editingDraft?.memo ?? '').trim();
     final baseMemo = masterMemo.isNotEmpty ? masterMemo : _masterMemoOf(parts);
-    _editingSplitDraft = [
-      for (var index = 0; index < updated.length; index++)
-        updated[index].copyWith(
-          memo: splitPartMemo(
-            index + 1,
-            updated.length,
-            identical(updated[index], next)
-                ? baseMemo
-                : _displaySplitMemo(updated[index].memo),
-          ),
-        ),
-    ];
+    _editingSplitDraft = [...parts, next.copyWith(memo: baseMemo)];
     setState(() {});
   }
 
@@ -1512,12 +1500,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       );
       if (replace != true) return parts;
     }
-    return [
-      for (var index = 0; index < parts.length; index++)
-        parts[index].copyWith(
-          memo: splitPartMemo(index + 1, parts.length, newMemo),
-        ),
-    ];
+    return [for (final part in parts) part.copyWith(memo: newMemo)];
   }
 
   /// Before saving an edited split: a changed master memo goes to the parts.

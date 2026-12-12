@@ -190,12 +190,13 @@ void main() {
       tester,
     )).where((item) => !ids.contains(item.id)).toList();
     expect(copies, hasLength(2));
-    copies.sort((a, b) => a.memo.compareTo(b.memo));
+    copies.sort((a, b) => b.outflowCents.compareTo(a.outflowCents));
     expect(copies[0].outflowCents, 6000);
     expect(copies[1].inflowCents, 1000);
     // Same date and memo as the original, yet a split of its own.
-    expect(copies[0].memo, 'Split (1/2) δείπνο - ΣΥΝΟΛΟ: 50,00');
-    expect(copies[1].memo, 'Split (2/2) δείπνο - ΣΥΝΟΛΟ: 50,00');
+    // (The `Split (i/n)` prefix of the seed rows is dropped on load.)
+    expect(copies[0].memo, 'δείπνο - ΣΥΝΟΛΟ: 50,00');
+    expect(copies[1].memo, 'δείπνο - ΣΥΝΟΛΟ: 50,00');
     expect(copies[0].splitId, isNotNull);
     expect(copies[0].splitId, copies[1].splitId);
     expect(copies[0].splitId, isNot(original[0].splitId));

@@ -54,11 +54,6 @@ class _TransactionDisplayRow {
     final editing =
         editingTransaction == transaction ||
         (editingSplitKey != null && editingSplitKey == splitKey);
-    final splitPrefix =
-        RegExp(
-          r'^(Split \(\d+/\d+\)\s*)',
-        ).firstMatch(transaction.memo)?.group(1) ??
-        '';
     Widget editor(
       String value,
       ValueChanged<String> onChanged, {
@@ -385,10 +380,8 @@ class _TransactionDisplayRow {
             width: columnWidths[5],
             child: editing
                 ? editor(
-                    transaction.memo.replaceFirst(splitPrefix, ''),
-                    (value) => onEditChanged(
-                      transaction.copyWith(memo: '$splitPrefix$value'),
-                    ),
+                    transaction.memo,
+                    (value) => onEditChanged(transaction.copyWith(memo: value)),
                   )
                 : Text(
                     _displaySplitMemo(transaction.memo),

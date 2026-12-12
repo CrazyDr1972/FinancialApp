@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-12, v1.3.9)
+## Current status (2026-12-12, v1.4.0)
 
 Done and in daily use on all three devices:
 
@@ -43,10 +43,10 @@ Done and in daily use on all three devices:
 - Scheduled / recurring transactions and account reconciliation (the
   Reconcile button; cleared -> reconciled, with an adjustment for any
   difference) are done. Run `supabase/schema.sql` before devices sync
-  scheduled transactions. v1.3.9 adds `transactions.split_id` (parts of a
+  scheduled transactions. v1.4.0 adds `transactions.split_id` (parts of a
   split are grouped by it, not by memo): run
   `alter table public.transactions add column if not exists split_id text;`
-  on Supabase BEFORE any device runs v1.3.9, or its sync fails.
+  on Supabase BEFORE any device runs v1.4.0, or its sync fails.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -78,21 +78,26 @@ class FinanceRepository {
     return _storeMissingSplitIds(loaded);
   }
 
-  /// Gives the parts of older splits their split id and stores it (so it
-  /// syncs); see [assignMissingSplitIds].
+  /// Gives the parts of older splits their split id and drops the
+  /// `Split (i/n)` memo prefix, storing both (so they sync); see
+  /// [assignMissingSplitIds] and [stripSplitPrefixes].
   Future<List<Transaction>> _storeMissingSplitIds(
     List<Transaction> loaded,
   ) async {
-    final fixed = assignMissingSplitIds(loaded);
+    final fixed = stripSplitPrefixes(assignMissingSplitIds(loaded));
     if (identical(fixed, loaded)) return loaded;
     final now = _clock();
     await _db.batch((batch) {
       for (var index = 0; index < loaded.length; index++) {
-        if (fixed[index].splitId == loaded[index].splitId) continue;
+        if (fixed[index].splitId == loaded[index].splitId &&
+            fixed[index].memo == loaded[index].memo) {
+          continue;
+        }
         batch.update(
           _db.transactions,
           TransactionsCompanion(
             splitId: Value(fixed[index].splitId),
+            memo: Value(fixed[index].memo),
             updatedAt: Value(now),
             dirty: const Value(true),
           ),
