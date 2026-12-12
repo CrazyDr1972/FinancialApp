@@ -131,6 +131,8 @@ void main() {
     // The instalment is far from the old row: new, with its own memo.
     final installment = plan.fresh.firstWhere((l) => l.line.reference == '3');
     expect(installment.rows.single.memo, 'Δόση 2/3');
+    expect(installment.rows.single.flag, 'Red');
+    expect(payment.rows.every((r) => r.flag == 'Red'), isTrue);
     expect(installment.rows.single.date, DateTime(2026, 11, 23));
   });
 

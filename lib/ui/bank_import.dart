@@ -131,7 +131,10 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                               [
                                 if (item.rows.first.category.isNotEmpty &&
                                     item.rows.first.transferLinkId == null)
-                                  item.rows.first.category,
+                                  item.rows.first.categoryGroup.isEmpty
+                                      ? item.rows.first.category
+                                      : '${item.rows.first.categoryGroup}: '
+                                            '${item.rows.first.category}',
                                 if (item.rows.first.memo.isNotEmpty)
                                   item.rows.first.memo,
                               ].join(' · '),

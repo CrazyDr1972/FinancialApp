@@ -355,7 +355,7 @@ BankImportPlan planBankImport({
       rows.add(
         Transaction(
           account: account,
-          flag: '',
+          flag: 'Red',
           date: line.date,
           payee: source == null ? 'Πληρωμή κάρτας' : 'Transfer: $source',
           category: source == null ? '' : 'Category not needed',
@@ -372,7 +372,7 @@ BankImportPlan planBankImport({
         rows.add(
           Transaction(
             account: source,
-            flag: '',
+            flag: 'Red',
             date: line.date,
             payee: 'Transfer: $account',
             category: 'Category not needed',
@@ -394,7 +394,7 @@ BankImportPlan planBankImport({
       rows.add(
         Transaction(
           account: account,
-          flag: '',
+          flag: 'Red',
           date: line.date,
           payee: payee,
           category: category.category,
