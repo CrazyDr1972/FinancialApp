@@ -34,6 +34,11 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   transfers behave as on the desktop), read-only split sheet. Duplicate
   (`_duplicateTransaction`, shared with the desktop's right-click menu) from
   a long press, the editor's copy button or the split sheet.
+- Split transactions: each part is a `Transaction` with a shared `splitId`
+  (`lib/models/split_groups.dart`); grouping never depends on the memo, which
+  keeps the `Split (i/n)` prefix but may differ per part. Rows without an id
+  (older data, older apps) get one when loaded (`assignMissingSplitIds`); the
+  YNAB import groups by `Split (i/n)` numbering (`groupImportedSplits`).
 - `test/` — unit tests for models and import (synthetic data only) plus a
   widget smoke test that loads the private seed register.
 - `tool/release_windows.ps1` — builds Windows release, refreshes the desktop

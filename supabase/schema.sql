@@ -114,11 +114,16 @@ create table if not exists public.transactions (
   cleared text not null,
   flag text not null,
   transfer_link_id text,
+  split_id text,
   updated_at bigint not null,
   deleted boolean not null default false,
   seq bigint not null default 0,
   primary key (user_id, id)
 );
+
+-- Added with v1.3.9: groups the parts of a split. Run this on a project
+-- created earlier (the create above already has it for new ones).
+alter table public.transactions add column if not exists split_id text;
 
 -- Which transaction has an image; the bytes are in the `images` bucket at
 -- <user id>/<transaction id>.

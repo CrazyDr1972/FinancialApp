@@ -77,6 +77,9 @@ class Transactions extends Table {
   TextColumn get cleared => text()();
   TextColumn get flag => text()();
   TextColumn get transferLinkId => text().nullable()();
+
+  /// Groups the parts of a split transaction (null when not part of one).
+  TextColumn get splitId => text().nullable()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
   BoolColumn get dirty => boolean().withDefault(const Constant(true))();
@@ -161,7 +164,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -177,6 +180,11 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(scheduledTransactions);
+      }
+      if (from < 4) {
+        // Existing splits get their id when the transactions are first read
+        // (see `assignMissingSplitIds`).
+        await m.addColumn(transactions, transactions.splitId);
       }
     },
     beforeOpen: (details) async {

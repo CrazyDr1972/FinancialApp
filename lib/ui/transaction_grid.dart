@@ -1,7 +1,6 @@
 part of '../main.dart';
 
-String _displaySplitMemo(String memo) =>
-    memo.replaceFirst(RegExp(r'^Split \(\d+/\d+\)\s*'), '').trim();
+String _displaySplitMemo(String memo) => withoutSplitPrefix(memo);
 
 String _formatAmountInput(double value) =>
     NumberFormat('#,##0.00', 'el_GR').format(value);
@@ -110,7 +109,6 @@ class _TransactionTable extends StatelessWidget {
     final splitGroups = <String, List<Transaction>>{};
     final splitOrder = <String>[];
     final splitFirstOrder = <String, int>{};
-    final splitPattern = RegExp(r'^Split \(\d+/\d+\)\s*(.*)$');
     var order = 0;
     if (showNewTransaction &&
         editingTransaction != null &&
@@ -132,17 +130,13 @@ class _TransactionTable extends StatelessWidget {
       rowOrders.add(-1);
     }
     for (final transaction in transactions.take(250)) {
-      final match = splitPattern.firstMatch(transaction.memo);
-      if (match == null) {
+      final key = _splitKeyOf(transaction);
+      if (key == null) {
         rows.add(_TransactionDisplayRow(transaction));
         rowOrders.add(order);
         order++;
         continue;
       }
-      final baseMemo = match.group(1)!.trim();
-      final key =
-          '${transaction.date.year}-${transaction.date.month}-'
-          '${transaction.date.day}|${transaction.account}|$baseMemo';
       if (!splitGroups.containsKey(key)) splitOrder.add(key);
       splitFirstOrder.putIfAbsent(key, () => order);
       splitGroups.putIfAbsent(key, () => []).add(transaction);

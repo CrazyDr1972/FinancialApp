@@ -42,6 +42,7 @@ void main() {
       await v1.customStatement('ALTER TABLE $table DROP COLUMN dirty');
     }
     await v1.customStatement('DROP TABLE scheduled_transactions');
+    await v1.customStatement('ALTER TABLE transactions DROP COLUMN split_id');
     await v1.customStatement('PRAGMA user_version = 1');
     await v1.close();
 

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../models/ids.dart';
 import '../models/scheduled_transaction.dart';
+import '../models/split_groups.dart';
 import '../models/transaction.dart';
 import 'database.dart';
 
@@ -73,7 +74,33 @@ class FinanceRepository {
               ..where((t) => t.deleted.equals(false))
               ..orderBy([(t) => OrderingTerm.desc(t.date)]))
             .get();
-    return [for (final row in rows) _toModel(row)];
+    final loaded = [for (final row in rows) _toModel(row)];
+    return _storeMissingSplitIds(loaded);
+  }
+
+  /// Gives the parts of older splits their split id and stores it (so it
+  /// syncs); see [assignMissingSplitIds].
+  Future<List<Transaction>> _storeMissingSplitIds(
+    List<Transaction> loaded,
+  ) async {
+    final fixed = assignMissingSplitIds(loaded);
+    if (identical(fixed, loaded)) return loaded;
+    final now = _clock();
+    await _db.batch((batch) {
+      for (var index = 0; index < loaded.length; index++) {
+        if (fixed[index].splitId == loaded[index].splitId) continue;
+        batch.update(
+          _db.transactions,
+          TransactionsCompanion(
+            splitId: Value(fixed[index].splitId),
+            updatedAt: Value(now),
+            dirty: const Value(true),
+          ),
+          where: (t) => t.id.equals(fixed[index].id),
+        );
+      }
+    });
+    return fixed;
   }
 
   /// Makes the data match [transactions] (a fresh YNAB import).
@@ -489,6 +516,7 @@ class FinanceRepository {
       inflowCents: row.inflowCents,
       cleared: row.cleared,
       transferLinkId: row.transferLinkId,
+      splitId: row.splitId,
     );
   }
 
@@ -592,6 +620,7 @@ class FinanceRepository {
         cleared: transaction.cleared,
         flag: transaction.flag,
         transferLinkId: Value(transaction.transferLinkId),
+        splitId: Value(transaction.splitId),
         updatedAt: now,
         deleted: const Value(false),
         dirty: const Value(true),

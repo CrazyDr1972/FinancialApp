@@ -26,15 +26,7 @@ class _MobileTransactionEntry extends _MobileEntry {
       transaction.netCents;
 }
 
-final _splitMemo = RegExp(r'^Split \(\d+/\d+\)\s*(.*)$');
-
-String? _splitKeyOf(Transaction transaction) {
-  final match = _splitMemo.firstMatch(transaction.memo);
-  if (match == null) return null;
-  final date = transaction.date;
-  return '${date.year}-${date.month}-${date.day}|${transaction.account}|'
-      '${match.group(1)!.trim()}';
-}
+String? _splitKeyOf(Transaction transaction) => splitGroupKey(transaction);
 
 /// Groups [transactions] (any order) into day headers and entries, newest
 /// day first. Parts of a split (keys in [splitKeys]) become one entry.
@@ -150,7 +142,7 @@ class _MobileTransactionTile extends StatelessWidget {
         : transaction.category;
     final memo = parts == null
         ? transaction.memo
-        : _splitMemo.firstMatch(transaction.memo)?.group(1)?.trim() ?? '';
+        : withoutSplitPrefix(transaction.memo);
     final subtitle = [
       if (showAccount) transaction.account,
       category,

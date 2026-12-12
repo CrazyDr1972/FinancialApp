@@ -12,7 +12,9 @@ bool _isClearedStatus(String status) {
 /// The balance of [account]'s cleared and reconciled transactions, in cents.
 int clearedBalanceCents(Iterable<Transaction> transactions, String account) =>
     transactions
-        .where((item) => item.account == account && _isClearedStatus(item.cleared))
+        .where(
+          (item) => item.account == account && _isClearedStatus(item.cleared),
+        )
         .fold<int>(0, (sum, item) => sum + item.netCents);
 
 /// Marks every cleared transaction of [account] as reconciled. When the
@@ -25,7 +27,8 @@ List<Transaction> reconcileAccount(
   int statementCents,
   DateTime date,
 ) {
-  final difference = statementCents - clearedBalanceCents(transactions, account);
+  final difference =
+      statementCents - clearedBalanceCents(transactions, account);
   final result = [
     for (final item in transactions)
       if (item.account == account && item.cleared.toLowerCase() == 'cleared')

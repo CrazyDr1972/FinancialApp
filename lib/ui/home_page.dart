@@ -501,12 +501,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       1,
       1,
     ]);
+    final splitId = newId();
     final parts = [
       for (var index = 0; index < 2; index++)
         draft.copyWith(
           id: newId(),
+          splitId: splitId,
           category: '',
-          memo: _splitMemo(index + 1, 2, draft.memo),
+          memo: splitPartMemo(index + 1, 2, draft.memo),
           outflowCents: draft.outflowCents > 0 ? halves[index] : 0,
           inflowCents: draft.outflowCents > 0 ? 0 : halves[index],
         ),
@@ -646,16 +648,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   }
 
   Set<String> _computeSplitKeys() {
-    final pattern = RegExp(r'^Split \(\d+/\d+\)\s*(.*)$');
     final counts = <String, int>{};
     for (final transaction in _transactions) {
-      final match = pattern.firstMatch(transaction.memo);
-      if (match == null) continue;
-      final baseMemo = match.group(1)!.trim();
-      final key =
-          '${transaction.date.year}-${transaction.date.month}-'
-          '${transaction.date.day}|${transaction.account}|$baseMemo';
-      counts[key] = (counts[key] ?? 0) + 1;
+      final key = _splitKeyOf(transaction);
+      if (key != null) counts[key] = (counts[key] ?? 0) + 1;
     }
     return counts.entries
         .where((entry) => entry.value > 1)
@@ -997,11 +993,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     // transaction keeps its memo as it is.
     final memos = splitParts == null
         ? [transaction.memo]
-        : _uniqueSplitMemos(
-            [for (final item in parts) _memoWithTotal(item.memo, total)],
-            date,
-            parts.first,
-          );
+        : [for (final item in parts) _memoWithTotal(item.memo, total)];
+    // The copy of a split is a split of its own.
+    final newSplitId = splitParts == null ? null : newId();
     final duplicates = <Transaction>[];
     final counterparts = <Transaction>[];
     for (var index = 0; index < parts.length; index++) {
@@ -1011,6 +1005,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         id: newId(),
         date: date,
         memo: memos[index],
+        splitId: newSplitId,
         outflowCents: cents > 0 ? cents : 0,
         inflowCents: cents < 0 ? -cents : 0,
         cleared: 'Uncleared',
@@ -1037,31 +1032,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
     // The copy may land on a date that is not on screen.
     _showMessage('Δημιουργήθηκε αντίγραφο στις ${_dateFormat.format(date)}.');
-  }
-
-  /// Split parts are grouped by date, account and memo, so a copy whose memo
-  /// matches an existing split on that date would merge with it: number it.
-  List<String> _uniqueSplitMemos(
-    List<String> memos,
-    DateTime date,
-    Transaction first,
-  ) {
-    final splitPrefix = RegExp(r'^Split \(\d+/\d+\)\s*');
-    String key(String memo) => _displaySplitMemo(memo);
-    final taken = {
-      for (final item in _transactions)
-        if (item.account == first.account &&
-            item.date.year == date.year &&
-            item.date.month == date.month &&
-            item.date.day == date.day &&
-            splitPrefix.hasMatch(item.memo))
-          key(item.memo),
-    };
-    if (!taken.contains(key(memos.first))) return memos;
-    for (var number = 2; ; number++) {
-      final numbered = [for (final memo in memos) '$memo ($number)'];
-      if (!taken.contains(key(numbered.first))) return numbered;
-    }
   }
 
   String _memoWithTotal(String memo, double amount) {
@@ -1344,17 +1314,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _beginInlineEdit(Transaction transaction, [String? splitKey]) {
     final splitParts = splitKey == null
         ? null
-        : _transactions.where((item) {
-            final match = RegExp(
-              r'^Split \(\d+/\d+\)\s*(.*)$',
-            ).firstMatch(item.memo);
-            if (match == null) return false;
-            final baseMemo = match.group(1)!.trim();
-            final key =
-                '${item.date.year}-${item.date.month}-${item.date.day}|'
-                '${item.account}|$baseMemo';
-            return key == splitKey;
-          }).toList();
+        : _transactions.where((item) => _splitKeyOf(item) == splitKey).toList();
     setState(() {
       _editingOriginal = transaction;
       _editingDraft = transaction;
@@ -1368,10 +1328,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     setState(() {
       if (_editingSplitOriginal != null && transaction != _editingDraft) {
         final parts = [...(_editingSplitDraft ?? _editingSplitOriginal!)];
-        final prefix = RegExp(
-          r'^Split \((\d+)/\d+\)',
-        ).firstMatch(transaction.memo);
-        final index = prefix == null ? -1 : int.parse(prefix.group(1)!) - 1;
+        final index = parts.indexWhere((part) => part.id == transaction.id);
         if (index >= 0 && index < parts.length) {
           parts[index] = transaction;
           _editingSplitDraft = parts;
@@ -1439,6 +1396,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       outflowCents: 0,
       inflowCents: 0,
       cleared: first.cleared,
+      splitId: first.splitId,
     );
     final updated = [...parts, next];
     // A new part starts with the master's memo; the others keep their own.
@@ -1447,7 +1405,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _editingSplitDraft = [
       for (var index = 0; index < updated.length; index++)
         updated[index].copyWith(
-          memo: _splitMemo(
+          memo: splitPartMemo(
             index + 1,
             updated.length,
             identical(updated[index], next)
@@ -1514,12 +1472,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
   }
 
-  /// `Split (i/n) memo`, the memo every part of a split carries.
-  String _splitMemo(int index, int count, String memo) {
-    final text = memo.trim();
-    return 'Split ($index/$count)${text.isEmpty ? '' : ' $text'}';
-  }
-
   /// The master memo of a split: its first non-empty part memo.
   String _masterMemoOf(List<Transaction> parts) => parts
       .map((part) => _displaySplitMemo(part.memo))
@@ -1563,7 +1515,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return [
       for (var index = 0; index < parts.length; index++)
         parts[index].copyWith(
-          memo: _splitMemo(index + 1, parts.length, newMemo),
+          memo: splitPartMemo(index + 1, parts.length, newMemo),
         ),
     ];
   }

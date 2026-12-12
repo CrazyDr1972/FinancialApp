@@ -193,9 +193,12 @@ void main() {
     copies.sort((a, b) => a.memo.compareTo(b.memo));
     expect(copies[0].outflowCents, 6000);
     expect(copies[1].inflowCents, 1000);
-    // Same date and memo as the original: numbered so it stays separate.
-    expect(copies[0].memo, 'Split (1/2) δείπνο - ΣΥΝΟΛΟ: 50,00 (2)');
-    expect(copies[1].memo, 'Split (2/2) δείπνο - ΣΥΝΟΛΟ: 50,00 (2)');
+    // Same date and memo as the original, yet a split of its own.
+    expect(copies[0].memo, 'Split (1/2) δείπνο - ΣΥΝΟΛΟ: 50,00');
+    expect(copies[1].memo, 'Split (2/2) δείπνο - ΣΥΝΟΛΟ: 50,00');
+    expect(copies[0].splitId, isNotNull);
+    expect(copies[0].splitId, copies[1].splitId);
+    expect(copies[0].splitId, isNot(original[0].splitId));
     expect(find.text('Split (Multiple Categories)...'), findsNWidgets(2));
   });
 }

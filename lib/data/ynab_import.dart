@@ -107,8 +107,55 @@ List<Transaction> parseRegister(String rawText) {
       ),
     );
   }
-  imported.sort((a, b) => b.date.compareTo(a.date));
-  return importIds(imported);
+  final grouped = groupImportedSplits(imported);
+  grouped.sort((a, b) => b.date.compareTo(a.date));
+  return importIds(grouped);
+}
+
+/// Finds the parts of each split in the register's rows (given in file
+/// order) and marks them with a shared temporary [Transaction.splitId] that
+/// [importIds] turns into the real one. Parts are the rows with a
+/// `Split (i/n)` memo prefix on the same account and date, numbered 1..n,
+/// taken in order. Their memos and payees may differ (a transfer part has
+/// the other account as payee).
+List<Transaction> groupImportedSplits(List<Transaction> rows) {
+  final open = <String, List<({String id, int next})>>{};
+  var counter = 0;
+  final ids = <String?>[];
+  for (final row in rows) {
+    final match = RegExp(r'^Split \((\d+)/(\d+)\)').firstMatch(row.memo);
+    if (match == null) {
+      ids.add(null);
+      continue;
+    }
+    final index = int.parse(match.group(1)!);
+    final count = int.parse(match.group(2)!);
+    final key = [
+      row.account,
+      _dayFormat.format(row.date),
+      count,
+    ].join('\u0000');
+    final groups = open.putIfAbsent(key, () => []);
+    var position = groups.indexWhere((group) => group.next == index);
+    final String id;
+    if (position >= 0) {
+      id = groups[position].id;
+    } else {
+      id = 'split-run:${counter++}';
+      groups.add((id: id, next: index));
+      position = groups.length - 1;
+    }
+    ids.add(id);
+    if (index >= count) {
+      groups.removeAt(position);
+    } else {
+      groups[position] = (id: id, next: index + 1);
+    }
+  }
+  return [
+    for (var i = 0; i < rows.length; i++)
+      ids[i] == null ? rows[i] : rows[i].copyWith(splitId: ids[i]),
+  ];
 }
 
 /// Gives each transaction an id derived from its content: account, date,
@@ -117,7 +164,7 @@ List<Transaction> parseRegister(String rawText) {
 /// Identical rows are numbered in order, so they stay distinct.
 List<Transaction> importIds(List<Transaction> transactions) {
   final seen = <String, int>{};
-  return [
+  final withIds = [
     for (final t in transactions)
       () {
         final key = [
@@ -133,6 +180,25 @@ List<Transaction> importIds(List<Transaction> transactions) {
         final occurrence = seen[key] = (seen[key] ?? -1) + 1;
         return t.copyWith(id: stableId('ynab-row\u0000$key\u0000$occurrence'));
       }(),
+  ];
+  // A split's id comes from its smallest part id, so it does not depend on
+  // the order the rows are in.
+  final firstPart = <String, String>{};
+  for (final t in withIds) {
+    final temporary = t.splitId;
+    if (temporary == null) continue;
+    final current = firstPart[temporary];
+    if (current == null || t.id.compareTo(current) < 0) {
+      firstPart[temporary] = t.id;
+    }
+  }
+  return [
+    for (final t in withIds)
+      t.splitId == null
+          ? t
+          : t.copyWith(
+              splitId: stableId('ynab-split\u0000${firstPart[t.splitId]}'),
+            ),
   ];
 }
 

@@ -42,7 +42,9 @@ class _ReconcileDialogState extends State<_ReconcileDialog> {
   @override
   Widget build(BuildContext context) {
     final statement = _statementCents;
-    final difference = statement == null ? null : statement - widget.clearedCents;
+    final difference = statement == null
+        ? null
+        : statement - widget.clearedCents;
     return AlertDialog(
       title: Text('Συμφωνία λογαριασμού: ${widget.account}'),
       content: SizedBox(
@@ -71,9 +73,7 @@ class _ReconcileDialogState extends State<_ReconcileDialog> {
               ),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Υπόλοιπο extrait',
-              ),
+              decoration: const InputDecoration(labelText: 'Υπόλοιπο extrait'),
             ),
             const SizedBox(height: 12),
             if (difference == null)
