@@ -2667,9 +2667,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
   }
 
-  List<_MobileEntry> get _mobileEntriesList => _memo('_mobileEntries', [
-    _filteredTransactions,
-  ], () => _mobileEntries(_filteredTransactions, _splitKeys));
+  bool _futureExpanded = false;
+
+  List<_MobileEntry> get _mobileEntriesList => _memo(
+    '_mobileEntries',
+    [_filteredTransactions, _futureExpanded, ..._dataDeps],
+    () => _mobileEntries(
+      _filteredTransactions,
+      _splitKeys,
+      futureExpanded: _futureExpanded,
+    ),
+  );
 
   /// The transaction list on a phone (see mobile.dart).
   List<Widget> _buildMobileTransactionSlivers() {
@@ -2762,6 +2770,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       SliverList.builder(
         itemCount: entries.length,
         itemBuilder: (context, index) => switch (entries[index]) {
+          final _MobileFutureHeader header => _MobileFutureHeaderRow(
+            header: header,
+            currency: _currency,
+            onTap: () => setState(() => _futureExpanded = !_futureExpanded),
+          ),
           final _MobileDayHeader header => _MobileDayHeaderRow(
             header: header,
             currency: _currency,

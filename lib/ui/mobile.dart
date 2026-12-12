@@ -16,6 +16,14 @@ class _MobileDayHeader extends _MobileEntry {
   final int netCents;
 }
 
+/// The collapsible tab that holds every future-dated transaction.
+class _MobileFutureHeader extends _MobileEntry {
+  const _MobileFutureHeader(this.count, this.netCents, this.expanded);
+  final int count;
+  final int netCents;
+  final bool expanded;
+}
+
 class _MobileTransactionEntry extends _MobileEntry {
   const _MobileTransactionEntry(this.transaction, [this.splitParts]);
   final Transaction transaction;
@@ -31,6 +39,30 @@ String? _splitKeyOf(Transaction transaction) => splitGroupKey(transaction);
 /// Groups [transactions] (any order) into day headers and entries, newest
 /// day first. Parts of a split (keys in [splitKeys]) become one entry.
 List<_MobileEntry> _mobileEntries(
+  List<Transaction> transactions,
+  Set<String> splitKeys, {
+  DateTime? today,
+  bool futureExpanded = false,
+}) {
+  final limit = DateUtils.dateOnly(today ?? DateTime.now());
+  bool isFuture(Transaction t) => DateUtils.dateOnly(t.date).isAfter(limit);
+  final future = [...transactions.where(isFuture)];
+  final past = [...transactions.where((t) => !isFuture(t))];
+  final pastEntries = _mobileDayEntries(past, splitKeys);
+  if (future.isEmpty) return pastEntries;
+  final futureEntries = _mobileDayEntries(future, splitKeys);
+  final count = futureEntries.whereType<_MobileTransactionEntry>().length;
+  final net = futureEntries
+      .whereType<_MobileTransactionEntry>()
+      .fold<int>(0, (sum, entry) => sum + entry.netCents);
+  return [
+    _MobileFutureHeader(count, net, futureExpanded),
+    if (futureExpanded) ...futureEntries,
+    ...pastEntries,
+  ];
+}
+
+List<_MobileEntry> _mobileDayEntries(
   List<Transaction> transactions,
   Set<String> splitKeys,
 ) {
@@ -71,6 +103,50 @@ List<_MobileEntry> _mobileEntries(
   }
   closeDay();
   return entries;
+}
+
+class _MobileFutureHeaderRow extends StatelessWidget {
+  const _MobileFutureHeaderRow({
+    required this.header,
+    required this.currency,
+    required this.onTap,
+  });
+  final _MobileFutureHeader header;
+  final NumberFormat currency;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        color: const Color(0xFFE2E8F0),
+        padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+        child: Row(
+          children: [
+            Icon(
+              header.expanded ? Icons.expand_less : Icons.expand_more,
+              color: const Color(0xFF486581),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Μελλοντικές συναλλαγές (${header.count})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF486581),
+                ),
+              ),
+            ),
+            Text(
+              currency.format(fromCents(header.netCents)),
+              style: TextStyle(color: Colors.blueGrey.shade500, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MobileDayHeaderRow extends StatelessWidget {

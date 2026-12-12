@@ -209,4 +209,17 @@ void main() {
     )).where((item) => !ids.contains(item.id)).toList();
     expect(copies.map((item) => item.outflowCents).toSet(), {3000, 2000});
   });
+
+  testWidgets('future transactions sit in a collapsed tab', (tester) async {
+    final future = DateTime.now().add(const Duration(days: 30));
+    await pumpPhone(tester, [
+      tx('Παρελθόν'),
+      tx('Μέλλον').copyWith(date: DateUtils.dateOnly(future)),
+    ]);
+    expect(find.textContaining('Μελλοντικές συναλλαγές (1)'), findsOneWidget);
+    expect(find.text('Μέλλον'), findsNothing);
+    await tester.tap(find.textContaining('Μελλοντικές συναλλαγές'));
+    await tester.pumpAndSettle();
+    expect(find.text('Μέλλον'), findsOneWidget);
+  });
 }
