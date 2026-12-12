@@ -1257,12 +1257,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     String accountsOf(List<Transaction> list) =>
         {for (final item in list) '«${item.account}»'}.join(', ');
     final text = [
-      baseText,
+      if (splitOthers.isEmpty) baseText,
       if (plainOthers.isNotEmpty)
         'Θα διαγραφεί και η αντίστοιχη γραμμή της μεταφοράς στον λογαριασμό '
             '${accountsOf(plainOthers)}.',
       if (splitOthers.isNotEmpty)
-        'Αυτή η συναλλαγή είναι μέρος μιας split συναλλαγής στον λογαριασμό '
+        'Δεν μπορεί να διαγραφεί αυτή η συναλλαγή από εδώ, γιατί είναι μέρος '
+            'μιας split συναλλαγής στον λογαριασμό '
             '${accountsOf(splitOthers)}. Αν θέλεις να τη διαγράψεις, '
             'μετάβαινε στον λογαριασμό που έχει ολόκληρη τη συναλλαγή και '
             'διέγραψέ την από εκεί.',
@@ -1271,7 +1272,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          groups.length > 1 ? 'Delete transactions?' : 'Delete transaction?',
+          splitOthers.isNotEmpty
+              ? 'Δεν μπορεί να διαγραφεί'
+              : groups.length > 1
+              ? 'Delete transactions?'
+              : 'Delete transaction?',
         ),
         content: Text(text),
         actions: [
