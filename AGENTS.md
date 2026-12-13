@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.7.3)
+## Current status (2026-12-13, v1.7.4)
 
 Done and in daily use on all three devices:
 
@@ -71,6 +71,8 @@ Done and in daily use on all three devices:
   act on the whole group.
 - v1.7.3: the phone clears a whole split from the list, and offers Enter
   Now and Make Repeating (long press on a row, or the split's sheet).
+- v1.7.4: Make Repeating keeps the original transaction (at the user's
+  request); it only adds the schedule.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

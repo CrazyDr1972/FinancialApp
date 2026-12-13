@@ -630,8 +630,8 @@ class _MakeRepeatingDialogState extends State<_MakeRepeatingDialog> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Η συναλλαγή γίνεται προγραμματισμένη και φεύγει από τη λίστα '
-            'μέχρι την καταχώρησή της.',
+            'Η συναλλαγή μένει όπως είναι. Η επανάληψη ξεκινά από την '
+            'ημερομηνία που διαλέγετε.',
             style: TextStyle(fontSize: 12, color: Colors.blueGrey.shade600),
           ),
         ],

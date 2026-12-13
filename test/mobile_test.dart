@@ -272,7 +272,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Αποθήκευση'));
     await tester.pumpAndSettle();
-    expect(await stored(tester), isEmpty);
+    // The transaction stays.
+    expect(await stored(tester), hasLength(2));
     final scheduled = (await tester.runAsync(
       FinanceRepository(db).loadScheduled,
     ))!;

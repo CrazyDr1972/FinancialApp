@@ -1563,9 +1563,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return null;
   }
 
-  /// Turns a transaction into a scheduled one (as YNAB's Make Repeating):
-  /// the real transaction, and a transfer's other side, are removed and the
-  /// schedule starts on the chosen date.
+  /// Schedules a repeat of a transaction (or of its whole split), starting on
+  /// the chosen date; the transaction itself stays as it is.
   Future<void> _makeRepeating(Transaction transaction) async {
     // The whole split, even when one of its parts was clicked.
     final key = _splitKeyOf(transaction);
@@ -1599,17 +1598,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           nextDate: DateUtils.dateOnly(result.date),
         ),
     ];
-    final removed = <Transaction>{
-      for (final part in parts) ...[part, ?_pairedOf(part)],
-    };
-    setState(() {
-      _mutateScheduled((list) => list.addAll(items));
-      _mutateTransactions((list) => list.removeWhere(removed.contains));
-      _selectedTransactions.removeAll(removed);
-    });
+    setState(() => _mutateScheduled((list) => list.addAll(items)));
     _showMessage(
-      'Η συναλλαγή έγινε προγραμματισμένη (${result.frequency.label}) από '
-      'τις ${_dateFormat.format(items.first.nextDate)}.',
+      'Προγραμματίστηκε επανάληψη (${result.frequency.label}) από τις '
+      '${_dateFormat.format(items.first.nextDate)}.',
     );
   }
 

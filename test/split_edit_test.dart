@@ -334,7 +334,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
     await tester.pumpAndSettle();
-    expect(await stored(tester), isEmpty);
+    final originals = {for (final item in await stored(tester)) item.id};
+    expect(originals, hasLength(2));
     final repository = FinanceRepository(db);
     var scheduled = (await tester.runAsync(repository.loadScheduled))!;
     expect(scheduled, hasLength(2));
@@ -348,7 +349,9 @@ void main() {
     final before = scheduled.first.nextDate;
     await tester.tap(find.text('Enter Now'));
     await tester.pumpAndSettle();
-    final entered = await stored(tester);
+    final entered = (await stored(
+      tester,
+    )).where((t) => !originals.contains(t.id)).toList();
     expect(entered.map((t) => t.outflowCents).toSet(), {600, 400});
     expect(entered.map((t) => t.splitId).toSet(), hasLength(1));
     expect(entered.first.splitId, isNotNull);
@@ -391,7 +394,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
     await tester.pumpAndSettle();
-    expect((await stored(tester)).map((t) => t.memo), ['άλλο']);
+    final originals = {for (final item in await stored(tester)) item.id};
+    expect(originals, hasLength(4));
 
     await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
@@ -399,7 +403,7 @@ void main() {
     await tester.pumpAndSettle();
     final entered = (await stored(
       tester,
-    )).where((t) => t.memo != 'άλλο').toList();
+    )).where((t) => !originals.contains(t.id)).toList();
     expect(entered, hasLength(3));
     final here = entered.where((t) => t.account == 'Πορτοφόλι').toList();
     expect(here.map((t) => t.splitId).toSet(), hasLength(1));
