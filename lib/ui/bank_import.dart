@@ -70,9 +70,10 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Payees the user chose now, by [bankMerchantKey].
   final _chosenPayees = <String, String>{};
 
-  /// The parts the user last gave a line of a marketplace, by payee; its
-  /// other lines that were not edited follow.
-  final _templates = <String, List<BankPart>>{};
+  /// The parts the user last gave a line of a marketplace, by payee and
+  /// plain or split. Its other lines of the same kind that were not edited
+  /// take the categories; no line changes between plain and split.
+  final _templates = <(String, bool), List<BankPart>>{};
 
   BankImportPlan _planFor(String account) => planBankImport(
     statement: widget.statement,
@@ -91,20 +92,22 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     if (edited != null) return edited;
     final chosen = _chosenPayees[bankMerchantKey(item.line.description)];
     final payee = chosen ?? item.rows.first.payee;
-    final template = _templates[payee];
-    if (template != null) {
-      return _BankDraft(payee, reshapeBankParts(item.line, template));
-    }
+    final parts = chosen == null
+        ? item.parts
+        : _plan.suggest(item.line, chosen);
+    final template = _templates[(payee, parts.length > 1)];
     return _BankDraft(
       payee,
-      chosen == null ? item.parts : _plan.suggest(item.line, chosen),
+      template == null ? parts : reshapeBankParts(item.line, template),
     );
   }
 
   /// Keeps what the user made of a line.
   void _keep(PlannedBankLine item, _BankDraft draft) {
     _edited[item.line.reference] = draft;
-    if (isMarketplace(draft.payee)) _templates[draft.payee] = draft.parts;
+    if (isMarketplace(draft.payee)) {
+      _templates[(draft.payee, draft.isSplit)] = draft.parts;
+    }
   }
 
   /// Remembers [payee] for the merchant of [item] and applies it to the
@@ -113,7 +116,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     final key = bankMerchantKey(item.line.description);
     _chosenPayees[key] = payee;
     for (final other in _plan.fresh) {
-      if (bankMerchantKey(other.line.description) == key) {
+      // Lines already under this payee keep what the user made of them.
+      if (bankMerchantKey(other.line.description) == key &&
+          _edited[other.line.reference]?.payee != payee) {
         _edited.remove(other.line.reference);
       }
     }

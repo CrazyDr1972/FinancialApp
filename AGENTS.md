@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.6.2)
+## Current status (2026-12-13, v1.6.3)
 
 Done and in daily use on all three devices:
 
@@ -60,7 +60,8 @@ Done and in daily use on all three devices:
   computer; payee corrections on rows found by bank reference also count).
   Skroutz, Wolt and e-Food (v1.6.1): no old memos (empty memo -> name +
   total), categories from the latest one on the account and then from what
-  the user set on another line of the preview, splits shared out equally.
+  the user set on another line of the preview (same kind only: a line never
+  changes between plain and split by itself), splits shared out equally.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
