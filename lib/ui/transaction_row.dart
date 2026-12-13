@@ -204,9 +204,8 @@ class _TransactionDisplayRow {
                 : Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: _CellText(
                           isChild ? '' : dateFormat.format(transaction.date),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (repeatLabel != null) ...[
@@ -288,14 +287,13 @@ class _TransactionDisplayRow {
                     // Focus the edited row so Enter/Esc work right away.
                     autofocus: !isChild,
                   )
-                : Text(
+                : _CellText(
                     mergedWith != null
                         ? '${transferTargetOf(transaction.payee)} ⟷ '
                               '${transferTargetOf(mergedWith!.payee)}'
                         : transaction.payee.isEmpty
                         ? 'Χωρίς όνομα'
                         : transaction.payee,
-                    overflow: TextOverflow.ellipsis,
                   ),
           ),
         ),
@@ -399,9 +397,7 @@ class _TransactionDisplayRow {
                             size: 18,
                           ),
                         ),
-                      Expanded(
-                        child: Text(category, overflow: TextOverflow.ellipsis),
-                      ),
+                      Expanded(child: _CellText(category)),
                     ],
                   ),
           ),
@@ -414,10 +410,7 @@ class _TransactionDisplayRow {
                     transaction.memo,
                     (value) => onEditChanged(transaction.copyWith(memo: value)),
                   )
-                : Text(
-                    _displaySplitMemo(transaction.memo),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                : _CellText(_displaySplitMemo(transaction.memo)),
           ),
         ),
         DataCell(

@@ -567,3 +567,33 @@ class _DuplicateAmountDialogState extends State<_DuplicateAmountDialog> {
     ],
   );
 }
+
+/// One line of a grid cell; when it does not fit, hovering shows it whole.
+class _CellText extends StatelessWidget {
+  const _CellText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final label = Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: constraints.maxWidth);
+      final hidden = painter.didExceedMaxLines;
+      painter.dispose();
+      return hidden
+          ? Tooltip(
+              message: text,
+              waitDuration: const Duration(milliseconds: 300),
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: label,
+            )
+          : label;
+    },
+  );
+}
