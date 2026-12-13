@@ -166,20 +166,6 @@ List<Transaction> buildBankRows({
   required Set<String> accounts,
 }) {
   final splitId = parts.length > 1 ? newId() : null;
-  final merchant = parts
-      .map((part) => part.payee)
-      .where((payee) => transferTargetOf(payee) == null)
-      .firstOrNull;
-  String memoOf(BankPart part) {
-    if (splitId == null) return part.memo;
-    final memo =
-        part.memo.isEmpty && merchant != null && _hasPlainMemo(merchant)
-        ? merchant
-        : part.memo;
-    // Each part of a split carries the split's total in its memo.
-    return memoWithTotal(memo, fromCents(line.cents));
-  }
-
   final rows = <Transaction>[];
   final otherSides = <Transaction>[];
   for (final part in parts) {
@@ -199,7 +185,7 @@ List<Transaction> buildBankRows({
           ? _noCategory
           : part.category,
       categoryGroup: part.categoryGroup,
-      memo: memoOf(part),
+      memo: bankMemo(line, parts, part),
       outflowCents: part.cents > 0 ? part.cents : 0,
       inflowCents: part.cents < 0 ? -part.cents : 0,
       cleared: 'Uncleared',
@@ -247,11 +233,48 @@ String _memoFor(String memo, BankLine line) {
 String bankMerchantKey(String description) => _key(bankPayeeName(description));
 
 /// Marketplaces: what was bought differs every time, so the memos of earlier
-/// purchases are not copied; the merchant's name is enough.
-const _plainMemoMerchants = ['skroutz', 'wolt', 'efood'];
+/// purchases are not copied (the merchant and total are enough), a split is
+/// shared out equally, and the categories are those used last.
+const _marketplaces = ['skroutz', 'wolt', 'efood'];
 
-bool _hasPlainMemo(String payee) =>
-    _plainMemoMerchants.any(_key(payee).contains);
+bool isMarketplace(String payee) => _marketplaces.any(_key(payee).contains);
+
+/// The parts for [line] categorised like [template] (an earlier transaction
+/// of a marketplace, or another line of this import): the amount shared out
+/// equally, the memos left to the default.
+List<BankPart> reshapeBankParts(BankLine line, List<BankPart> template) {
+  final amounts = allocateCents(line.cents, [for (final _ in template) 1]);
+  return [
+    for (var i = 0; i < template.length; i++)
+      BankPart(
+        payee: template[i].payee,
+        category: template[i].category,
+        categoryGroup: template[i].categoryGroup,
+        memo: _memoFor('', line),
+        cents: amounts[i],
+      ),
+  ];
+}
+
+/// The memo [part] (one of [parts]) is entered with. A marketplace's memo
+/// with nothing but the instalment note gets the merchant and the total; the
+/// parts of any split carry the split's total.
+String bankMemo(BankLine line, List<BankPart> parts, BankPart part) {
+  final merchant = parts
+      .map((p) => p.payee)
+      .where((payee) => transferTargetOf(payee) == null)
+      .firstOrNull;
+  final total = fromCents(line.cents);
+  if (merchant != null &&
+      isMarketplace(merchant) &&
+      part.memo.replaceAll(_installmentNote, '').trim().isEmpty) {
+    return memoWithTotal(
+      part.memo.isEmpty ? merchant : '${part.memo} - $merchant',
+      total,
+    );
+  }
+  return parts.length > 1 ? memoWithTotal(part.memo, total) : part.memo;
+}
 
 /// What the import would do with one bank line.
 class PlannedBankLine {
@@ -474,9 +497,10 @@ BankImportPlan planBankImport({
   final accounts = {for (final t in existing) t.account};
 
   /// The latest charge paid (wholly or partly) to [payee].
-  List<Transaction>? latestCharge(String payee) {
+  List<Transaction>? latestCharge(String payee, {String? only}) {
     List<Transaction>? latest;
     for (final parts in allUnits.values) {
+      if (only != null && parts.first.account != only) continue;
       if (!parts.any((t) => t.payee == payee)) continue;
       if (parts.fold<int>(0, (sum, t) => sum + t.netCents) >= 0) continue;
       if (latest == null ||
@@ -490,6 +514,20 @@ BankImportPlan planBankImport({
   }
 
   List<BankPart> suggest(BankLine line, String payee) {
+    if (isMarketplace(payee)) {
+      final last = latestCharge(payee, only: account) ?? latestCharge(payee);
+      if (last != null) {
+        return reshapeBankParts(line, [
+          for (final t in last)
+            BankPart(
+              payee: t.payee,
+              category: t.category,
+              categoryGroup: t.categoryGroup,
+              cents: 0,
+            ),
+        ]);
+      }
+    }
     final last = latestCharge(payee);
     if (last != null && last.length > 1) {
       // The same split, shared out in the same proportions.
@@ -502,7 +540,7 @@ BankImportPlan planBankImport({
             payee: last[i].payee,
             category: last[i].category,
             categoryGroup: last[i].categoryGroup,
-            memo: _memoFor(_hasPlainMemo(payee) ? payee : last[i].memo, line),
+            memo: _memoFor(last[i].memo, line),
             cents: amounts[i],
           ),
       ];

@@ -277,6 +277,47 @@ void main() {
     expect(corrected.referencePayees, {'wolt': 'Food'});
   });
 
+  test('a marketplace copies the latest categories, equal amounts', () {
+    final statement = parsePiraeusCardStatement(text);
+    Transaction part(int cents, String category) => _t(
+      'Card',
+      DateTime(2026, 5, 1),
+      'Wolt',
+      out: cents,
+      category: category,
+    ).copyWith(splitId: 'old', memo: 'pizza');
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        part(900, 'A'),
+        part(100, 'B'),
+        // Newer, but on another account.
+        _t('Other', DateTime(2026, 6, 1), 'Wolt', out: 100, category: 'C'),
+      ],
+    );
+    final line = plan.fresh.firstWhere((l) => l.line.reference == '1');
+    expect(line.parts.map((p) => p.category), ['A', 'B']);
+    expect(line.parts.map((p) => p.cents), [415, 415]);
+  });
+
+  test('a plain marketplace line names the merchant and total', () {
+    final statement = parsePiraeusCardStatement(text);
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        _t('Card', DateTime(2026, 5, 1), 'Wolt', out: 100, category: 'A'),
+      ],
+    );
+    final row = plan.fresh
+        .firstWhere((l) => l.line.reference == '1')
+        .rows
+        .single;
+    expect(row.category, 'A');
+    expect(row.memo, 'Wolt - ΣΥΝΟΛΟ: 8,30');
+  });
+
   test('a marketplace split does not copy the old memos', () {
     final statement = parsePiraeusCardStatement(text);
     Transaction part(String payee, String memo) => _t(

@@ -70,6 +70,10 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Payees the user chose now, by [bankMerchantKey].
   final _chosenPayees = <String, String>{};
 
+  /// The parts the user last gave a line of a marketplace, by payee; its
+  /// other lines that were not edited follow.
+  final _templates = <String, List<BankPart>>{};
+
   BankImportPlan _planFor(String account) => planBankImport(
     statement: widget.statement,
     account: account,
@@ -85,11 +89,22 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   _BankDraft _draftOf(PlannedBankLine item) {
     final edited = _edited[item.line.reference];
     if (edited != null) return edited;
-    final payee = _chosenPayees[bankMerchantKey(item.line.description)];
-    if (payee == null) {
-      return _BankDraft(item.rows.first.payee, item.parts);
+    final chosen = _chosenPayees[bankMerchantKey(item.line.description)];
+    final payee = chosen ?? item.rows.first.payee;
+    final template = _templates[payee];
+    if (template != null) {
+      return _BankDraft(payee, reshapeBankParts(item.line, template));
     }
-    return _BankDraft(payee, _plan.suggest(item.line, payee));
+    return _BankDraft(
+      payee,
+      chosen == null ? item.parts : _plan.suggest(item.line, chosen),
+    );
+  }
+
+  /// Keeps what the user made of a line.
+  void _keep(PlannedBankLine item, _BankDraft draft) {
+    _edited[item.line.reference] = draft;
+    if (isMarketplace(draft.payee)) _templates[draft.payee] = draft.parts;
   }
 
   /// Remembers [payee] for the merchant of [item] and applies it to the
@@ -139,7 +154,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     if (result == null || !mounted) return;
     setState(() {
       if (result.payee != draft.payee) _rememberPayee(item, result.payee);
-      _edited[item.line.reference] = result;
+      _keep(item, result);
       _unchecked.remove(item.line.reference);
     });
   }
@@ -150,32 +165,34 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     if (!split) {
       final first = draft.parts.first;
       setState(
-        () => _edited[item.line.reference] = _BankDraft(draft.payee, [
-          BankPart(
-            payee: draft.payee,
-            category: first.category,
-            categoryGroup: first.categoryGroup,
-            memo: first.memo,
-            cents: item.line.cents,
-          ),
-        ]),
+        () => _keep(
+          item,
+          _BankDraft(draft.payee, [
+            BankPart(
+              payee: draft.payee,
+              category: first.category,
+              categoryGroup: first.categoryGroup,
+              memo: first.memo,
+              cents: item.line.cents,
+            ),
+          ]),
+        ),
       );
       return;
     }
     final suggested = _plan.suggest(item.line, draft.payee);
     if (suggested.length > 1) {
-      setState(
-        () => _edited[item.line.reference] = _BankDraft(draft.payee, suggested),
-      );
+      setState(() => _keep(item, _BankDraft(draft.payee, suggested)));
       return;
     }
     // Nothing to copy: the user fills in a second part.
+    final parts = [...draft.parts, BankPart(payee: draft.payee, cents: 0)];
     _edit(
       item,
-      _BankDraft(draft.payee, [
-        ...draft.parts,
-        BankPart(payee: draft.payee, cents: 0),
-      ]),
+      _BankDraft(
+        draft.payee,
+        isMarketplace(draft.payee) ? reshapeBankParts(item.line, parts) : parts,
+      ),
     );
   }
 
@@ -220,9 +237,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                     part.payee != draft.payee)
                   part.payee,
                 if (_partLabel(part).isNotEmpty) _partLabel(part),
-                if (!draft.isSplit && part.memo.isNotEmpty) part.memo,
-                if (draft.isSplit && part.memo.isNotEmpty)
-                  memoWithTotal(part.memo, fromCents(item.line.cents)),
+                if (bankMemo(item.line, draft.parts, part).isNotEmpty)
+                  bankMemo(item.line, draft.parts, part),
                 if (draft.isSplit)
                   widget.currency.format(fromCents(part.cents)),
               ].join(' · '),
@@ -341,6 +357,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                       _unchecked.clear();
                       _edited.clear();
                       _chosenPayees.clear();
+                      _templates.clear();
                     });
                   },
                 ),

@@ -147,6 +147,9 @@ class _BankLineDialogState extends State<_BankLineDialog> {
   late final _payee = TextEditingController(text: widget.initial.payee);
   final _payeeFocus = FocusNode();
   late String _lastPayee = widget.initial.payee;
+
+  /// The split's memo, written into every part.
+  final _memo = TextEditingController();
   late final List<_BankPartFields> _parts = [
     for (final part in widget.initial.parts) _BankPartFields(part),
   ];
@@ -174,6 +177,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
   void dispose() {
     _payee.dispose();
     _payeeFocus.dispose();
+    _memo.dispose();
     for (final part in [..._parts, ..._removed]) {
       part.dispose();
     }
@@ -221,6 +225,17 @@ class _BankLineDialogState extends State<_BankLineDialog> {
     _payeeChanged();
   }
 
+  /// A marketplace's split starts shared out equally.
+  void _shareEqually() {
+    if (!isMarketplace(_lastPayee)) return;
+    final amounts = allocateCents(widget.line.cents, [
+      for (final _ in _parts) 1,
+    ]);
+    for (var i = 0; i < _parts.length; i++) {
+      _parts[i].amount.text = _formatAmountInput(fromCents(amounts[i]));
+    }
+  }
+
   void _setSplit(bool split) {
     setState(() {
       _error = null;
@@ -230,6 +245,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
           _replaceParts(suggested);
         } else {
           _parts.add(_BankPartFields(BankPart(payee: _lastPayee, cents: 0)));
+          _shareEqually();
         }
       } else {
         _removed.addAll(_parts.skip(1));
@@ -242,11 +258,14 @@ class _BankLineDialogState extends State<_BankLineDialog> {
   }
 
   void _addPart() {
-    setState(
-      () => _parts.add(
-        _BankPartFields(BankPart(payee: _lastPayee, cents: _remaining)),
-      ),
-    );
+    setState(() {
+      _parts.add(
+        _BankPartFields(
+          BankPart(payee: _lastPayee, cents: _remaining, memo: _memo.text),
+        ),
+      );
+      _shareEqually();
+    });
   }
 
   void _removePart(_BankPartFields part) {
@@ -413,6 +432,21 @@ class _BankLineDialogState extends State<_BankLineDialog> {
                 ),
               ],
             ),
+            if (_split) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _memo,
+                onChanged: (value) {
+                  for (final part in _parts) {
+                    part.memo.text = value;
+                  }
+                },
+                decoration: const InputDecoration(
+                  labelText: 'Σημείωση για όλα τα μέρη',
+                  isDense: true,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             for (final part in _parts) _buildPart(part),
             if (_split)
