@@ -19,6 +19,8 @@ class _BankPartFields {
             : '${part.categoryGroup}: ${part.category}',
       ),
       memo = TextEditingController(text: part.memo),
+      written = part.memo,
+      shown = part.memo,
       amount = TextEditingController(
         text: part.cents == 0 ? '' : _formatAmountInput(fromCents(part.cents)),
       );
@@ -29,6 +31,15 @@ class _BankPartFields {
   final TextEditingController amount;
   final payeeFocus = FocusNode();
   final categoryFocus = FocusNode();
+
+  /// The part's own memo, and the one the field was filled with (what would
+  /// be entered); a field left as filled keeps [written], so that the default
+  /// still follows the merchant and the split.
+  final String written;
+  String shown;
+
+  String get typedMemo =>
+      memo.text.trim() == shown.trim() ? written : memo.text.trim();
 
   /// The typed amount in cents (0 when empty, null when not a number).
   int? get cents {
@@ -165,9 +176,29 @@ class _BankLineDialogState extends State<_BankLineDialog> {
       widget.line.cents -
       _parts.fold<int>(0, (sum, part) => sum + (part.cents ?? 0));
 
+  /// Fills the memo fields the user has not changed with what will be
+  /// entered. Call after the parts or a merchant change.
+  void _refreshMemos() {
+    final parts = [
+      for (final fields in _parts)
+        BankPart(
+          payee: _split ? fields.payee.text.trim() : _lastPayee,
+          memo: fields.written,
+          cents: fields.cents ?? 0,
+        ),
+    ];
+    for (var i = 0; i < _parts.length; i++) {
+      final fields = _parts[i];
+      final next = bankMemo(widget.line, parts, parts[i]);
+      if (fields.memo.text == fields.shown) fields.memo.text = next;
+      fields.shown = next;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _refreshMemos();
     _payeeFocus.addListener(() {
       if (!_payeeFocus.hasFocus) _payeeChanged();
     });
@@ -211,6 +242,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
       } else {
         _renameParts(payee);
       }
+      _refreshMemos();
     });
   }
 
@@ -254,6 +286,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
           fromCents(widget.line.cents),
         );
       }
+      _refreshMemos();
     });
   }
 
@@ -265,6 +298,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
         ),
       );
       _shareEqually();
+      _refreshMemos();
     });
   }
 
@@ -277,6 +311,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
           fromCents(widget.line.cents),
         );
       }
+      _refreshMemos();
     });
   }
 
@@ -311,7 +346,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
           category: separator < 0
               ? label
               : label.substring(separator + 1).trim(),
-          memo: fields.memo.text.trim(),
+          memo: fields.typedMemo,
         ),
       );
     }
@@ -438,7 +473,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
                 controller: _memo,
                 onChanged: (value) {
                   for (final part in _parts) {
-                    part.memo.text = value;
+                    part.memo.text = value.isEmpty ? part.shown : value;
                   }
                 },
                 decoration: const InputDecoration(
