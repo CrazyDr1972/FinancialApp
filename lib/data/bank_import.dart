@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import '../models/ids.dart';
+import '../models/installments.dart';
 import '../models/memo_total.dart';
 import '../models/money.dart';
 import '../models/split_groups.dart';
@@ -41,6 +44,15 @@ class BankLine {
   /// The date the line is entered under: an instalment is entered on the
   /// day it is charged, anything else on the day of the purchase.
   DateTime get date => installment == null ? transactionDate : valueDate;
+
+  /// The same for every instalment of one purchase; null for other lines.
+  String? get series => installment == null
+      ? null
+      : '${transactionDate.toIso8601String()}|'
+            '${bankMerchantKey(description)}|$installmentCount';
+
+  /// The total of the purchase, when every instalment is like this one.
+  int get estimatedTotalCents => cents * (installmentCount ?? 1);
 }
 
 class BankStatement {
@@ -159,60 +171,61 @@ const _noCategory = 'Category not needed';
 /// The rows for the charge [line] on [account], made of [parts]: a plain
 /// transaction for one part, a split for more. A part paid to another of
 /// [accounts] (`Transfer : X`) also gets the other side of the transfer.
+///
+/// For an instalment, [following] are the numbers of the later ones to make
+/// too, and [totalCents] the total of the purchase: what the earlier ones
+/// leave of it is shared among the later ones.
 List<Transaction> buildBankRows({
   required BankLine line,
   required String account,
   required List<BankPart> parts,
   required Set<String> accounts,
+  int? totalCents,
+  List<int> following = const [],
 }) {
   final splitId = parts.length > 1 ? newId() : null;
-  final rows = <Transaction>[];
-  final otherSides = <Transaction>[];
-  for (final part in parts) {
-    final target = transferTargetOf(part.payee);
-    final isTransfer =
-        target != null &&
-        target != account &&
-        accounts.contains(target) &&
-        part.cents != 0;
-    final link = isTransfer ? newId() : null;
-    final row = Transaction(
-      account: account,
-      flag: 'Red',
-      date: line.date,
-      payee: part.payee,
-      category: isTransfer && part.category.isEmpty
-          ? _noCategory
-          : part.category,
-      categoryGroup: part.categoryGroup,
-      memo: bankMemo(line, parts, part),
-      outflowCents: part.cents > 0 ? part.cents : 0,
-      inflowCents: part.cents < 0 ? -part.cents : 0,
-      cleared: 'Uncleared',
-      splitId: splitId,
-      transferLinkId: link,
-      bankRef: line.reference,
-    );
-    rows.add(row);
-    if (isTransfer) {
-      otherSides.add(
-        Transaction(
-          account: target,
-          flag: 'Red',
-          date: line.date,
-          payee: 'Transfer: $account',
-          category: _noCategory,
-          categoryGroup: '',
-          memo: row.memo,
-          outflowCents: row.inflowCents,
-          inflowCents: row.outflowCents,
-          cleared: 'Uncleared',
-          transferLinkId: link,
+  final rows = [
+    for (final part in parts)
+      Transaction(
+        account: account,
+        flag: 'Red',
+        date: line.date,
+        payee: part.payee,
+        category: part.category.isEmpty && transferTargetOf(part.payee) != null
+            ? _noCategory
+            : part.category,
+        categoryGroup: part.categoryGroup,
+        memo: bankMemo(line, parts, part, totalCents: totalCents),
+        outflowCents: part.cents > 0 ? part.cents : 0,
+        inflowCents: part.cents < 0 ? -part.cents : 0,
+        cleared: 'Uncleared',
+        splitId: splitId,
+        bankRef: line.reference,
+      ),
+  ];
+  final result = withOtherSides(rows, accounts);
+  if (following.isEmpty) return result;
+
+  final number = line.installment!;
+  final count = line.installmentCount!;
+  final left = (totalCents ?? line.estimatedTotalCents) - line.cents * number;
+  final amounts = left >= count - number
+      ? evenCents(left, count - number)
+      : [for (var n = number; n < count; n++) line.cents];
+  return [
+    ...result,
+    for (final n in following)
+      ...withOtherSides(
+        installmentRows(
+          template: rows,
+          number: n,
+          count: count,
+          date: installmentDate(line.date, n - number),
+          cents: amounts[n - number - 1],
         ),
-      );
-    }
-  }
-  return [...rows, ...otherSides];
+        accounts,
+      ),
+  ];
 }
 
 final _installmentNote = RegExp(r'\s*-?\s*Δόση \d+/\d+');
@@ -261,22 +274,33 @@ List<BankPart> reshapeBankParts(BankLine line, List<BankPart> template) {
 
 /// The memo [part] (one of [parts]) is entered with. A marketplace's memo
 /// with nothing but the instalment note gets the merchant and the total; the
-/// parts of any split carry the split's total.
-String bankMemo(BankLine line, List<BankPart> parts, BankPart part) {
+/// parts of any split carry the total. An instalment says which it is and the
+/// total of the purchase ([totalCents], else estimated).
+String bankMemo(
+  BankLine line,
+  List<BankPart> parts,
+  BankPart part, {
+  int? totalCents,
+}) {
   final merchant = parts
       .map((p) => p.payee)
       .where((payee) => transferTargetOf(payee) == null)
       .firstOrNull;
-  final total = fromCents(line.cents);
-  if (merchant != null &&
+  final bare =
+      merchant != null &&
       isMarketplace(merchant) &&
-      part.memo.replaceAll(_installmentNote, '').trim().isEmpty) {
-    return memoWithTotal(
-      part.memo.isEmpty ? merchant : '${part.memo} - $merchant',
-      total,
-    );
+      part.memo.replaceAll(_installmentNote, '').trim().isEmpty;
+  var memo = part.memo;
+  if (bare) memo = memo.isEmpty ? merchant : '$memo - $merchant';
+  final installment = line.installment;
+  if (installment != null) {
+    memo = withInstallmentNote(memo, installment, line.installmentCount!);
   }
-  return parts.length > 1 ? memoWithTotal(part.memo, total) : part.memo;
+  if (!bare && installment == null && parts.length == 1) return memo;
+  final total = installment == null
+      ? line.cents
+      : totalCents ?? line.estimatedTotalCents;
+  return memoWithTotal(memo, fromCents(total));
 }
 
 /// What the import would do with one bank line.
@@ -287,7 +311,17 @@ class PlannedBankLine {
     this.matched,
     this.matchedBy,
     this.parts = const [],
+    this.following = const [],
+    this.fullCharge,
   });
+
+  /// For a new instalment, the numbers of the later ones that are neither in
+  /// the file nor in the register.
+  final List<int> following;
+
+  /// A transaction with the whole amount of a new instalment's purchase, if
+  /// one is already entered.
+  final Transaction? fullCharge;
 
   final BankLine line;
 
@@ -301,15 +335,24 @@ class PlannedBankLine {
   /// The existing row this line is the same as, if any.
   final Transaction? matched;
 
-  /// `reference` when found by its bank reference, `amount` when by amount
-  /// and date.
+  /// `reference` when found by its bank reference, `installment` when it is
+  /// an instalment made ahead, `amount` when by amount and date.
   final String? matchedBy;
 
   bool get isNew => matched == null;
 }
 
 class BankImportPlan {
-  BankImportPlan(this.lines, this.suggest, this.referencePayees);
+  BankImportPlan(
+    this.lines,
+    this.suggest,
+    this.referencePayees, {
+    this.installmentUpdates = const [],
+  });
+
+  /// Rows made ahead for instalments that the file now has, with the bank's
+  /// amount, date and reference.
+  final List<Transaction> installmentUpdates;
 
   /// The payee the register has now for merchants whose earlier lines are
   /// found by their bank reference (so it includes later corrections), by
@@ -324,9 +367,11 @@ class BankImportPlan {
   Iterable<PlannedBankLine> get fresh => lines.where((l) => l.isNew);
   Iterable<PlannedBankLine> get known => lines.where((l) => !l.isNew);
 
-  /// Existing rows that matched by amount and date and now get the bank's
-  /// reference, so later imports find them exactly.
+  /// Existing rows to change: those that matched by amount and date get the
+  /// bank's reference, so later imports find them exactly, and instalments
+  /// made ahead get what the bank charged.
   List<Transaction> get stamped => [
+    ...installmentUpdates,
     for (final l in known)
       if (l.matchedBy == 'amount')
         l.matched!.copyWith(bankRef: l.line.reference),
@@ -369,8 +414,60 @@ BankImportPlan planBankImport({
     }
   }
 
-  // 2. Rows from before (e.g. YNAB): same amount, near the same date.
   int gap(DateTime a, DateTime b) => a.difference(b).inDays.abs();
+  int netOf(List<Transaction> parts) =>
+      parts.fold<int>(0, (sum, t) => sum + t.netCents);
+  bool near(int a, int b) => (a - b).abs() <= math.max(100, b.abs() ~/ 20);
+  ({int number, int count})? noteOf(List<Transaction> parts) =>
+      parts.map((t) => installmentOf(t.memo)).nonNulls.firstOrNull;
+
+  // 2. Instalments made ahead: the same number, around the same date and
+  // amount. They take the bank's amount and date.
+  final updates = <Transaction>[];
+  for (final line in statement.lines) {
+    if (line.installment == null || matches.containsKey(line.reference)) {
+      continue;
+    }
+    final note = (number: line.installment!, count: line.installmentCount!);
+    List<Transaction>? best;
+    for (final entry in units.entries) {
+      final parts = entry.value;
+      if (used.contains(entry.key) ||
+          parts.any((t) => t.bankRef != null) ||
+          noteOf(parts) != note ||
+          gap(parts.first.date, line.date) > 20 ||
+          !near(-netOf(parts), line.cents)) {
+        continue;
+      }
+      if (best == null ||
+          (netOf(parts) + line.cents).abs() <
+              (netOf(best) + line.cents).abs()) {
+        best = parts;
+      }
+    }
+    if (best == null) continue;
+    used.add(unitOf(best.first));
+    matches[line.reference] = (best.first, 'installment');
+    for (final part in withTotalCents(best, line.cents)) {
+      updates.add(part.copyWith(date: line.date, bankRef: line.reference));
+      for (final other in existing) {
+        if (part.transferLinkId == null ||
+            other.transferLinkId != part.transferLinkId ||
+            other.id == part.id) {
+          continue;
+        }
+        updates.add(
+          other.copyWith(
+            date: line.date,
+            outflowCents: part.inflowCents,
+            inflowCents: part.outflowCents,
+          ),
+        );
+      }
+    }
+  }
+
+  // 3. Rows from before (e.g. YNAB): same amount, near the same date.
   final ordered = [...statement.lines]
     ..sort((a, b) => a.date.compareTo(b.date));
   for (final line in ordered) {
@@ -380,6 +477,13 @@ BankImportPlan planBankImport({
     for (final entry in units.entries) {
       final parts = entry.value;
       if (used.contains(entry.key) || parts.any((t) => t.bankRef != null)) {
+        continue;
+      }
+      // Never a different instalment.
+      final note = noteOf(parts);
+      if (line.installment != null &&
+          note != null &&
+          note.number != line.installment) {
         continue;
       }
       final net = parts.fold<int>(0, (sum, t) => sum + t.netCents);
@@ -589,6 +693,51 @@ BankImportPlan planBankImport({
     }
   });
 
+  // The last instalment the file has of each purchase makes the later ones.
+  final lastOfSeries = <String, BankLine>{};
+  for (final line in statement.lines) {
+    final series = line.series;
+    if (series == null) continue;
+    final seen = lastOfSeries[series];
+    if (seen == null || line.installment! > seen.installment!) {
+      lastOfSeries[series] = line;
+    }
+  }
+  List<int> followingOf(BankLine line) {
+    if (lastOfSeries[line.series] != line) return const [];
+    final count = line.installmentCount!;
+    return [
+      for (var n = line.installment! + 1; n <= count; n++)
+        if (!units.values.any(
+          (parts) =>
+              noteOf(parts) == (number: n, count: count) &&
+              gap(
+                    parts.first.date,
+                    installmentDate(line.date, n - line.installment!),
+                  ) <=
+                  20 &&
+              near(-netOf(parts), line.cents),
+        ))
+          n,
+    ];
+  }
+
+  Transaction? fullChargeOf(BankLine line) {
+    if (line.installment == null) return null;
+    final total = line.estimatedTotalCents;
+    for (final entry in units.entries) {
+      final parts = entry.value;
+      if (!used.contains(entry.key) &&
+          noteOf(parts) == null &&
+          (-netOf(parts) - total).abs() <=
+              math.max(100, line.installmentCount! * 5) &&
+          gap(parts.first.date, line.transactionDate) <= 5) {
+        return parts.first;
+      }
+    }
+    return null;
+  }
+
   final planned = <PlannedBankLine>[];
   final usedOther = <String>{};
   for (final line in statement.lines) {
@@ -667,6 +816,8 @@ BankImportPlan planBankImport({
         PlannedBankLine(
           line: line,
           parts: parts,
+          following: followingOf(line),
+          fullCharge: fullChargeOf(line),
           rows: buildBankRows(
             line: line,
             account: account,
@@ -682,5 +833,5 @@ BankImportPlan planBankImport({
   return BankImportPlan(planned, suggest, {
     for (final entry in learned.entries)
       if (entry.value.byReference) entry.key: entry.value.payee,
-  });
+  }, installmentUpdates: updates);
 }

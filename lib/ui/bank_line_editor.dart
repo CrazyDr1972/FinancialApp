@@ -3,7 +3,17 @@ part of '../main.dart';
 /// What will be entered for one bank line: the merchant and the parts (one
 /// for a plain transaction).
 class _BankDraft {
-  const _BankDraft(this.payee, this.parts);
+  const _BankDraft(
+    this.payee,
+    this.parts, {
+    this.totalCents,
+    this.createFollowing = true,
+  });
+
+  /// What the editor says about instalments: the total of the purchase and
+  /// whether to make the later ones.
+  final int? totalCents;
+  final bool createFollowing;
   final String payee;
   final List<BankPart> parts;
   bool get isSplit => parts.length > 1;
@@ -140,7 +150,14 @@ class _BankLineDialog extends StatefulWidget {
     required this.categories,
     required this.currency,
     required this.dateFormat,
+    required this.totalCents,
+    required this.following,
+    required this.createFollowing,
   });
+
+  final int totalCents;
+  final List<int> following;
+  final bool createFollowing;
 
   final BankLine line;
   final _BankDraft initial;
@@ -162,6 +179,17 @@ class _BankLineDialogState extends State<_BankLineDialog> {
 
   /// The split's memo, written into every part.
   final _memo = TextEditingController();
+
+  late final _total = TextEditingController(
+    text: _formatAmountInput(fromCents(widget.totalCents)),
+  );
+  late bool _createFollowing = widget.createFollowing;
+
+  int? get _totalCents {
+    final parsed = _parseAmountInput(_total.text);
+    return parsed == null ? null : toCents(parsed);
+  }
+
   late final List<_BankPartFields> _parts = [
     for (final part in widget.initial.parts) _BankPartFields(part),
   ];
@@ -190,7 +218,12 @@ class _BankLineDialogState extends State<_BankLineDialog> {
     ];
     for (var i = 0; i < _parts.length; i++) {
       final fields = _parts[i];
-      final next = bankMemo(widget.line, parts, parts[i]);
+      final next = bankMemo(
+        widget.line,
+        parts,
+        parts[i],
+        totalCents: _totalCents,
+      );
       if (fields.memo.text == fields.shown) fields.memo.text = next;
       fields.shown = next;
     }
@@ -210,6 +243,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
     _payee.dispose();
     _payeeFocus.dispose();
     _memo.dispose();
+    _total.dispose();
     for (final part in [..._parts, ..._removed]) {
       part.dispose();
     }
@@ -329,6 +363,12 @@ class _BankLineDialogState extends State<_BankLineDialog> {
       return;
     }
     if (payee != _lastPayee) _renameParts(payee);
+    final total = widget.line.installment == null ? null : _totalCents;
+    if (widget.line.installment != null &&
+        (total == null || total < widget.line.cents)) {
+      setState(() => _error = 'Συμπληρώστε το σύνολο της αγοράς.');
+      return;
+    }
     final parts = <BankPart>[];
     for (final fields in _parts) {
       final label = fields.category.text.trim();
@@ -363,7 +403,15 @@ class _BankLineDialogState extends State<_BankLineDialog> {
       );
       return;
     }
-    Navigator.pop(context, _BankDraft(payee, parts));
+    Navigator.pop(
+      context,
+      _BankDraft(
+        payee,
+        parts,
+        totalCents: total,
+        createFollowing: _createFollowing,
+      ),
+    );
   }
 
   Widget _buildPart(_BankPartFields part) => Padding(
@@ -487,6 +535,43 @@ class _BankLineDialogState extends State<_BankLineDialog> {
                   labelText: 'Σημείωση για όλα τα μέρη',
                   isDense: true,
                 ),
+              ),
+            ],
+            if (widget.line.installment != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: _total,
+                      textAlign: TextAlign.right,
+                      onChanged: (_) => setState(_refreshMemos),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Σύνολο αγοράς',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (widget.following.isNotEmpty) ...[
+                    Checkbox(
+                      value: _createFollowing,
+                      onChanged: (value) =>
+                          setState(() => _createFollowing = value ?? false),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Δημιουργία των ${widget.following.length} επόμενων '
+                        'δόσεων (${widget.following.first}–'
+                        '${widget.following.last})',
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
             const SizedBox(height: 16),

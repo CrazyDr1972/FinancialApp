@@ -892,6 +892,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           },
         ),
       _MenuEntry(
+        label: 'Μετατροπή σε δόσεις…',
+        icon: Icons.splitscreen_outlined,
+        enabled:
+            !multi &&
+            groups.first.fold<int>(0, (sum, part) => sum + part.netCents) < 0,
+        onSelect: () => _convertToInstallments(groups.first),
+      ),
+      _MenuEntry(
         label: 'Make Repeating…',
         icon: Icons.repeat,
         enabled: !multi && splitParts == null && !reconciled,
@@ -934,6 +942,60 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         onSelect: () => _deleteGroups(groups),
       ),
     ];
+  }
+
+  /// A purchase becomes monthly instalments: its rows are the first one (or
+  /// the one its memo names), and the later ones are added.
+  Future<void> _convertToInstallments(List<Transaction> parts) async {
+    final cents = -parts.fold<int>(0, (sum, part) => sum + part.netCents);
+    final note = parts
+        .map((part) => installmentOf(part.memo))
+        .nonNulls
+        .firstOrNull;
+    final choice = await showDialog<_InstallmentChoice>(
+      context: context,
+      builder: (context) => _InstallmentDialog(
+        // An imported instalment has the amount of one, not of the purchase.
+        totalCents: note == null ? cents : cents * note.count,
+        count: note?.count ?? 6,
+        number: note?.number ?? 1,
+        date: parts.first.date,
+        reconciled: parts.any(
+          (part) => part.cleared.toLowerCase() == 'reconciled',
+        ),
+        currency: _currency,
+        dateFormat: _dateFormat,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final otherSides = <String, Transaction>{
+      for (final part in parts)
+        if (transferTargetOf(part.payee) != null) part.id: ?_pairedOf(part),
+    };
+    final result = convertToInstallments(
+      parts: parts,
+      otherSides: otherSides,
+      totalCents: choice.totalCents,
+      count: choice.count,
+      number: note?.number ?? 1,
+      date: choice.date,
+      accounts: _accounts.toSet(),
+    );
+    final changed = {for (final t in result.changed) t.id: t};
+    setState(() {
+      _selectedTransactions.clear();
+      _mutateTransactions((list) {
+        for (var i = 0; i < list.length; i++) {
+          final replacement = changed[list[i].id];
+          if (replacement != null) list[i] = replacement;
+        }
+        list.addAll(result.added);
+      });
+    });
+    _showMessage(
+      'Δημιουργήθηκαν δόσεις έως ${choice.count}: οι μελλοντικές είναι στις '
+      '«Μελλοντικές συναλλαγές».',
+    );
   }
 
   /// Replaces stored transactions by [changes] (old -> new), keeping linked

@@ -62,7 +62,26 @@ class _BankImportDialog extends StatefulWidget {
 class _BankImportDialogState extends State<_BankImportDialog> {
   late String _account = widget.initialAccount;
   late BankImportPlan _plan = _planFor(_account);
-  final _unchecked = <String>{};
+
+  /// Lines not to be added: at first those whose purchase is already entered
+  /// with its whole amount.
+  late final _unchecked = _alreadyWhole();
+
+  /// Totals of purchases in instalments typed by the user, by series.
+  final _totals = <String, int>{};
+
+  /// Lines whose later instalments are not to be made.
+  final _noFollowing = <String>{};
+
+  Set<String> _alreadyWhole() => {
+    for (final item in _plan.fresh)
+      if (item.fullCharge != null) item.line.reference,
+  };
+
+  int? _totalOf(PlannedBankLine item) => _totals[item.line.series];
+
+  List<int> _followingOf(PlannedBankLine item) =>
+      _noFollowing.contains(item.line.reference) ? const [] : item.following;
 
   /// Lines the user changed, by bank reference.
   final _edited = <String, _BankDraft>{};
@@ -185,10 +204,27 @@ class _BankImportDialogState extends State<_BankImportDialog> {
         categories: widget.categories,
         currency: widget.currency,
         dateFormat: widget.dateFormat,
+        totalCents: _totalOf(item) ?? item.line.estimatedTotalCents,
+        following: item.following,
+        createFollowing: !_noFollowing.contains(item.line.reference),
       ),
     );
     if (result == null || !mounted) return;
     setState(() {
+      final series = item.line.series;
+      if (series != null) {
+        final total = result.totalCents;
+        if (total != null && total != item.line.estimatedTotalCents) {
+          _totals[series] = total;
+        } else {
+          _totals.remove(series);
+        }
+        if (result.createFollowing) {
+          _noFollowing.remove(item.line.reference);
+        } else {
+          _noFollowing.add(item.line.reference);
+        }
+      }
       if (result.payee != draft.payee) _rememberPayee(item, result.payee);
       _keep(item, result);
       _unchecked.remove(item.line.reference);
@@ -252,6 +288,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                 account: _account,
                 parts: _draftOf(item).parts,
                 accounts: accounts,
+                totalCents: _totalOf(item),
+                following: _followingOf(item),
               ),
         ],
         stamped: _plan.stamped,
@@ -266,6 +304,20 @@ class _BankImportDialogState extends State<_BankImportDialog> {
 
   Widget _buildLine(PlannedBankLine item) {
     final draft = item.line.isPayment ? null : _draftOf(item);
+    String memoOf(BankPart part) =>
+        bankMemo(item.line, draft!.parts, part, totalCents: _totalOf(item));
+    final following = _followingOf(item);
+    final full = item.fullCharge;
+    final notes = [
+      if (following.isNotEmpty)
+        '+ ${following.length} επόμενες δόσεις (${following.first}–'
+            '${following.last}), σύνολο αγοράς ${widget.currency.format(fromCents(_totalOf(item) ?? item.line.estimatedTotalCents))}'
+            '${_totalOf(item) == null ? ' (εκτίμηση)' : ''}',
+      if (full != null)
+        'Η αγορά υπάρχει ήδη ολόκληρη στις '
+            '${widget.dateFormat.format(full.date)}: κάντε της δεξί κλικ → '
+            '«Μετατροπή σε δόσεις».',
+    ];
     final details = draft == null
         ? item.rows.first.memo
         : [
@@ -275,8 +327,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                     part.payee != draft.payee)
                   part.payee,
                 if (_partLabel(part).isNotEmpty) _partLabel(part),
-                if (bankMemo(item.line, draft.parts, part).isNotEmpty)
-                  bankMemo(item.line, draft.parts, part),
+                if (memoOf(part).isNotEmpty) memoOf(part),
                 if (draft.isSplit)
                   widget.currency.format(fromCents(part.cents)),
               ].join(' · '),
@@ -323,7 +374,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
           ),
         ],
       ),
-      subtitle: details.isEmpty ? null : Text(details),
+      subtitle: details.isEmpty && notes.isEmpty
+          ? null
+          : Text([if (details.isNotEmpty) details, ...notes].join('\n')),
       onTap: draft == null ? null : () => _edit(item, draft),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -392,7 +445,11 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                     setState(() {
                       _account = value;
                       _plan = _planFor(value);
-                      _unchecked.clear();
+                      _unchecked
+                        ..clear()
+                        ..addAll(_alreadyWhole());
+                      _totals.clear();
+                      _noFollowing.clear();
                       _edited.clear();
                       _chosenPayees.clear();
                       _templates.clear();
@@ -407,7 +464,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
             const SizedBox(height: 8),
             Text(
               '${fresh.length} νέες γραμμές · $known υπάρχουν ήδη στον '
-              'λογαριασμό και δεν θα προστεθούν.',
+              'λογαριασμό και δεν θα προστεθούν.'
+              '${_plan.installmentUpdates.isEmpty ? '' : ' Οι δόσεις τους που είχαν δημιουργηθεί θα πάρουν το ποσό και την ημερομηνία της τράπεζας.'}',
             ),
             const SizedBox(height: 8),
             Expanded(

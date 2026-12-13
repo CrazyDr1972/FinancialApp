@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.6.4)
+## Current status (2026-12-13, v1.6.5)
 
 Done and in daily use on all three devices:
 
@@ -62,6 +62,10 @@ Done and in daily use on all three devices:
   total), categories from the latest one on the account and then from what
   the user set on another line of the preview (same kind only: a line never
   changes between plain and split by itself), splits shared out equally.
+- v1.6.5: instalments (`lib/models/installments.dart`). All monthly rows
+  are real transactions (`Δόση n/m` and the total in the memo), made from a
+  bank line or by "Μετατροπή σε δόσεις" on a purchase; a later bank line
+  updates the row made ahead. A YNAB import still replaces them.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

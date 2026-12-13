@@ -26,6 +26,7 @@ import 'data/updater.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/ids.dart';
+import 'models/installments.dart';
 import 'models/memo_total.dart';
 import 'models/money.dart';
 import 'models/net_worth_point.dart';
@@ -40,6 +41,7 @@ part 'ui/bank_line_editor.dart';
 part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
+part 'ui/installments.dart';
 part 'ui/mobile.dart';
 part 'ui/navigation.dart';
 part 'ui/reconcile.dart';
@@ -49,7 +51,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.6.4';
+const appVersion = 'v1.6.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
