@@ -2726,6 +2726,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         (item) => gone.contains(item.id) || updated.containsKey(item),
       );
     });
+    final repository = _repository;
+    if (repository != null && gone.isNotEmpty) {
+      _enqueueWrite(() => repository.markRemovedByKyz(gone));
+    }
     // Payments, not rows: the loan pharmacy's is three of them.
     int payments(Iterable<Transaction> rows) =>
         rows.where((item) => item.payee == 'Ασθενείς').length;

@@ -266,13 +266,32 @@ class FinanceRepository {
     return result;
   }
 
-  /// The ids of the transactions that have been deleted.
+  static const _removedRef = 'kyz-removed';
+
+  /// The ids of the transactions that have been deleted, without those
+  /// removed because the patient program no longer had the payment.
   Future<Set<String>> deletedTransactionIds() async {
     final rows = await (_db.select(
       _db.transactions,
     )..where((t) => t.deleted.equals(true))).get();
-    return {for (final row in rows) row.id};
+    return {
+      for (final row in rows)
+        if (row.bankRef != _removedRef) row.id,
+    };
   }
+
+  /// Marks deleted rows as removed with their payment, so that they come
+  /// back if the payment does.
+  Future<void> markRemovedByKyz(Iterable<String> ids) =>
+      (_db.update(
+        _db.transactions,
+      )..where((t) => t.id.isIn(ids) & t.deleted.equals(true))).write(
+        TransactionsCompanion(
+          bankRef: const Value(_removedRef),
+          updatedAt: Value(_clock()),
+          dirty: const Value(true),
+        ),
+      );
 
   /// Stores new or changed [upserts] and soft-deletes [deletedIds].
   Future<void> saveChanges({

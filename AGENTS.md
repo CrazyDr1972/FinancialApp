@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.7.5)
+## Current status (2026-12-14, v1.7.6)
 
 Done and in daily use on all three devices:
 
@@ -81,6 +81,9 @@ Done and in daily use on all three devices:
   row only when YNAB has the same money. Payments from ΛΥΚΟΥΡΓΙΑ go on from
   the wallet to Δανεικά (split + transfer). Changes to that program's tables
   or payment methods need a change here (its AGENTS.md says so too).
+- v1.7.6: deletions in KYZ_Patients arrive too (it removes visits for good;
+  they are found in its `SyncChanges` log), and a pharmacy's sum follows
+  the visits that are deleted, unmarked or moved. Reconciled rows stay.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

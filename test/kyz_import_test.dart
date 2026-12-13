@@ -222,6 +222,62 @@ void main() {
     expect(kept.map((t) => t.memo), ['Α. ΔΕΥΤΕΡΟΣ (Ιατρείο)']);
   });
 
+  test('a deleted visit takes its row with it', () {
+    final row = plan([visit('1')]).added.single;
+    final deletion = KyzVisit.parse('D\t1\t2026-12-14 10:00:00.000')!;
+    expect(deletion.deleted, isTrue);
+    expect(plan([deletion], [row]).removed, [row]);
+    expect(plan([deletion]).added, isEmpty);
+  });
+
+  test('a pharmacy payment follows the visits that leave it', () {
+    KyzVisit owed(
+      String id, {
+      String pharmacy = 'ΠΟΠΠΗΣ-ΧΟΝΔΡΟΥ',
+      DateTime? paid,
+      int modified = 1,
+    }) => visit(
+      id,
+      cents: 1000,
+      notPaid: true,
+      paid: paid ?? DateTime(2026, 12, 15),
+      fromPharmacy: true,
+      pharmacy: pharmacy,
+      modified: modified,
+    );
+    KyzVisit gone(String id) => visit(id, cents: 0, deleted: true, modified: 9);
+    final rows = plan([owed('1'), owed('2')]).added;
+    // The other computer has only one of the two yet.
+    expect(plan([owed('1')], rows).updated, isEmpty);
+    final less = plan([owed('1'), gone('2')], rows).updated.values.single;
+    expect(less.inflowCents, 1000);
+    expect(plan([owed('1'), owed('2')], [less]).updated, isEmpty);
+    expect(plan([gone('1'), gone('2')], rows).removed, rows);
+    // Settled again on another day: it moves there.
+    final moved = plan([
+      owed('1', paid: DateTime(2026, 12, 16), modified: 9),
+      owed('2', paid: DateTime(2026, 12, 16), modified: 9),
+    ], rows);
+    expect(moved.removed, rows);
+    expect(moved.added.single.date, DateTime(2026, 12, 16));
+    // The loan pharmacy's three rows go together.
+    final loan = plan([owed('3', pharmacy: 'ΛΥΚΟΥΡΓΙΑ')]).added;
+    expect(plan([gone('3')], loan).removed.toSet(), loan.toSet());
+  });
+
+  test('a row removed with its payment comes back with it', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = FinanceRepository(db);
+    final [mine, theirs] = plan([visit('1'), visit('2')]).added;
+    await repository.saveChanges(upserts: [mine, theirs]);
+    await repository.saveChanges(deletedIds: [mine.id, theirs.id]);
+    await repository.markRemovedByKyz([theirs.id]);
+    expect(await repository.deletedTransactionIds(), {mine.id});
+    await repository.saveChanges(upserts: [theirs]);
+    expect(await repository.loadTransactions(), [theirs]);
+  });
+
   test('a line of sqlcmd output is one visit', () {
     final parsed = KyzVisit.parse(
       [

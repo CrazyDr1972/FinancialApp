@@ -67,9 +67,20 @@ class KyzVisit {
   });
 
   /// One line of the query's output: the columns, separated by tabs, after a
-  /// `V`; null for any other line.
+  /// `V`, or after a `D` the id of a deleted visit and when it was deleted;
+  /// null for any other line.
   static KyzVisit? parse(String line) {
     final fields = line.trimRight().split('\t');
+    if (fields.length == 3 && fields.first == 'D') {
+      return KyzVisit(
+        id: fields[1].trim().toLowerCase(),
+        visitDate: DateTime(1900),
+        cents: 0,
+        deleted: true,
+        modified:
+            DateTime.tryParse(fields[2].trim())?.millisecondsSinceEpoch ?? 0,
+      );
+    }
     if (fields.length != 14 || fields.first != 'V') return null;
     String text(int index) => fields[index].trim();
     DateTime? date(int index) => DateTime.tryParse(text(index));
@@ -109,7 +120,7 @@ class KyzVisit {
 
 /// Where the visits come from.
 abstract class KyzSource {
-  /// Visits made or paid from [since] on.
+  /// Visits made, paid, changed or deleted from [since] on.
   Future<List<KyzVisit>> read(DateTime since);
 }
 
@@ -149,7 +160,17 @@ class KyzSqlSource implements KyzSource {
         'CONVERT(char(23), v.ModifiedAtUtc, 126)) AS nvarchar(max)) '
         'FROM dbo.VisitList v INNER JOIN dbo.PatientData p '
         'ON p.Id = v.PatientId '
-        "WHERE v.Visit_Date >= '$day' OR v.IsNotPaid_Date >= '$day';";
+        "WHERE v.Visit_Date >= '$day' OR v.IsNotPaid_Date >= '$day' "
+        "OR v.ModifiedAtUtc >= '$day' "
+        // The patient program removes a deleted visit for good; what is left
+        // of it is its line in the log of changes to sync.
+        "UNION ALL SELECT CAST(CONCAT('D', CHAR(9), d.RecordSyncId, CHAR(9), "
+        'CONVERT(char(23), MAX(d.CreatedAtUtc), 126)) AS nvarchar(max)) '
+        'FROM dbo.SyncChanges d '
+        "WHERE d.TableName = 'VisitList' AND d.Operation = 'Delete' "
+        "AND d.CreatedAtUtc >= '$day' AND NOT EXISTS "
+        '(SELECT 1 FROM dbo.VisitList x WHERE x.SyncId = d.RecordSyncId) '
+        'GROUP BY d.RecordSyncId;';
     // Old versions of sqlcmd write Greek properly only as Unicode to a file.
     // The file holds patient names, so it goes as soon as it is read.
     final folder = await Directory.systemTemp.createTemp('financial_app_kyz');
@@ -193,6 +214,8 @@ class KyzEntry {
     required this.rows,
     required this.cents,
     required this.modified,
+    this.visit,
+    this.members = const [],
   });
 
   /// The income row first.
@@ -200,10 +223,28 @@ class KyzEntry {
   final int cents;
   final int modified;
 
+  /// The visit this is the entry of; null for a pharmacy's payment.
+  final String? visit;
+
+  /// The visits a pharmacy's payment is made of.
+  final List<String> members;
+
   DateTime get date => rows.first.date;
 }
 
 String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+/// Enough of a visit's id to know it among those of one payment.
+String _short(String id) => id.length > 8 ? id.substring(0, 8) : id;
+
+/// What a generated row keeps about where it came from.
+String _ref(int modified, int cents, String content, List<String> members) => [
+  'kyz',
+  modified,
+  cents,
+  content,
+  if (members.isNotEmpty) members.join(','),
+].join(':');
 
 /// The entries for [visits]; visits paid in an unknown way are left out.
 List<KyzEntry> kyzEntries(List<KyzVisit> visits) {
@@ -238,6 +279,7 @@ List<KyzEntry> kyzEntries(List<KyzVisit> visits) {
         memo: '$initial${visit.surname}${place == null ? '' : ' ($place)'}',
         cents: live ? visit.cents : 0,
         modified: visit.modified,
+        visit: _short(visit.id),
       ),
     );
   }
@@ -253,6 +295,10 @@ List<KyzEntry> kyzEntries(List<KyzVisit> visits) {
         memo: 'ΦΑΡΜΑΚΕΙΟ ${_pharmacyNames[pharmacy] ?? pharmacy}',
         cents: group.fold(0, (sum, v) => sum + (v.deleted ? 0 : v.cents)),
         modified: group.fold(0, (at, v) => v.modified > at ? v.modified : at),
+        members: [
+          for (final v in group)
+            if (!v.deleted) _short(v.id),
+        ]..sort(),
         loan: pharmacy == _loanPharmacy,
       ),
     );
@@ -268,10 +314,12 @@ KyzEntry _entry({
   required int cents,
   required int modified,
   bool loan = false,
+  String? visit,
+  List<String> members = const [],
 }) {
   // What the row was made from, to tell a change there from an edit here.
   final content = stableId('$account|${_day(date)}|$memo').substring(0, 8);
-  final ref = 'kyz:$modified:$cents:$content';
+  final ref = _ref(modified, cents, content, members);
   Transaction row({
     required String id,
     required String account,
@@ -304,6 +352,8 @@ KyzEntry _entry({
   return KyzEntry(
     cents: cents,
     modified: modified,
+    visit: visit,
+    members: members,
     rows: [
       row(
         id: stableId(key),
@@ -438,6 +488,23 @@ typedef KyzPlan = ({
   List<Transaction> removed,
 });
 
+/// The [rows] of one payment: the income row, and for the loan pharmacy the
+/// other part of its split and that part's other side.
+List<Transaction> _paymentRows(Transaction income, List<Transaction> rows) {
+  final splitId = income.splitId;
+  if (splitId == null) return [income];
+  final split = [
+    for (final row in rows)
+      if (row.splitId == splitId) row,
+  ];
+  final links = {for (final row in split) ?row.transferLinkId};
+  return [
+    ...split,
+    for (final row in rows)
+      if (row.splitId != splitId && links.contains(row.transferLinkId)) row,
+  ];
+}
+
 /// Compares [entries] with the transactions here. [deletedIds] are rows
 /// deleted on purpose, which are not brought back.
 KyzPlan planKyzImport({
@@ -461,26 +528,41 @@ KyzPlan planKyzImport({
   final added = <Transaction>[];
   final updated = <Transaction, Transaction>{};
   final removed = <Transaction>[];
+  // When each visit was last changed or deleted there.
+  final changed = {for (final entry in entries) ?entry.visit: entry.modified};
   for (final entry in entries) {
     final primary = entry.rows.first;
     final current = byId[primary.id];
     if (current == null) continue;
     final stored = (current.bankRef ?? '').split(':');
-    if (stored.length != 4 || stored.first != 'kyz') continue;
+    if (stored.length < 4 || stored.first != 'kyz') continue;
     final storedModified = int.tryParse(stored[1]) ?? 0;
     final storedCents = int.tryParse(stored[2]) ?? 0;
+    final storedMembers = stored.length > 4 ? stored[4] : '';
+    // A visit that has left a pharmacy's payment makes it newer, though the
+    // ones that stay are unchanged.
+    var modified = entry.modified;
+    for (final member in storedMembers.split(',')) {
+      final at = entry.members.contains(member) ? null : changed[member];
+      if (at != null && at > modified) modified = at;
+    }
     // An older copy of the visit (the other computer has not caught up).
-    if (entry.modified < storedModified) continue;
+    if (modified < storedModified) continue;
     final rows = [for (final row in entry.rows) ?byId[row.id]];
     if (rows.any((row) => row.cleared == 'Reconciled')) continue;
     if (entry.cents <= 0) {
-      if (entry.modified > storedModified) removed.addAll(rows);
+      if (modified > storedModified) removed.addAll(rows);
       continue;
     }
-    final content = primary.bankRef!.split(':').last;
-    if (entry.cents == storedCents && content == stored[3]) continue;
+    final content = primary.bankRef!.split(':')[3];
+    if (entry.cents == storedCents &&
+        content == stored[3] &&
+        entry.members.join(',') == storedMembers) {
+      continue;
+    }
     // Of one version of the visits, the larger sum is the complete one.
-    if (entry.modified == storedModified && entry.cents < storedCents) continue;
+    if (modified == storedModified && entry.cents < storedCents) continue;
+    final ref = _ref(modified, entry.cents, content, entry.members);
     for (final row in entry.rows) {
       final old = byId[row.id];
       if (old == null) continue;
@@ -491,9 +573,25 @@ KyzPlan planKyzImport({
         memo: row.memo,
         outflowCents: row.outflowCents,
         inflowCents: row.inflowCents,
-        bankRef: row.bankRef,
+        bankRef: ref,
       );
     }
+  }
+  // Pharmacy payments that no visit makes up any more: all of them were
+  // deleted, unmarked or moved to another day or way of payment.
+  final ids = {for (final entry in entries) entry.rows.first.id};
+  for (final income in existing) {
+    final stored = (income.bankRef ?? '').split(':');
+    if (stored.length < 5 || income.payee != _payee) continue;
+    if (ids.contains(income.id)) continue;
+    final storedModified = int.tryParse(stored[1]) ?? 0;
+    final left = stored[4]
+        .split(',')
+        .every((member) => (changed[member] ?? 0) > storedModified);
+    if (!left) continue;
+    final rows = _paymentRows(income, existing);
+    if (rows.any((row) => row.cleared == 'Reconciled')) continue;
+    removed.addAll(rows);
   }
   for (final entry in fresh) {
     if (!recorded.contains(entry.rows.first.id)) added.addAll(entry.rows);
