@@ -1,4 +1,7 @@
 import '../models/ids.dart';
+import '../models/memo_total.dart';
+import '../models/money.dart';
+import '../models/split_groups.dart';
 import '../models/transaction.dart';
 import '../models/transfer_pairs.dart';
 
@@ -131,6 +134,104 @@ final _noise = RegExp(r'[^\p{L}\p{N}]', unicode: true);
 /// A comparison key: lower case letters and digits only.
 String _key(String text) => text.toLowerCase().replaceAll(_noise, '');
 
+/// One part of the transaction to be made for a charge: the only one of a
+/// plain transaction, or one of a split's.
+class BankPart {
+  const BankPart({
+    required this.payee,
+    required this.cents,
+    this.category = '',
+    this.categoryGroup = '',
+    this.memo = '',
+  });
+
+  final String payee;
+
+  /// Positive for an outflow (a split may also have inflow parts).
+  final int cents;
+  final String category;
+  final String categoryGroup;
+  final String memo;
+}
+
+const _noCategory = 'Category not needed';
+
+/// The rows for the charge [line] on [account], made of [parts]: a plain
+/// transaction for one part, a split for more. A part paid to another of
+/// [accounts] (`Transfer : X`) also gets the other side of the transfer.
+List<Transaction> buildBankRows({
+  required BankLine line,
+  required String account,
+  required List<BankPart> parts,
+  required Set<String> accounts,
+}) {
+  final splitId = parts.length > 1 ? newId() : null;
+  final rows = <Transaction>[];
+  final otherSides = <Transaction>[];
+  for (final part in parts) {
+    final target = transferTargetOf(part.payee);
+    final isTransfer =
+        target != null &&
+        target != account &&
+        accounts.contains(target) &&
+        part.cents != 0;
+    final link = isTransfer ? newId() : null;
+    final row = Transaction(
+      account: account,
+      flag: 'Red',
+      date: line.date,
+      payee: part.payee,
+      category: isTransfer && part.category.isEmpty
+          ? _noCategory
+          : part.category,
+      categoryGroup: part.categoryGroup,
+      // Each part of a split carries the split's total in its memo.
+      memo: splitId == null
+          ? part.memo
+          : memoWithTotal(part.memo, fromCents(line.cents)),
+      outflowCents: part.cents > 0 ? part.cents : 0,
+      inflowCents: part.cents < 0 ? -part.cents : 0,
+      cleared: 'Uncleared',
+      splitId: splitId,
+      transferLinkId: link,
+      bankRef: line.reference,
+    );
+    rows.add(row);
+    if (isTransfer) {
+      otherSides.add(
+        Transaction(
+          account: target,
+          flag: 'Red',
+          date: line.date,
+          payee: 'Transfer: $account',
+          category: _noCategory,
+          categoryGroup: '',
+          memo: row.memo,
+          outflowCents: row.inflowCents,
+          inflowCents: row.outflowCents,
+          cleared: 'Uncleared',
+          transferLinkId: link,
+        ),
+      );
+    }
+  }
+  return [...rows, ...otherSides];
+}
+
+final _installmentNote = RegExp(r'\s*-?\s*Δόση \d+/\d+');
+
+/// An earlier transaction's [memo] as the memo for [line]: without the split
+/// prefix and with this line's instalment note instead of an old one.
+String _memoFor(String memo, BankLine line) {
+  final text = withoutSplitPrefix(memo)
+      .replaceAll(_installmentNote, '')
+      .replaceFirst(RegExp(r'^\s*-\s*'), '')
+      .trim();
+  if (line.installment == null) return text;
+  final note = 'Δόση ${line.installment}/${line.installmentCount}';
+  return text.isEmpty ? note : '$note - $text';
+}
+
 /// What the import would do with one bank line.
 class PlannedBankLine {
   PlannedBankLine({
@@ -138,9 +239,13 @@ class PlannedBankLine {
     required this.rows,
     this.matched,
     this.matchedBy,
+    this.parts = const [],
   });
 
   final BankLine line;
+
+  /// The suggested parts of a new charge (empty for a payment).
+  final List<BankPart> parts;
 
   /// New rows to add (the line's row, and the other side of a payment's
   /// transfer); empty for a line that is already in the register.
@@ -157,8 +262,12 @@ class PlannedBankLine {
 }
 
 class BankImportPlan {
-  BankImportPlan(this.lines);
+  BankImportPlan(this.lines, this.suggest);
   final List<PlannedBankLine> lines;
+
+  /// The parts suggested for a charge paid to a payee: shaped like the latest
+  /// transaction of that payee (split or not).
+  final List<BankPart> Function(BankLine line, String payee) suggest;
 
   Iterable<PlannedBankLine> get fresh => lines.where((l) => l.isNew);
   Iterable<PlannedBankLine> get known => lines.where((l) => !l.isNew);
@@ -301,6 +410,62 @@ BankImportPlan planBankImport({
     );
   }
 
+  // Every transaction (a split as one) of any account, for the shape.
+  final allUnits = <String, List<Transaction>>{};
+  for (final t in existing) {
+    allUnits.putIfAbsent(unitOf(t), () => []).add(t);
+  }
+  final accounts = {for (final t in existing) t.account};
+
+  /// The latest charge paid (wholly or partly) to [payee].
+  List<Transaction>? latestCharge(String payee) {
+    List<Transaction>? latest;
+    for (final parts in allUnits.values) {
+      if (!parts.any((t) => t.payee == payee)) continue;
+      if (parts.fold<int>(0, (sum, t) => sum + t.netCents) >= 0) continue;
+      if (latest == null ||
+          parts.first.date.isAfter(latest.first.date) ||
+          (parts.first.date == latest.first.date &&
+              parts.first.account == account)) {
+        latest = parts;
+      }
+    }
+    return latest;
+  }
+
+  List<BankPart> suggest(BankLine line, String payee) {
+    final last = latestCharge(payee);
+    if (last != null && last.length > 1) {
+      // The same split, shared out in the same proportions.
+      final amounts = rescaleSignedCents([
+        for (final t in last) -t.netCents,
+      ], line.cents);
+      return [
+        for (var i = 0; i < last.length; i++)
+          BankPart(
+            payee: last[i].payee,
+            category: last[i].category,
+            categoryGroup: last[i].categoryGroup,
+            memo: _memoFor(last[i].memo, line),
+            cents: amounts[i],
+          ),
+      ];
+    }
+    final seen = learned[_key(bankPayeeName(line.description))];
+    final category = seen != null && seen.payee == payee
+        ? (category: seen.category, group: seen.group)
+        : categoryFor(payee);
+    return [
+      BankPart(
+        payee: payee,
+        category: category.category,
+        categoryGroup: category.group,
+        memo: _memoFor('', line),
+        cents: line.cents,
+      ),
+    ];
+  }
+
   // Where payments come from: the account most often paying this one.
   final sources = <String, int>{};
   for (final t in inAccount) {
@@ -386,30 +551,25 @@ BankImportPlan planBankImport({
         );
       }
     } else {
-      final payee = resolvePayee(bankPayeeName(line.description));
-      final learnedCategory = learned[_key(bankPayeeName(line.description))];
-      final category = learnedCategory != null && learnedCategory.payee == payee
-          ? (category: learnedCategory.category, group: learnedCategory.group)
-          : categoryFor(payee);
-      rows.add(
-        Transaction(
-          account: account,
-          flag: 'Red',
-          date: line.date,
-          payee: payee,
-          category: category.category,
-          categoryGroup: category.group,
-          memo: line.installment == null
-              ? ''
-              : 'Δόση ${line.installment}/${line.installmentCount}',
-          outflowCents: line.cents,
-          inflowCents: 0,
-          cleared: 'Uncleared',
-          bankRef: line.reference,
+      final parts = suggest(
+        line,
+        resolvePayee(bankPayeeName(line.description)),
+      );
+      planned.add(
+        PlannedBankLine(
+          line: line,
+          parts: parts,
+          rows: buildBankRows(
+            line: line,
+            account: account,
+            parts: parts,
+            accounts: accounts,
+          ),
         ),
       );
+      continue;
     }
     planned.add(PlannedBankLine(line: line, rows: rows));
   }
-  return BankImportPlan(planned);
+  return BankImportPlan(planned, suggest);
 }

@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-12, v1.5.8)
+## Current status (2026-12-13, v1.5.9)
 
 Done and in daily use on all three devices:
 
@@ -51,6 +51,10 @@ Done and in daily use on all three devices:
   export) and `transactions.bank_ref`: run
   `alter table public.transactions add column if not exists bank_ref text;`
   on Supabase BEFORE any device runs v1.5.6, or its sync fails.
+- v1.5.9: in the bank import preview each charge can be plain or split,
+  shaped by default like the latest transaction of the payee (parts shared
+  out in proportion). Instalments (all monthly rows created at once, and
+  converting an existing purchase) are agreed and are the next step.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

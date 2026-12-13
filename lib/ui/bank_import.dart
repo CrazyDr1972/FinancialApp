@@ -6,9 +6,13 @@ class _BankImportChoice {
     required this.account,
     required this.rows,
     required this.stamped,
+    required this.count,
   });
 
   final String account;
+
+  /// How many bank lines are added.
+  final int count;
 
   /// The rows to add.
   final List<Transaction> rows;
@@ -27,7 +31,14 @@ class _BankImportDialog extends StatefulWidget {
     required this.existing,
     required this.currency,
     required this.dateFormat,
+    required this.payees,
+    required this.categories,
   });
+
+  final List<String> payees;
+
+  /// `Group: Name` labels.
+  final List<String> categories;
 
   final BankStatement statement;
   final List<String> accounts;
@@ -45,6 +56,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   late BankImportPlan _plan = _planFor(_account);
   final _unchecked = <String>{};
 
+  /// Lines the user changed, by bank reference.
+  final _edited = <String, _BankDraft>{};
+
   BankImportPlan _planFor(String account) => planBankImport(
     statement: widget.statement,
     account: account,
@@ -56,14 +70,172 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       if (!_unchecked.contains(line.line.reference)) line,
   ];
 
-  void _submit() => Navigator.pop(
-    context,
-    _BankImportChoice(
-      account: _account,
-      rows: [for (final line in _chosen) ...line.rows],
-      stamped: _plan.stamped,
-    ),
-  );
+  _BankDraft _draftOf(PlannedBankLine item) =>
+      _edited[item.line.reference] ??
+      _BankDraft(item.rows.first.payee, item.parts);
+
+  List<String> get _payeeChoices => {
+    ...widget.payees,
+    for (final account in widget.accounts)
+      if (account != _account) 'Transfer : $account',
+  }.toList();
+
+  Future<void> _edit(PlannedBankLine item, _BankDraft draft) async {
+    final result = await showDialog<_BankDraft>(
+      context: context,
+      builder: (context) => _BankLineDialog(
+        line: item.line,
+        initial: draft,
+        suggest: _plan.suggest,
+        payees: _payeeChoices,
+        categories: widget.categories,
+        currency: widget.currency,
+        dateFormat: widget.dateFormat,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _edited[item.line.reference] = result;
+      _unchecked.remove(item.line.reference);
+    });
+  }
+
+  void _setSplit(PlannedBankLine item, bool split) {
+    final draft = _draftOf(item);
+    if (split == draft.isSplit) return;
+    if (!split) {
+      final first = draft.parts.first;
+      setState(
+        () => _edited[item.line.reference] = _BankDraft(draft.payee, [
+          BankPart(
+            payee: draft.payee,
+            category: first.category,
+            categoryGroup: first.categoryGroup,
+            memo: first.memo,
+            cents: item.line.cents,
+          ),
+        ]),
+      );
+      return;
+    }
+    final suggested = _plan.suggest(item.line, draft.payee);
+    if (suggested.length > 1) {
+      setState(
+        () => _edited[item.line.reference] = _BankDraft(draft.payee, suggested),
+      );
+      return;
+    }
+    // Nothing to copy: the user fills in a second part.
+    _edit(
+      item,
+      _BankDraft(draft.payee, [
+        ...draft.parts,
+        BankPart(payee: draft.payee, cents: 0),
+      ]),
+    );
+  }
+
+  void _submit() {
+    final chosen = _chosen;
+    final accounts = widget.accounts.toSet();
+    Navigator.pop(
+      context,
+      _BankImportChoice(
+        account: _account,
+        count: chosen.length,
+        rows: [
+          for (final item in chosen)
+            if (item.line.isPayment)
+              ...item.rows
+            else
+              ...buildBankRows(
+                line: item.line,
+                account: _account,
+                parts: _draftOf(item).parts,
+                accounts: accounts,
+              ),
+        ],
+        stamped: _plan.stamped,
+      ),
+    );
+  }
+
+  String _partLabel(BankPart part) => part.categoryGroup.isEmpty
+      ? part.category
+      : '${part.categoryGroup}: ${part.category}';
+
+  Widget _buildLine(PlannedBankLine item) {
+    final draft = item.line.isPayment ? null : _draftOf(item);
+    final details = draft == null
+        ? item.rows.first.memo
+        : [
+            for (final part in draft.parts)
+              [
+                if (transferTargetOf(part.payee) != null &&
+                    part.payee != draft.payee)
+                  part.payee,
+                if (_partLabel(part).isNotEmpty) _partLabel(part),
+                if (part.memo.isNotEmpty) part.memo,
+                if (draft.isSplit)
+                  widget.currency.format(fromCents(part.cents)),
+              ].join(' · '),
+          ].join('\n');
+    return ListTile(
+      dense: true,
+      leading: Checkbox(
+        value: !_unchecked.contains(item.line.reference),
+        onChanged: (value) => setState(() {
+          if (value == true) {
+            _unchecked.remove(item.line.reference);
+          } else {
+            _unchecked.add(item.line.reference);
+          }
+        }),
+      ),
+      title: Text(
+        '${widget.dateFormat.format(item.line.date)}  '
+        '${draft?.payee ?? item.rows.first.payee}',
+      ),
+      subtitle: details.isEmpty ? null : Text(details),
+      onTap: draft == null ? null : () => _edit(item, draft),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.currency.format(fromCents(-item.line.cents))),
+          const SizedBox(width: 12),
+          SizedBox(
+            // Payments have no controls; this keeps the amounts in a column.
+            width: 250,
+            child: draft == null
+                ? null
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Απλή')),
+                          ButtonSegment(value: true, label: Text('Split')),
+                        ],
+                        selected: {draft.isSplit},
+                        onSelectionChanged: (value) =>
+                            _setSplit(item, value.single),
+                      ),
+                      IconButton(
+                        tooltip: 'Επεξεργασία',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => _edit(item, draft),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,8 +245,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     return AlertDialog(
       title: const Text('Εισαγωγή από τράπεζα'),
       content: SizedBox(
-        width: 640,
-        height: 480,
+        width: 820,
+        height: 560,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -94,6 +266,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                       _account = value;
                       _plan = _planFor(value);
                       _unchecked.clear();
+                      _edited.clear();
                     });
                   },
                 ),
@@ -110,42 +283,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
               child: fresh.isEmpty
                   ? const Center(child: Text('Δεν υπάρχει τίποτα νέο.'))
                   : ListView(
-                      children: [
-                        for (final item in fresh)
-                          CheckboxListTile(
-                            dense: true,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            value: !_unchecked.contains(item.line.reference),
-                            onChanged: (value) => setState(() {
-                              if (value == true) {
-                                _unchecked.remove(item.line.reference);
-                              } else {
-                                _unchecked.add(item.line.reference);
-                              }
-                            }),
-                            title: Text(
-                              '${widget.dateFormat.format(item.line.date)}  '
-                              '${item.rows.first.payee}',
-                            ),
-                            subtitle: Text(
-                              [
-                                if (item.rows.first.category.isNotEmpty &&
-                                    item.rows.first.transferLinkId == null)
-                                  item.rows.first.categoryGroup.isEmpty
-                                      ? item.rows.first.category
-                                      : '${item.rows.first.categoryGroup}: '
-                                            '${item.rows.first.category}',
-                                if (item.rows.first.memo.isNotEmpty)
-                                  item.rows.first.memo,
-                              ].join(' · '),
-                            ),
-                            secondary: Text(
-                              widget.currency.format(
-                                fromCents(-item.line.cents),
-                              ),
-                            ),
-                          ),
-                      ],
+                      children: [for (final item in fresh) _buildLine(item)],
                     ),
             ),
           ],

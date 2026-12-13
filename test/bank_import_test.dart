@@ -196,4 +196,60 @@ void main() {
     expect(plan.stamped, hasLength(1));
     expect(plan.stamped.single.splitId, 'split-1');
   });
+
+  test('copies the latest split of the payee, in proportion', () {
+    final statement = parsePiraeusCardStatement(text);
+    Transaction part(String payee, String category, String memo) => _t(
+      'Card',
+      DateTime(2026, 5, 1),
+      payee,
+      out: 1000,
+      category: category,
+    ).copyWith(splitId: 'old', memo: memo);
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        _t('Card', DateTime(2026, 1, 1), 'Wolt', out: 100, category: 'Old'),
+        part('Wolt', 'Food', 'lunch - ΣΥΝΟΛΟ: 20,00'),
+        part('Transfer : Loans', 'Owed', 'half'),
+        _t('Loans', DateTime(2026, 1, 1), 'x', inn: 1),
+      ],
+    );
+    final line = plan.fresh.firstWhere((l) => l.line.reference == '1');
+    expect(line.parts.map((p) => p.cents), [415, 415]);
+    final rows = line.rows;
+    expect(rows, hasLength(3));
+    expect(rows[0].splitId, isNotNull);
+    expect(rows[1].splitId, rows[0].splitId);
+    expect(rows[0].memo, 'lunch - ΣΥΝΟΛΟ: 8,30');
+    expect(rows[1].memo, 'half - ΣΥΝΟΛΟ: 8,30');
+    expect(rows[2].account, 'Loans');
+    expect(rows[2].inflowCents, 415);
+    expect(rows[2].splitId, isNull);
+    expect(rows[2].transferLinkId, rows[1].transferLinkId);
+  });
+
+  test('a plain latest transaction gives a plain suggestion', () {
+    final statement = parsePiraeusCardStatement(text);
+    Transaction part(String category) => _t(
+      'Card',
+      DateTime(2026, 1, 1),
+      'Wolt',
+      out: 100,
+      category: category,
+    ).copyWith(splitId: 'old');
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        part('A'),
+        part('B'),
+        _t('Card', DateTime(2026, 5, 1), 'Wolt', out: 700, category: 'New'),
+      ],
+    );
+    final line = plan.fresh.firstWhere((l) => l.line.reference == '1');
+    expect(line.parts.single.category, 'New');
+    expect(line.rows.single.splitId, isNull);
+  });
 }

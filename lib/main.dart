@@ -36,6 +36,7 @@ import 'models/transfer_pairs.dart';
 import 'models/transaction.dart';
 
 part 'ui/bank_import.dart';
+part 'ui/bank_line_editor.dart';
 part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
@@ -48,7 +49,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.5.8';
+const appVersion = 'v1.5.9';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

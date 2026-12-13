@@ -2178,6 +2178,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         existing: _transactions,
         currency: _currency,
         dateFormat: _dateFormat,
+        payees: _payees,
+        categories: _categories,
       ),
     );
     if (choice == null || !mounted) return;
@@ -2192,8 +2194,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         list.addAll(choice.rows);
       });
     });
-    final added = choice.rows.where((r) => r.account == choice.account).length;
-    _showMessage('Προστέθηκαν $added συναλλαγές στον «${choice.account}».');
+    _showMessage(
+      'Προστέθηκαν ${choice.count} συναλλαγές στον «${choice.account}».',
+    );
   }
 
   Future<void> _importRegister() async {

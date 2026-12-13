@@ -1,0 +1,432 @@
+part of '../main.dart';
+
+/// What will be entered for one bank line: the merchant and the parts (one
+/// for a plain transaction).
+class _BankDraft {
+  const _BankDraft(this.payee, this.parts);
+  final String payee;
+  final List<BankPart> parts;
+  bool get isSplit => parts.length > 1;
+}
+
+/// The fields of one part while it is being edited.
+class _BankPartFields {
+  _BankPartFields(BankPart part)
+    : payee = TextEditingController(text: part.payee),
+      category = TextEditingController(
+        text: part.categoryGroup.isEmpty
+            ? part.category
+            : '${part.categoryGroup}: ${part.category}',
+      ),
+      memo = TextEditingController(text: part.memo),
+      amount = TextEditingController(
+        text: part.cents == 0 ? '' : _formatAmountInput(fromCents(part.cents)),
+      );
+
+  final TextEditingController payee;
+  final TextEditingController category;
+  final TextEditingController memo;
+  final TextEditingController amount;
+  final payeeFocus = FocusNode();
+  final categoryFocus = FocusNode();
+
+  /// The typed amount in cents (0 when empty, null when not a number).
+  int? get cents {
+    if (amount.text.trim().isEmpty) return 0;
+    final parsed = _parseAmountInput(amount.text);
+    return parsed == null ? null : toCents(parsed);
+  }
+
+  void dispose() {
+    payee.dispose();
+    category.dispose();
+    memo.dispose();
+    amount.dispose();
+    payeeFocus.dispose();
+    categoryFocus.dispose();
+  }
+}
+
+/// A text field that suggests from [options].
+class _SuggestField extends StatelessWidget {
+  const _SuggestField({
+    required this.controller,
+    required this.focusNode,
+    required this.options,
+    required this.label,
+    this.onSelected,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final List<String> options;
+  final String label;
+  final VoidCallback? onSelected;
+
+  @override
+  Widget build(BuildContext context) => RawAutocomplete<String>(
+    textEditingController: controller,
+    focusNode: focusNode,
+    optionsBuilder: (value) {
+      final query = value.text.trim().toLowerCase();
+      return options
+          .where((option) => option.toLowerCase().contains(query))
+          .take(50);
+    },
+    onSelected: (_) => onSelected?.call(),
+    fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
+        TextField(
+          controller: controller,
+          focusNode: focusNode,
+          onSubmitted: (_) => onFieldSubmitted(),
+          decoration: InputDecoration(labelText: label, isDense: true),
+        ),
+    optionsViewBuilder: (context, onSelected, options) => Align(
+      alignment: Alignment.topLeft,
+      child: Material(
+        elevation: 4,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 220, maxWidth: 360),
+          child: ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            children: [
+              for (final option in options)
+                ListTile(
+                  dense: true,
+                  title: Text(option),
+                  onTap: () => onSelected(option),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Edits what one bank line becomes: merchant, plain or split, and the parts.
+class _BankLineDialog extends StatefulWidget {
+  const _BankLineDialog({
+    required this.line,
+    required this.initial,
+    required this.suggest,
+    required this.payees,
+    required this.categories,
+    required this.currency,
+    required this.dateFormat,
+  });
+
+  final BankLine line;
+  final _BankDraft initial;
+  final List<BankPart> Function(BankLine line, String payee) suggest;
+  final List<String> payees;
+  final List<String> categories;
+  final NumberFormat currency;
+  final DateFormat dateFormat;
+
+  @override
+  State<_BankLineDialog> createState() => _BankLineDialogState();
+}
+
+class _BankLineDialogState extends State<_BankLineDialog> {
+  late final _payee = TextEditingController(text: widget.initial.payee);
+  final _payeeFocus = FocusNode();
+  late String _lastPayee = widget.initial.payee;
+  late final List<_BankPartFields> _parts = [
+    for (final part in widget.initial.parts) _BankPartFields(part),
+  ];
+
+  /// Parts taken off the screen; disposed with the dialog, since their fields
+  /// are still attached until the next frame.
+  final _removed = <_BankPartFields>[];
+  String? _error;
+
+  bool get _split => _parts.length > 1;
+
+  int get _remaining =>
+      widget.line.cents -
+      _parts.fold<int>(0, (sum, part) => sum + (part.cents ?? 0));
+
+  @override
+  void initState() {
+    super.initState();
+    _payeeFocus.addListener(() {
+      if (!_payeeFocus.hasFocus) _payeeChanged();
+    });
+  }
+
+  @override
+  void dispose() {
+    _payee.dispose();
+    _payeeFocus.dispose();
+    for (final part in [..._parts, ..._removed]) {
+      part.dispose();
+    }
+    super.dispose();
+  }
+
+  void _replaceParts(List<BankPart> parts) {
+    _removed.addAll(_parts);
+    _parts
+      ..clear()
+      ..addAll([for (final part in parts) _BankPartFields(part)]);
+  }
+
+  /// Parts paid to the old merchant follow the new one.
+  void _renameParts(String payee) {
+    for (final part in _parts) {
+      if (part.payee.text.trim() == _lastPayee) part.payee.text = payee;
+    }
+    _lastPayee = payee;
+  }
+
+  /// A known merchant brings the shape of its latest transaction.
+  void _payeeChanged() {
+    final payee = _payee.text.trim();
+    if (!mounted || payee.isEmpty || payee == _lastPayee) return;
+    setState(() {
+      final suggested = widget.suggest(widget.line, payee);
+      if (suggested.length > 1 || suggested.single.category.isNotEmpty) {
+        _replaceParts(suggested);
+        _lastPayee = payee;
+      } else {
+        _renameParts(payee);
+      }
+    });
+  }
+
+  void _setSplit(bool split) {
+    setState(() {
+      _error = null;
+      if (split) {
+        final suggested = widget.suggest(widget.line, _lastPayee);
+        if (suggested.length > 1) {
+          _replaceParts(suggested);
+        } else {
+          _parts.add(_BankPartFields(BankPart(payee: _lastPayee, cents: 0)));
+        }
+      } else {
+        _removed.addAll(_parts.skip(1));
+        _parts.removeRange(1, _parts.length);
+        _parts.first.amount.text = _formatAmountInput(
+          fromCents(widget.line.cents),
+        );
+      }
+    });
+  }
+
+  void _addPart() {
+    setState(
+      () => _parts.add(
+        _BankPartFields(BankPart(payee: _lastPayee, cents: _remaining)),
+      ),
+    );
+  }
+
+  void _removePart(_BankPartFields part) {
+    setState(() {
+      _parts.remove(part);
+      _removed.add(part);
+      if (!_split) {
+        _parts.first.amount.text = _formatAmountInput(
+          fromCents(widget.line.cents),
+        );
+      }
+    });
+  }
+
+  void _save() {
+    final payee = _payee.text.trim();
+    if (payee.isEmpty) {
+      setState(() => _error = 'Συμπληρώστε έμπορο / δικαιούχο.');
+      return;
+    }
+    if (payee != _lastPayee) _renameParts(payee);
+    final parts = <BankPart>[];
+    for (final fields in _parts) {
+      final label = fields.category.text.trim();
+      if (label.isNotEmpty && !widget.categories.contains(label)) {
+        setState(() => _error = 'Επιλέξτε κατηγορία από τη λίστα: «$label».');
+        return;
+      }
+      final cents = _split ? fields.cents : widget.line.cents;
+      if (cents == null || cents == 0) {
+        setState(() => _error = 'Κάθε μέρος χρειάζεται έγκυρο ποσό.');
+        return;
+      }
+      final partPayee = _split ? fields.payee.text.trim() : payee;
+      final separator = label.indexOf(':');
+      parts.add(
+        BankPart(
+          payee: partPayee.isEmpty ? payee : partPayee,
+          cents: cents,
+          categoryGroup: separator < 0
+              ? ''
+              : label.substring(0, separator).trim(),
+          category: separator < 0
+              ? label
+              : label.substring(separator + 1).trim(),
+          memo: fields.memo.text.trim(),
+        ),
+      );
+    }
+    if (_split && _remaining != 0) {
+      setState(
+        () => _error = 'Τα μέρη πρέπει να δίνουν ακριβώς το ποσό της γραμμής.',
+      );
+      return;
+    }
+    Navigator.pop(context, _BankDraft(payee, parts));
+  }
+
+  Widget _buildPart(_BankPartFields part) => Padding(
+    key: ObjectKey(part),
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_split) ...[
+          Expanded(
+            flex: 3,
+            child: _SuggestField(
+              controller: part.payee,
+              focusNode: part.payeeFocus,
+              options: widget.payees,
+              label: 'Δικαιούχος',
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          flex: 4,
+          child: _SuggestField(
+            controller: part.category,
+            focusNode: part.categoryFocus,
+            options: widget.categories,
+            label: 'Κατηγορία',
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 4,
+          child: TextField(
+            controller: part.memo,
+            decoration: const InputDecoration(
+              labelText: 'Σημείωση',
+              isDense: true,
+            ),
+          ),
+        ),
+        if (_split) ...[
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 100,
+            child: TextField(
+              controller: part.amount,
+              textAlign: TextAlign.right,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              onChanged: (_) => setState(() => _error = null),
+              decoration: const InputDecoration(
+                labelText: 'Ποσό',
+                isDense: true,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Αφαίρεση μέρους',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => _removePart(part),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      '${widget.dateFormat.format(widget.line.date)}  ·  '
+      '${widget.currency.format(fromCents(widget.line.cents))}',
+    ),
+    content: SizedBox(
+      width: 820,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.line.description,
+              style: TextStyle(color: Colors.blueGrey.shade600),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _SuggestField(
+                    controller: _payee,
+                    focusNode: _payeeFocus,
+                    options: widget.payees,
+                    label: 'Έμπορος / Δικαιούχος',
+                    onSelected: _payeeChanged,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Απλή')),
+                    ButtonSegment(value: true, label: Text('Split')),
+                  ],
+                  selected: {_split},
+                  onSelectionChanged: (value) => _setSplit(value.single),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            for (final part in _parts) _buildPart(part),
+            if (_split)
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _addPart,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Μέρος'),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'Υπόλοιπο προς κατανομή: '
+                    '${widget.currency.format(fromCents(_remaining))}',
+                    style: TextStyle(
+                      color: _remaining == 0
+                          ? null
+                          : Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('OK')),
+    ],
+  );
+}
