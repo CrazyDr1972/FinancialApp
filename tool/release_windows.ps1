@@ -1,6 +1,6 @@
 param(
-  [string]$Version = '1.6.8',
-  [int]$BuildNumber = 146,
+  [string]$Version = '1.6.9',
+  [int]$BuildNumber = 147,
   # Skip copying the build to Dropbox for the other Windows machines.
   [switch]$NoPublish,
   # Skip the GitHub release the installed apps update themselves from.

@@ -277,4 +277,48 @@ void main() {
     await goToOtherSide('Transfer : Πορτοφόλι');
     expect(find.text('Transfer : Τράπεζα'), findsOneWidget);
   });
+
+  desktopTest('a transfer part of a split leads to its other side', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [
+      tx('Split (1/2) δείπνο', outflowCents: 600),
+      tx(
+        'Split (2/2) δείπνο',
+        outflowCents: 400,
+      ).copyWith(payee: 'Transfer : Τράπεζα'),
+      tx(
+        'δάνειο',
+        inflowCents: 400,
+      ).copyWith(account: 'Τράπεζα', payee: 'Transfer : Πορτοφόλι'),
+    ]);
+    // With the whole split ticked, the part's own entry is still there.
+    await tester.tap(find.byType(Checkbox).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text('Transfer : Τράπεζα'),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go To Other Side'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transfer : Πορτοφόλι'), findsOneWidget);
+  });
+
+  desktopTest('Enter Now brings every part of a future split to today', (
+    tester,
+  ) async {
+    Transaction later(Transaction t) => t.copyWith(date: DateTime(2099, 1, 1));
+    await pumpDesktop(tester, [for (final part in split) later(part)]);
+    // The split's own row.
+    await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    expect(
+      {for (final t in await stored(tester)) t.date},
+      {DateTime(now.year, now.month, now.day)},
+    );
+  });
 }

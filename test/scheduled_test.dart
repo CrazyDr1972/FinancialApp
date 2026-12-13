@@ -96,7 +96,10 @@ void main() {
     expect(other.inflowCents, 5000);
     expect(source.transferLinkId, isNotNull);
     expect(other.transferLinkId, source.transferLinkId);
-    expect(source.date, DateTime(2026, 9, 5));
+    // Entered today, under the id of the date it was due.
+    final now = DateTime.now();
+    expect(source.date, DateTime(now.year, now.month, now.day));
+    expect(other.date, source.date);
     expect(source.id, item.occurrenceId(DateTime(2026, 9, 5)));
 
     final scheduled = (await tester.runAsync(

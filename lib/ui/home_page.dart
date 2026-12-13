@@ -746,7 +746,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _selectedTransactions.length > 1 &&
         clicked.any(_selectedTransactions.contains);
     final groups = onSelection ? _selectionGroups() : [clicked];
-    await _showContextMenu(context, position, _menuEntries(groups));
+    // The row under the pointer (not a split's own row), whatever is selected.
+    await _showContextMenu(
+      context,
+      position,
+      _menuEntries(groups, row: splitParts == null ? transaction : null),
+    );
   }
 
   /// The selected transactions, a split counting as one group of its parts.
@@ -867,6 +872,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     List<List<Transaction>> groups, {
     bool flag = true,
     bool categorize = true,
+    Transaction? row,
   }) {
     final multi = groups.length > 1;
     final transaction = groups.first.first;
@@ -879,7 +885,20 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       (part) => part.cleared.toLowerCase() == 'cleared',
     );
     final hasSplit = groups.any((group) => group.length > 1);
+    // A transfer to go to the other side of: the row clicked (it may be one
+    // part of a split), or else the only transaction selected.
+    final transfer = row ?? (!multi && splitParts == null ? transaction : null);
+    final future = parts.every((part) => part.date.isAfter(DateTime.now()));
     return [
+      if (future) ...[
+        _MenuEntry(
+          label: 'Enter Now',
+          icon: Icons.check_circle_outline,
+          enabled: !reconciled,
+          onSelect: () => _enterNow(parts),
+        ),
+        const _MenuEntry.divider(),
+      ],
       _MenuEntry(
         label: allCleared ? 'Mark as Uncleared' : 'Mark as Cleared',
         icon: allCleared ? Icons.radio_button_unchecked : Icons.check_circle,
@@ -893,15 +912,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         enabled: !multi,
         onSelect: () => _duplicateTransaction(transaction, splitParts),
       ),
-      if (!multi &&
-          splitParts == null &&
-          transferTargetOf(transaction.payee) != null)
+      if (transfer != null && transferTargetOf(transfer.payee) != null)
         _MenuEntry(
           label: 'Go To Other Side',
           icon: Icons.swap_horiz,
-          enabled: _pairedOf(transaction) != null,
+          enabled: _pairedOf(transfer) != null,
           onSelect: () {
-            final other = _pairedOf(transaction);
+            final other = _pairedOf(transfer);
             if (other != null) _goToTransaction(other);
           },
         ),
@@ -1031,6 +1048,25 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         }
       }
     });
+  }
+
+  /// Moves future transactions (all parts of a split) to today, with the
+  /// other sides of their transfers.
+  void _enterNow(List<Transaction> parts) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final changes = {
+      for (final part in parts) part: part.copyWith(date: today),
+    };
+    // Linked other sides follow by themselves; YNAB's are not linked.
+    for (final part in parts) {
+      if (part.transferLinkId != null) continue;
+      final other = _pairedOf(part);
+      if (other != null) {
+        changes.putIfAbsent(other, () => other.copyWith(date: today));
+      }
+    }
+    _replaceTransactions(changes);
+    _showMessage('Καταχωρήθηκε με ημερομηνία ${_dateFormat.format(today)}.');
   }
 
   void _setClearedFor(List<Transaction> parts, bool cleared) =>
@@ -1607,11 +1643,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
   }
 
-  /// Creates the real transaction for the occurrence that is due (a transfer
-  /// gets its other side) and moves the schedule on, or ends a one-off.
+  /// Creates today's transaction for the next occurrence (a transfer gets its
+  /// other side) and moves the schedule on, or ends a one-off. The ids come
+  /// from the date it was due, so two devices entering it agree.
   void _enterScheduled(ScheduledTransaction item) {
-    final date = item.nextDate;
-    var created = item.toTransaction(date);
+    final due = item.nextDate;
+    final date = DateUtils.dateOnly(DateTime.now());
+    var created = item.toTransaction(due).copyWith(date: date);
     Transaction? counterpart;
     final exists = _transactions.any((t) => t.id == created.id);
     if (!exists) {
@@ -1622,7 +1660,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         );
         counterpart = _transferCounterpart(
           created,
-        )!.copyWith(id: item.occurrenceId(date, counterpart: true));
+        )!.copyWith(id: item.occurrenceId(due, counterpart: true));
       }
     }
     setState(() {
@@ -1638,7 +1676,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
     _showMessage(
       exists
-          ? 'Η συναλλαγή της ${_dateFormat.format(date)} υπήρχε ήδη.'
+          ? 'Η συναλλαγή της ${_dateFormat.format(due)} υπήρχε ήδη.'
           : 'Δημιουργήθηκε η συναλλαγή της ${_dateFormat.format(date)}.',
     );
   }
