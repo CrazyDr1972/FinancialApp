@@ -144,7 +144,8 @@ class _BankLineDialog extends StatefulWidget {
 
   final BankLine line;
   final _BankDraft initial;
-  final List<BankPart> Function(BankLine line, String payee) suggest;
+  final List<BankPart> Function(BankLine line, String payee, {bool? split})
+  suggest;
   final List<String> payees;
   final List<String> categories;
   final NumberFormat currency;
@@ -269,10 +270,12 @@ class _BankLineDialogState extends State<_BankLineDialog> {
   }
 
   void _setSplit(bool split) {
+    // A payee just typed brings its categories first.
+    _payeeChanged();
     setState(() {
       _error = null;
       if (split) {
-        final suggested = widget.suggest(widget.line, _lastPayee);
+        final suggested = widget.suggest(widget.line, _lastPayee, split: true);
         if (suggested.length > 1) {
           _replaceParts(suggested);
         } else {
@@ -285,6 +288,10 @@ class _BankLineDialogState extends State<_BankLineDialog> {
         _parts.first.amount.text = _formatAmountInput(
           fromCents(widget.line.cents),
         );
+        if (_parts.first.category.text.isEmpty) {
+          final plain = widget.suggest(widget.line, _lastPayee, split: false);
+          _replaceParts(plain);
+        }
       }
       _refreshMemos();
     });

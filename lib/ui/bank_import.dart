@@ -70,10 +70,15 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Payees the user chose now, by [bankMerchantKey].
   final _chosenPayees = <String, String>{};
 
-  /// The parts the user last gave a line of a marketplace, by payee and
-  /// plain or split. Its other lines of the same kind that were not edited
-  /// take the categories; no line changes between plain and split.
+  /// The categorised parts the user last gave a line, by payee and plain or
+  /// split, and by payee alone. They are suggested wherever the payee is
+  /// chosen again; a marketplace's other lines of the same kind also follow.
+  /// No line changes between plain and split by itself.
   final _templates = <(String, bool), List<BankPart>>{};
+  final _lastSet = <String, List<BankPart>>{};
+
+  /// Plain or split, for the merchants whose payee the user chose.
+  final _chosenSplit = <String, bool>{};
 
   BankImportPlan _planFor(String account) => planBankImport(
     statement: widget.statement,
@@ -87,26 +92,51 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       if (!_unchecked.contains(line.line.reference)) line,
   ];
 
+  /// The parts suggested for [line] paid to [payee], as a plain or split one
+  /// when [split] says so (there may be nothing to make a split of).
+  List<BankPart> _suggest(BankLine line, String payee, {bool? split}) {
+    final set = split == null ? _lastSet[payee] : _templates[(payee, split)];
+    if (set != null) return reshapeBankParts(line, set);
+    var parts = _plan.suggest(line, payee);
+    if (split == false && parts.length > 1) {
+      parts = reshapeBankParts(line, [parts.first]);
+    }
+    // Nothing in the register: the category of the other kind.
+    final other = _lastSet[payee];
+    if (parts.length == 1 && parts.single.category.isEmpty && other != null) {
+      parts = reshapeBankParts(line, [other.first]);
+    }
+    return parts;
+  }
+
   _BankDraft _draftOf(PlannedBankLine item) {
     final edited = _edited[item.line.reference];
     if (edited != null) return edited;
-    final chosen = _chosenPayees[bankMerchantKey(item.line.description)];
+    final key = bankMerchantKey(item.line.description);
+    final chosen = _chosenPayees[key];
     final payee = chosen ?? item.rows.first.payee;
-    final parts = chosen == null
-        ? item.parts
-        : _plan.suggest(item.line, chosen);
-    final template = _templates[(payee, parts.length > 1)];
-    return _BankDraft(
-      payee,
-      template == null ? parts : reshapeBankParts(item.line, template),
-    );
+    final split = chosen == null ? item.parts.length > 1 : _chosenSplit[key]!;
+    if (chosen != null) {
+      return _BankDraft(payee, _suggest(item.line, payee, split: split));
+    }
+    final template = isMarketplace(payee) ? _templates[(payee, split)] : null;
+    if (template != null) {
+      return _BankDraft(payee, reshapeBankParts(item.line, template));
+    }
+    // A plain line with no category takes the one set on a split.
+    final other = isMarketplace(payee) ? _lastSet[payee] : null;
+    if (!split && item.parts.single.category.isEmpty && other != null) {
+      return _BankDraft(payee, reshapeBankParts(item.line, [other.first]));
+    }
+    return _BankDraft(payee, item.parts);
   }
 
   /// Keeps what the user made of a line.
   void _keep(PlannedBankLine item, _BankDraft draft) {
     _edited[item.line.reference] = draft;
-    if (isMarketplace(draft.payee)) {
+    if (draft.parts.any((part) => part.category.isNotEmpty)) {
       _templates[(draft.payee, draft.isSplit)] = draft.parts;
+      _lastSet[draft.payee] = draft.parts;
     }
   }
 
@@ -115,6 +145,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   void _rememberPayee(PlannedBankLine item, String payee) {
     final key = bankMerchantKey(item.line.description);
     _chosenPayees[key] = payee;
+    _chosenSplit[key] = _suggest(item.line, payee).length > 1;
     for (final other in _plan.fresh) {
       // Lines already under this payee keep what the user made of them.
       if (bankMerchantKey(other.line.description) == key &&
@@ -149,7 +180,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       builder: (context) => _BankLineDialog(
         line: item.line,
         initial: draft,
-        suggest: _plan.suggest,
+        suggest: _suggest,
         payees: _payeeChoices,
         categories: widget.categories,
         currency: widget.currency,
@@ -168,7 +199,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     final draft = _draftOf(item);
     if (split == draft.isSplit) return;
     if (!split) {
-      final first = draft.parts.first;
+      var first = draft.parts.first;
+      final set = _templates[(draft.payee, false)];
+      if (first.category.isEmpty && set != null) first = set.single;
       setState(
         () => _keep(
           item,
@@ -185,7 +218,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       );
       return;
     }
-    final suggested = _plan.suggest(item.line, draft.payee);
+    final suggested = _suggest(item.line, draft.payee, split: true);
     if (suggested.length > 1) {
       setState(() => _keep(item, _BankDraft(draft.payee, suggested)));
       return;
@@ -363,6 +396,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                       _edited.clear();
                       _chosenPayees.clear();
                       _templates.clear();
+                      _lastSet.clear();
+                      _chosenSplit.clear();
                     });
                   },
                 ),

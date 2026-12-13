@@ -239,11 +239,14 @@ const _marketplaces = ['skroutz', 'wolt', 'efood'];
 
 bool isMarketplace(String payee) => _marketplaces.any(_key(payee).contains);
 
-/// The parts for [line] categorised like [template] (an earlier transaction
-/// of a marketplace, or another line of this import): the amount shared out
-/// equally, the memos left to the default.
+/// The parts for [line] categorised like [template] (an earlier transaction,
+/// or another line of this import), the memos left to the default. The amount
+/// is shared out equally for a marketplace, else in the template's
+/// proportions.
 List<BankPart> reshapeBankParts(BankLine line, List<BankPart> template) {
-  final amounts = allocateCents(line.cents, [for (final _ in template) 1]);
+  final amounts = template.any((part) => isMarketplace(part.payee))
+      ? allocateCents(line.cents, [for (final _ in template) 1])
+      : rescaleSignedCents([for (final p in template) p.cents], line.cents);
   return [
     for (var i = 0; i < template.length; i++)
       BankPart(
@@ -497,10 +500,15 @@ BankImportPlan planBankImport({
   final accounts = {for (final t in existing) t.account};
 
   /// The latest charge paid (wholly or partly) to [payee].
-  List<Transaction>? latestCharge(String payee, {String? only}) {
+  List<Transaction>? latestCharge(
+    String payee, {
+    String? only,
+    bool categorised = false,
+  }) {
     List<Transaction>? latest;
     for (final parts in allUnits.values) {
       if (only != null && parts.first.account != only) continue;
+      if (categorised && parts.every((t) => t.category.isEmpty)) continue;
       if (!parts.any((t) => t.payee == payee)) continue;
       if (parts.fold<int>(0, (sum, t) => sum + t.netCents) >= 0) continue;
       if (latest == null ||
@@ -515,7 +523,12 @@ BankImportPlan planBankImport({
 
   List<BankPart> suggest(BankLine line, String payee) {
     if (isMarketplace(payee)) {
-      final last = latestCharge(payee, only: account) ?? latestCharge(payee);
+      // One that was categorised, if there is any.
+      final last =
+          latestCharge(payee, only: account, categorised: true) ??
+          latestCharge(payee, categorised: true) ??
+          latestCharge(payee, only: account) ??
+          latestCharge(payee);
       if (last != null) {
         return reshapeBankParts(line, [
           for (final t in last)
