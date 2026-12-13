@@ -266,6 +266,14 @@ class FinanceRepository {
     return result;
   }
 
+  /// The ids of the transactions that have been deleted.
+  Future<Set<String>> deletedTransactionIds() async {
+    final rows = await (_db.select(
+      _db.transactions,
+    )..where((t) => t.deleted.equals(true))).get();
+    return {for (final row in rows) row.id};
+  }
+
   /// Stores new or changed [upserts] and soft-deletes [deletedIds].
   Future<void> saveChanges({
     Iterable<Transaction> upserts = const [],

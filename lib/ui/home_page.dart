@@ -6,12 +6,14 @@ class FinanceHomePage extends StatefulWidget {
     required this.openDatabase,
     this.loadSeed = false,
     this.checkUpdates = false,
+    this.kyzSource,
   });
 
   /// Opens the local database (an in-memory one in tests).
   final AppDatabase Function() openDatabase;
   final bool loadSeed;
   final bool checkUpdates;
+  final KyzSource? kyzSource;
 
   @override
   State<FinanceHomePage> createState() => _FinanceHomePageState();
@@ -59,6 +61,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   SyncService? _syncService;
   Timer? _syncTimer;
   Timer? _backupTimer;
+  Timer? _kyzTimer;
+  bool _kyzRunning = false;
+  bool _kyzErrorShown = false;
   Timer? _syncSoon;
   // Data arrived from another device while a row was being edited; the list
   // is reloaded once the edit ends.
@@ -259,6 +264,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _syncTimer?.cancel();
     _syncSoon?.cancel();
     _backupTimer?.cancel();
+    _kyzTimer?.cancel();
     _updateTimer?.cancel();
     _syncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -2449,7 +2455,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
       final export = readYnabZip(await file.readAsBytes(), fileName: file.name);
       final text = export.register;
-      final imported = parseRegister(text);
+      final imported = [...parseRegister(text)];
       final repository = _repository;
       final preferences = await SharedPreferences.getInstance();
       final importedExportDate = export.exportDate;
@@ -2487,6 +2493,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           if (mounted) setState(() => _loading = false);
           return;
         }
+        // Patient payments that YNAB does not have stay.
+        imported.addAll(kyzRowsToKeep(_transactions, imported));
         result = await repository.replaceAll(imported, exportDate: exportDate);
         images = await repository.loadImages();
       } else {
@@ -2658,6 +2666,76 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (!mounted) return;
     setState(() {});
     _onSyncEnabled();
+    _startKyzImport();
+  }
+
+  /// Enters the patient program's payments now and every two minutes.
+  void _startKyzImport() {
+    if (widget.kyzSource == null) return;
+    _kyzTimer?.cancel();
+    _kyzTimer = Timer.periodic(const Duration(minutes: 2), (_) => _importKyz());
+    _importKyz();
+  }
+
+  Future<void> _importKyz() async {
+    final source = widget.kyzSource;
+    final repository = _repository;
+    if (source == null || repository == null || _kyzRunning) return;
+    if (!mounted || _loading || _isEditing || _transactions.isEmpty) return;
+    _kyzRunning = true;
+    try {
+      // First take in what the other computer has entered or deleted.
+      await _runSync();
+      final visits = await source.read(kyzStartDate);
+      await _pendingWrite;
+      final deleted = await repository.deletedTransactionIds();
+      if (!mounted || _loading || _isEditing) return;
+      _applyKyzPlan(
+        planKyzImport(
+          entries: kyzEntries(visits),
+          existing: _transactions,
+          deletedIds: deleted,
+          since: kyzStartDate,
+        ),
+      );
+    } catch (error) {
+      debugPrint('Patient payments not read: $error');
+      // Said once: it is tried again every two minutes.
+      if (mounted && !_kyzErrorShown) {
+        _kyzErrorShown = true;
+        _showMessage('Δεν διαβάστηκαν οι πληρωμές του ιατρείου: $error');
+      }
+    } finally {
+      _kyzRunning = false;
+    }
+  }
+
+  void _applyKyzPlan(KyzPlan plan) {
+    final (:added, :updated, :removed) = plan;
+    if (added.isEmpty && updated.isEmpty && removed.isEmpty) return;
+    final gone = {for (final item in removed) item.id};
+    setState(() {
+      _mutateTransactions((list) {
+        list.removeWhere((item) => gone.contains(item.id));
+        for (var index = 0; index < list.length; index++) {
+          list[index] = updated[list[index]] ?? list[index];
+        }
+        list.addAll(added);
+      });
+      _selectedTransactions.removeWhere(
+        (item) => gone.contains(item.id) || updated.containsKey(item),
+      );
+    });
+    // Payments, not rows: the loan pharmacy's is three of them.
+    int payments(Iterable<Transaction> rows) =>
+        rows.where((item) => item.payee == 'Ασθενείς').length;
+    _showMessage(
+      [
+        if (added.isNotEmpty) 'νέες εισπράξεις: ${payments(added)}',
+        if (updated.isNotEmpty) 'διορθώθηκαν: ${payments(updated.keys)}',
+        if (removed.isNotEmpty) 'αφαιρέθηκαν: ${payments(removed)}',
+      ].join(' · ').replaceRange(0, 0, 'Ιατρείο — '),
+    );
   }
 
   /// Back in the foreground (e.g. the phone app reopened after hours, while
@@ -2666,6 +2744,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _runSync();
+      _importKyz();
       _resumeUpdates();
     }
   }

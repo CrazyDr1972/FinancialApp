@@ -20,6 +20,7 @@ import 'data/backup.dart';
 import 'data/bank_import.dart';
 import 'data/database.dart';
 import 'data/finance_repository.dart';
+import 'data/kyz_import.dart';
 import 'data/supabase_sync.dart';
 import 'data/sync.dart';
 import 'data/updater.dart';
@@ -51,7 +52,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.7.4';
+const appVersion = 'v1.7.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -85,6 +86,8 @@ Future<void> main() async {
     FinancialApp(
       loadSeed: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
       checkUpdates: true,
+      // Only on the computers where the patient program runs.
+      kyzSource: kIsWeb ? null : KyzSqlSource.forThisComputer(),
     ),
   );
 }
@@ -95,6 +98,7 @@ class FinancialApp extends StatelessWidget {
     this.openDatabase = AppDatabase.open,
     this.loadSeed = false,
     this.checkUpdates = false,
+    this.kyzSource,
   });
 
   /// Opens the local database; tests pass an in-memory one.
@@ -105,6 +109,9 @@ class FinancialApp extends StatelessWidget {
 
   /// Look for new releases on GitHub (off in tests).
   final bool checkUpdates;
+
+  /// Patient payments to enter by themselves (null: none).
+  final KyzSource? kyzSource;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +156,7 @@ class FinancialApp extends StatelessWidget {
         openDatabase: openDatabase,
         loadSeed: loadSeed,
         checkUpdates: checkUpdates,
+        kyzSource: kyzSource,
       ),
     );
   }

@@ -12,6 +12,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`newId()` UUID v4), `account_type.dart` (`classifyAccount`),
   `NetWorthPoint`.
 - `lib/data/ynab_import.dart` — YNAB ZIP/`Register.csv` parsing.
+- `lib/data/kyz_import.dart` — patient payments from the KYZ_Patients
+  program's SQL Server database (read only): one inflow per visit, one per
+  pharmacy payment date; ids from the visit's `SyncId`, so both computers
+  agree. `bankRef` is `kyz:<modified>:<cents>:<content>`, so only changes
+  made there update a row, and a deleted row is not brought back. Run by the
+  page every 2 minutes where `KyzSqlSource.forThisComputer()` is not null.
 - `lib/data/sync.dart` — `SyncEngine` and the `SyncRemote` interface;
   `lib/data/supabase_sync.dart` — Supabase remote and `SyncService`
   (sign-in, status). `supabase/schema.sql` — server tables, run once.

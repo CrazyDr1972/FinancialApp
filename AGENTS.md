@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.7.4)
+## Current status (2026-12-13, v1.7.5)
 
 Done and in daily use on all three devices:
 
@@ -73,6 +73,14 @@ Done and in daily use on all three devices:
   Now and Make Repeating (long press on a row, or the split's sheet).
 - v1.7.4: Make Repeating keeps the original transaction (at the user's
   request); it only adds the schedule.
+- v1.7.5: patient payments are entered by themselves from the user's
+  KYZ_Patients program (`lib/data/kyz_import.dart`), on the two computers
+  that run it (`CRAZYDR`, `LAPTOP-V9QMOQIK`; SQL Server, read only, through
+  `sqlcmd`), from 2026-12-13 on. ΕΟΠΥΥ/ΕΔΟΕΑΠ are entered by hand. The
+  user still enters everything in YNAB too: a ZIP import drops a generated
+  row only when YNAB has the same money. Payments from ΛΥΚΟΥΡΓΙΑ go on from
+  the wallet to Δανεικά (split + transfer). Changes to that program's tables
+  or payment methods need a change here (its AGENTS.md says so too).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
