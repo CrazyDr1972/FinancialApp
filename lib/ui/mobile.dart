@@ -228,7 +228,14 @@ class _MobileTransactionTile extends StatelessWidget {
       if (showAccount) transaction.account,
       category,
     ].join(' · ');
-    final status = transaction.cleared.toLowerCase();
+    final statuses = [
+      for (final part in parts ?? [transaction]) part.cleared.toLowerCase(),
+    ];
+    final status = statuses.every((value) => value == 'reconciled')
+        ? 'reconciled'
+        : statuses.every((value) => value != 'uncleared')
+        ? 'cleared'
+        : 'uncleared';
     final (IconData statusIcon, Color statusColor) = switch (status) {
       'reconciled' => (Icons.lock_outline, const Color(0xFF159A9C)),
       'cleared' => (Icons.check_circle, const Color(0xFF159A9C)),
@@ -248,7 +255,7 @@ class _MobileTransactionTile extends StatelessWidget {
                   IconButton(
                     onPressed: onClearedTap,
                     icon: Icon(statusIcon, color: statusColor, size: 22),
-                    tooltip: transaction.cleared,
+                    tooltip: '${status[0].toUpperCase()}${status.substring(1)}',
                   ),
                   Expanded(
                     child: Column(
@@ -493,31 +500,46 @@ class _MobileDuplicate extends _MobileEditResult {
 }
 
 /// The choices of a long press on a phone row, and of a split's sheet.
-enum _MobileRowAction { duplicate, delete }
+enum _MobileRowAction { enterNow, duplicate, makeRepeating, delete }
 
 /// Long press on a phone row: what the desktop's right click offers.
-Future<_MobileRowAction?> _showMobileRowMenu(BuildContext context) =>
-    showModalBottomSheet<_MobileRowAction>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Αντιγραφή'),
-              onTap: () =>
-                  Navigator.pop(sheetContext, _MobileRowAction.duplicate),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Διαγραφή'),
-              onTap: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
-            ),
-          ],
+Future<_MobileRowAction?> _showMobileRowMenu(
+  BuildContext context, {
+  required bool canEnterNow,
+  required bool canRepeat,
+}) => showModalBottomSheet<_MobileRowAction>(
+  context: context,
+  builder: (sheetContext) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (canEnterNow)
+          ListTile(
+            leading: const Icon(Icons.check_circle_outline),
+            title: const Text('Enter Now'),
+            onTap: () => Navigator.pop(sheetContext, _MobileRowAction.enterNow),
+          ),
+        ListTile(
+          leading: const Icon(Icons.copy_outlined),
+          title: const Text('Αντιγραφή'),
+          onTap: () => Navigator.pop(sheetContext, _MobileRowAction.duplicate),
         ),
-      ),
-    );
+        if (canRepeat)
+          ListTile(
+            leading: const Icon(Icons.repeat),
+            title: const Text('Make Repeating…'),
+            onTap: () =>
+                Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
+          ),
+        ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: const Text('Διαγραφή'),
+          onTap: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
+        ),
+      ],
+    ),
+  ),
+);
 
 const _noCategory = 'Category not needed';
 final _transferPayee = RegExp(r'^Transfer\s*:\s*(.+)$', caseSensitive: false);
@@ -921,12 +943,18 @@ class _MobileSplitSheet extends StatelessWidget {
   const _MobileSplitSheet({
     required this.parts,
     required this.currency,
+    required this.onEnterNow,
     required this.onDuplicate,
+    required this.onMakeRepeating,
     required this.onDelete,
   });
   final List<Transaction> parts;
   final NumberFormat currency;
+
+  /// Null when the split cannot be entered now, or made repeating.
+  final VoidCallback? onEnterNow;
   final VoidCallback onDuplicate;
+  final VoidCallback? onMakeRepeating;
   final VoidCallback onDelete;
 
   @override
@@ -970,23 +998,33 @@ class _MobileSplitSheet extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Row(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Η επεξεργασία των splits γίνεται από τον υπολογιστή.',
+              style: TextStyle(color: Colors.blueGrey.shade500, fontSize: 12),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+            child: Wrap(
               children: [
-                Expanded(
-                  child: Text(
-                    'Η επεξεργασία των splits γίνεται από τον υπολογιστή.',
-                    style: TextStyle(
-                      color: Colors.blueGrey.shade500,
-                      fontSize: 12,
-                    ),
+                if (onEnterNow != null)
+                  TextButton.icon(
+                    onPressed: onEnterNow,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Enter Now'),
                   ),
-                ),
                 TextButton.icon(
                   onPressed: onDuplicate,
                   icon: const Icon(Icons.copy_outlined),
                   label: const Text('Αντιγραφή'),
                 ),
+                if (onMakeRepeating != null)
+                  TextButton.icon(
+                    onPressed: onMakeRepeating,
+                    icon: const Icon(Icons.repeat),
+                    label: const Text('Make Repeating…'),
+                  ),
                 TextButton.icon(
                   onPressed: onDelete,
                   icon: const Icon(Icons.delete_outline),

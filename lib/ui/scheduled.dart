@@ -582,6 +582,7 @@ class _MakeRepeatingDialogState extends State<_MakeRepeatingDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Make Repeating'),
+    scrollable: true,
     content: SizedBox(
       width: 320,
       child: Column(
@@ -607,6 +608,7 @@ class _MakeRepeatingDialogState extends State<_MakeRepeatingDialog> {
           DropdownButtonFormField<Frequency>(
             initialValue: _frequency,
             isDense: true,
+            isExpanded: true,
             items: [
               for (final frequency in Frequency.values)
                 DropdownMenuItem(

@@ -236,4 +236,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Τρόφιμα'), findsNWidgets(2));
   });
+
+  List<Transaction> splitOf(DateTime date) => [
+    tx(
+      'Αγορά',
+      memo: 'ψώνια',
+      outflowCents: 600,
+    ).copyWith(date: date, splitId: 's1'),
+    tx(
+      'Αγορά',
+      memo: 'ψώνια',
+      outflowCents: 400,
+    ).copyWith(date: date, splitId: 's1'),
+  ];
+
+  testWidgets('a split is cleared whole from the list', (tester) async {
+    await pumpPhone(tester, splitOf(DateTime(2026, 9, 1)));
+    await tester.tap(find.byTooltip('Uncleared'));
+    await tester.pumpAndSettle();
+    expect((await stored(tester)).map((t) => t.cleared), [
+      'Cleared',
+      'Cleared',
+    ]);
+    await tester.tap(find.byTooltip('Cleared'));
+    await tester.pumpAndSettle();
+    expect((await stored(tester)).map((t) => t.cleared).toSet(), {'Uncleared'});
+  });
+
+  testWidgets('a split can be made repeating on the phone', (tester) async {
+    await pumpPhone(tester, splitOf(DateTime(2026, 9, 1)));
+    await tester.longPress(find.text('Αγορά'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter Now'), findsNothing);
+    await tester.tap(find.text('Make Repeating…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect(await stored(tester), isEmpty);
+    final scheduled = (await tester.runAsync(
+      FinanceRepository(db).loadScheduled,
+    ))!;
+    expect(scheduled, hasLength(2));
+    expect(scheduled.map((s) => s.groupId).toSet(), hasLength(1));
+  });
+
+  testWidgets('a future split is entered now from its sheet', (tester) async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    await pumpPhone(tester, [
+      tx('Παρελθόν'),
+      ...splitOf(today.add(const Duration(days: 30))),
+    ]);
+    await tester.tap(find.textContaining('Μελλοντικές συναλλαγές'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Αγορά'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    final entered = (await stored(tester)).where((t) => t.payee == 'Αγορά');
+    expect(entered.map((t) => t.date), [today, today]);
+  });
 }

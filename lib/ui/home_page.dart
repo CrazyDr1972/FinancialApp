@@ -867,6 +867,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
   }
 
+  bool _anyReconciled(List<Transaction> parts) =>
+      parts.any((part) => part.cleared.toLowerCase() == 'reconciled');
+
+  bool _isFuture(List<Transaction> parts) =>
+      parts.every((part) => part.date.isAfter(DateTime.now()));
+
+  bool _canEnterNow(List<Transaction> parts) =>
+      _isFuture(parts) && !_anyReconciled(parts);
+
   /// The right-click menu for [groups] (a transaction, or a split's parts, per
   /// group). [flag] and [categorize] leave out the two entries that the
   /// selection bar has as buttons of their own.
@@ -880,9 +889,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final transaction = groups.first.first;
     final splitParts = groups.first.length > 1 ? groups.first : null;
     final parts = [for (final group in groups) ...group];
-    final reconciled = parts.any(
-      (part) => part.cleared.toLowerCase() == 'reconciled',
-    );
+    final reconciled = _anyReconciled(parts);
     final allCleared = parts.every(
       (part) => part.cleared.toLowerCase() == 'cleared',
     );
@@ -890,7 +897,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     // A transfer to go to the other side of: the row clicked (it may be one
     // part of a split), or else the only transaction selected.
     final transfer = row ?? (!multi && splitParts == null ? transaction : null);
-    final future = parts.every((part) => part.date.isAfter(DateTime.now()));
+    final future = _isFuture(parts);
     return [
       if (future) ...[
         _MenuEntry(
@@ -3502,9 +3509,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 ? _openMobileEditor(entry.transaction)
                 : _openMobileSplit(entry.splitParts!),
             onLongPress: () => _mobileRowMenu(entry),
-            onClearedTap: entry.splitParts == null
-                ? () => _toggleTransactionCleared(entry.transaction)
-                : null,
+            // Of a split, all the parts.
+            onClearedTap: () => _toggleTransactionCleared(entry.transaction),
           ),
         },
       ),
@@ -3577,8 +3583,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       builder: (sheetContext) => _MobileSplitSheet(
         parts: parts,
         currency: _currency,
+        onEnterNow: _canEnterNow(parts)
+            ? () => Navigator.pop(sheetContext, _MobileRowAction.enterNow)
+            : null,
         onDuplicate: () =>
             Navigator.pop(sheetContext, _MobileRowAction.duplicate),
+        onMakeRepeating: _anyReconciled(parts)
+            ? null
+            : () => Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
         onDelete: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
       ),
     );
@@ -3587,7 +3599,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   }
 
   Future<void> _mobileRowMenu(_MobileTransactionEntry entry) async {
-    final action = await _showMobileRowMenu(context);
+    final parts = entry.splitParts ?? [entry.transaction];
+    final action = await _showMobileRowMenu(
+      context,
+      canEnterNow: _canEnterNow(parts),
+      canRepeat: !_anyReconciled(parts),
+    );
     if (action == null || !mounted) return;
     await _mobileRowAction(action, entry.transaction, entry.splitParts);
   }
@@ -3596,12 +3613,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _MobileRowAction action,
     Transaction transaction,
     List<Transaction>? splitParts,
-  ) => switch (action) {
-    _MobileRowAction.duplicate => _duplicateTransaction(
+  ) async => switch (action) {
+    _MobileRowAction.enterNow => _enterNow(splitParts ?? [transaction]),
+    _MobileRowAction.makeRepeating => await _makeRepeating(transaction),
+    _MobileRowAction.duplicate => await _duplicateTransaction(
       transaction,
       splitParts,
     ),
-    _MobileRowAction.delete => _deleteTransaction(transaction, splitParts),
+    _MobileRowAction.delete => await _deleteTransaction(
+      transaction,
+      splitParts,
+    ),
   };
 
   Widget _buildDashboard() {
