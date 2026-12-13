@@ -293,9 +293,14 @@ class _TransactionTable extends StatelessWidget {
         ),
       );
       if (!displayRow.isSplit || displayRow.collapsed) {
-        if (isEditingRow && (editingIsNew || editingDirty)) {
+        if (isEditingRow) {
           entries.addAll(
-            _newEditFooterRows(onSave: onEditSave, onCancel: onEditCancel).map(
+            _newEditFooterRows(
+              onSave: onEditSave,
+              onCancel: onEditCancel,
+              dirty: editingDirty,
+              isNew: editingIsNew,
+            ).map(
               (row) => _GridEntry(row, spans: const {6: 3}, stripe: stripe),
             ),
           );
@@ -357,6 +362,8 @@ class _TransactionTable extends StatelessWidget {
             onAddSplit: onEditAddSplit,
             onSave: onEditSave,
             onCancel: onEditCancel,
+            dirty: editingDirty,
+            isNew: editingIsNew,
           ).indexed.map(
             // The second footer row holds Save/Cancel, which need room.
             (item) => _GridEntry(
@@ -535,6 +542,8 @@ class _TransactionTable extends StatelessWidget {
     required VoidCallback onAddSplit,
     required VoidCallback onSave,
     required VoidCallback onCancel,
+    required bool dirty,
+    required bool isNew,
   }) {
     final childrenNet = parts.fold<int>(0, (sum, part) => sum + part.netCents);
     final remainingCents = parent.netCents - childrenNet;
@@ -606,18 +615,11 @@ class _TransactionTable extends StatelessWidget {
 
     final actionsRow = [...emptyCells];
     actionsRow[6] = DataCell(
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
-            const SizedBox(width: 6),
-            // Always enabled: saving first shares out a total still being
-            // typed, then refuses an unbalanced split with a message.
-            FilledButton(onPressed: onSave, child: const Text('Save')),
-          ],
-        ),
+      _EditActions(
+        onSave: onSave,
+        onCancel: onCancel,
+        dirty: dirty,
+        isNew: isNew,
       ),
     );
     return [row(cells: amountsRow), row(cells: actionsRow)];
@@ -626,6 +628,8 @@ class _TransactionTable extends StatelessWidget {
   List<DataRow> _newEditFooterRows({
     required VoidCallback onSave,
     required VoidCallback onCancel,
+    required bool dirty,
+    required bool isNew,
   }) {
     final emptyCells = List<DataCell>.generate(
       9,
@@ -633,16 +637,11 @@ class _TransactionTable extends StatelessWidget {
     );
     final cells = [...emptyCells];
     cells[6] = DataCell(
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
-            const SizedBox(width: 6),
-            FilledButton(onPressed: onSave, child: const Text('Save')),
-          ],
-        ),
+      _EditActions(
+        onSave: onSave,
+        onCancel: onCancel,
+        dirty: dirty,
+        isNew: isNew,
       ),
     );
     return [
@@ -886,4 +885,49 @@ int _countTransactions(
     for (final item in list)
       if (!hidden.contains(item.id)) splitGroupKey(item) ?? item.id,
   }.length;
+}
+
+/// Whether an amount of a split is typed but not yet applied: that happens
+/// when the cell is left, or on Save.
+final _splitAmountTyped = ValueNotifier(false);
+
+/// Cancel and Save under the row being edited, inactive while nothing has
+/// changed (Esc still closes it). A new row can always be cancelled.
+class _EditActions extends StatelessWidget {
+  const _EditActions({
+    required this.onSave,
+    required this.onCancel,
+    required this.dirty,
+    required this.isNew,
+  });
+  final VoidCallback onSave;
+  final VoidCallback onCancel;
+  final bool dirty;
+  final bool isNew;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: ValueListenableBuilder<bool>(
+      valueListenable: _splitAmountTyped,
+      builder: (context, typed, _) {
+        final changed = dirty || typed;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OutlinedButton(
+              onPressed: changed || isNew ? onCancel : null,
+              child: const Text('Cancel'),
+            ),
+            const SizedBox(width: 6),
+            // An unbalanced split is refused with a message on saving.
+            FilledButton(
+              onPressed: changed ? onSave : null,
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }

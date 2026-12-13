@@ -411,4 +411,22 @@ void main() {
     expect(other.transferLinkId, source.transferLinkId);
     expect(other.outflowCents, 2500);
   });
+
+  desktopTest('a plain row offers Save and Cancel while edited', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [tx('καφές', outflowCents: 300)]);
+    await openRow(tester, 'καφές');
+    bool enabled(Type type, String label) => tester
+        .widget<ButtonStyleButton>(find.widgetWithText(type, label))
+        .enabled;
+    expect(enabled(FilledButton, 'Save'), isFalse);
+    expect(enabled(OutlinedButton, 'Cancel'), isFalse);
+    await tester.enterText(field('καφές'), 'τσάι');
+    await tester.pumpAndSettle();
+    expect(enabled(FilledButton, 'Save'), isTrue);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsNothing);
+  });
 }

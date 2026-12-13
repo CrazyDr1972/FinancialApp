@@ -86,10 +86,16 @@ class _TransactionDisplayRow {
     // of 50,00 (see [commitSplitAmount]).
     final splitRow = isSplit || isChild;
     void updateColumnAmount(String value, bool outflowColumn) {
-      if (splitRow) return;
       final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
       if (parsed == null) return;
       final cents = toCents(parsed.abs());
+      if (splitRow) {
+        final current = outflowColumn
+            ? transaction.outflowCents
+            : transaction.inflowCents;
+        _splitAmountTyped.value = cents != current;
+        return;
+      }
       onEditChanged(
         transaction.copyWith(
           outflowCents: outflowColumn ? cents : 0,
@@ -99,6 +105,7 @@ class _TransactionDisplayRow {
     }
 
     void commitSplitAmount(String value, bool outflowColumn) {
+      _splitAmountTyped.value = false;
       final parsed = value.trim().isEmpty ? 0.0 : _parseAmountInput(value);
       if (parsed == null) return;
       final typed = toCents(parsed.abs());

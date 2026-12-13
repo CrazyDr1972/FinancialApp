@@ -1901,6 +1901,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final splitParts = splitKey == null
         ? null
         : _transactions.where((item) => _splitKeyOf(item) == splitKey).toList();
+    _splitAmountTyped.value = false;
     setState(() {
       _editingOriginal = transaction;
       _editingDraft = transaction;
@@ -1995,6 +1996,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   /// Clears inline editing and selection state (call inside setState).
   void _resetEditingState() {
+    _splitAmountTyped.value = false;
     _isCreatingTransaction = false;
     _editingOriginal = null;
     _editingDraft = null;
