@@ -699,7 +699,21 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (_isScheduledRow(transaction)) {
       final item = _scheduledOf(transaction);
       if (item == null) return;
+      // A scheduled transfer shows in both accounts; this is the other one.
+      final target = transferTargetOf(item.payee);
+      final other = target == null || !_accounts.contains(target)
+          ? null
+          : transaction.account == item.account
+          ? target
+          : item.account;
       await _showContextMenu(context, position, [
+        if (other != null)
+          _MenuEntry(
+            label: 'Go To Other Side',
+            icon: Icons.swap_horiz,
+            onSelect: () =>
+                _goToTransaction(transaction.copyWith(account: other)),
+          ),
         _MenuEntry(
           label: 'Enter Now',
           icon: Icons.check_circle_outline,
@@ -1375,15 +1389,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// (a split opens so that its part shows).
   void _goToTransaction(Transaction target) {
     final key = _splitKeyOf(target);
+    // A target in a closed future group would not be on screen.
+    if (target.date.isAfter(DateTime.now()) && _futureTransactionsCollapsed) {
+      _setFutureTransactionsCollapsed(false);
+    }
     setState(() {
       _section = 1;
       _selectedAccount = target.account;
       _selectedCategory = null;
       _searchController.clear();
       if (key != null) _collapsedSplits.remove(key);
-      _selectedTransactions
-        ..clear()
-        ..add(target);
+      _selectedTransactions.clear();
+      // A scheduled row is not selectable.
+      if (!_isScheduledRow(target)) _selectedTransactions.add(target);
       _revealId = target.id;
     });
     // The tables read it while building the next frame.
@@ -1416,30 +1434,38 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final labels = <String, String>{};
     for (final item in _scheduled) {
       if (!item.nextDate.isAfter(now)) continue;
-      if (_selectedAccount != null && item.account != _selectedAccount) {
+      // In the account a scheduled transfer goes to, show its other side.
+      final otherSide =
+          _selectedAccount != null &&
+          item.account != _selectedAccount &&
+          transferTargetOf(item.payee) == _selectedAccount;
+      if (_selectedAccount != null &&
+          item.account != _selectedAccount &&
+          !otherSide) {
         continue;
       }
-      final category = item.categoryGroup.isEmpty
-          ? item.category
-          : '${item.categoryGroup}: ${item.category}';
+      final group = otherSide ? '' : item.categoryGroup;
+      final name = otherSide ? 'Category not needed' : item.category;
+      final payee = otherSide ? 'Transfer : ${item.account}' : item.payee;
+      final category = group.isEmpty ? name : '$group: $name';
       if (_selectedCategory != null && category != _selectedCategory) continue;
       if (query.isNotEmpty &&
-          !'${item.payee} ${item.memo} $category ${item.account}'
+          !'$payee ${item.memo} $category ${otherSide ? _selectedAccount : item.account}'
               .toLowerCase()
               .contains(query)) {
         continue;
       }
       final row = Transaction(
         id: '$_scheduledRowPrefix${item.id}',
-        account: item.account,
+        account: otherSide ? _selectedAccount! : item.account,
         flag: item.flag,
         date: item.nextDate,
-        payee: item.payee,
-        category: item.category,
-        categoryGroup: item.categoryGroup,
+        payee: payee,
+        category: name,
+        categoryGroup: group,
         memo: item.memo,
-        outflowCents: item.outflowCents,
-        inflowCents: item.inflowCents,
+        outflowCents: otherSide ? item.inflowCents : item.outflowCents,
+        inflowCents: otherSide ? item.outflowCents : item.inflowCents,
         cleared: 'Uncleared',
       );
       rows.add(row);

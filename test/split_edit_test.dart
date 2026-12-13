@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
 import 'package:financial_app/main.dart';
+import 'package:financial_app/models/scheduled_transaction.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -237,5 +239,42 @@ void main() {
     await tester.tap(find.byTooltip('Cleared - κλικ για Uncleared').last);
     await tester.pumpAndSettle();
     expect(await statuses(), {'Uncleared'});
+  });
+
+  desktopTest('a scheduled transfer leads to its other side', (tester) async {
+    await tester.runAsync(
+      () => FinanceRepository(db).saveScheduled(
+        upserts: [
+          ScheduledTransaction(
+            account: 'Πορτοφόλι',
+            payee: 'Transfer : Τράπεζα',
+            category: 'Category not needed',
+            categoryGroup: '',
+            memo: 'ενοίκιο',
+            outflowCents: 700,
+            inflowCents: 0,
+            flag: '',
+            frequency: Frequency.monthly,
+            nextDate: DateTime(2099, 1, 1),
+          ),
+        ],
+      ),
+    );
+    await pumpDesktop(tester, [
+      ...split,
+      tx('άλλο', outflowCents: 100).copyWith(account: 'Τράπεζα'),
+    ]);
+
+    Future<void> goToOtherSide(String payee) async {
+      await tester.tap(find.text(payee), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go To Other Side'));
+      await tester.pumpAndSettle();
+    }
+
+    await goToOtherSide('Transfer : Τράπεζα');
+    expect(find.text('Transfer : Πορτοφόλι'), findsOneWidget);
+    await goToOtherSide('Transfer : Πορτοφόλι');
+    expect(find.text('Transfer : Τράπεζα'), findsOneWidget);
   });
 }
