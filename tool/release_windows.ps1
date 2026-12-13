@@ -1,6 +1,6 @@
 param(
-  [string]$Version = '1.5.9',
-  [int]$BuildNumber = 137,
+  [string]$Version = '1.6.0',
+  [int]$BuildNumber = 138,
   # Skip copying the build to Dropbox for the other Windows machines.
   [switch]$NoPublish,
   # Skip the GitHub release the installed apps update themselves from.
@@ -74,10 +74,11 @@ if ($dropbox) {
   # Written last: names the newest build and lists its files, so a machine
   # can tell when Dropbox has brought all of them.
   Set-Content -LiteralPath (Join-Path $root 'latest.txt') -Value (@($id) + $manifest) -Encoding UTF8
-  # Keep the three newest builds.
+  # Keep the three newest builds. One that Dropbox (or a running app) holds
+  # is left for the next release.
   Get-ChildItem -LiteralPath (Join-Path $root 'releases') -Directory |
     Sort-Object CreationTime -Descending | Select-Object -Skip 3 |
-    Remove-Item -Recurse -Force
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host "Published $id to $root"
 }
 

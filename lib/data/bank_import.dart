@@ -166,6 +166,20 @@ List<Transaction> buildBankRows({
   required Set<String> accounts,
 }) {
   final splitId = parts.length > 1 ? newId() : null;
+  final merchant = parts
+      .map((part) => part.payee)
+      .where((payee) => transferTargetOf(payee) == null)
+      .firstOrNull;
+  String memoOf(BankPart part) {
+    if (splitId == null) return part.memo;
+    final memo =
+        part.memo.isEmpty && merchant != null && _hasPlainMemo(merchant)
+        ? merchant
+        : part.memo;
+    // Each part of a split carries the split's total in its memo.
+    return memoWithTotal(memo, fromCents(line.cents));
+  }
+
   final rows = <Transaction>[];
   final otherSides = <Transaction>[];
   for (final part in parts) {
@@ -185,10 +199,7 @@ List<Transaction> buildBankRows({
           ? _noCategory
           : part.category,
       categoryGroup: part.categoryGroup,
-      // Each part of a split carries the split's total in its memo.
-      memo: splitId == null
-          ? part.memo
-          : memoWithTotal(part.memo, fromCents(line.cents)),
+      memo: memoOf(part),
       outflowCents: part.cents > 0 ? part.cents : 0,
       inflowCents: part.cents < 0 ? -part.cents : 0,
       cleared: 'Uncleared',
@@ -232,6 +243,16 @@ String _memoFor(String memo, BankLine line) {
   return text.isEmpty ? note : '$note - $text';
 }
 
+/// The key under which the payee chosen for a bank description is remembered.
+String bankMerchantKey(String description) => _key(bankPayeeName(description));
+
+/// Marketplaces: what was bought differs every time, so the memos of earlier
+/// purchases are not copied; the merchant's name is enough.
+const _plainMemoMerchants = ['skroutz', 'wolt', 'efood'];
+
+bool _hasPlainMemo(String payee) =>
+    _plainMemoMerchants.any(_key(payee).contains);
+
 /// What the import would do with one bank line.
 class PlannedBankLine {
   PlannedBankLine({
@@ -262,7 +283,12 @@ class PlannedBankLine {
 }
 
 class BankImportPlan {
-  BankImportPlan(this.lines, this.suggest);
+  BankImportPlan(this.lines, this.suggest, this.referencePayees);
+
+  /// The payee the register has now for merchants whose earlier lines are
+  /// found by their bank reference (so it includes later corrections), by
+  /// [bankMerchantKey].
+  final Map<String, String> referencePayees;
   final List<PlannedBankLine> lines;
 
   /// The parts suggested for a charge paid to a payee: shaped like the latest
@@ -287,6 +313,7 @@ BankImportPlan planBankImport({
   required BankStatement statement,
   required String account,
   required List<Transaction> existing,
+  Map<String, String> aliases = const {},
   int dayTolerance = 4,
 }) {
   final inAccount = [
@@ -349,21 +376,46 @@ BankImportPlan planBankImport({
     }
   }
 
-  // What the register already knows about merchants.
-  final learned = <String, ({String payee, String category, String group})>{};
+  // What the register already knows about merchants. A line found by its
+  // reference says more than one matched by amount; then a payee other than
+  // the bank's own text (renamed by the user), then the latest.
+  final learned =
+      <
+        String,
+        ({
+          String payee,
+          String category,
+          String group,
+          bool byReference,
+          int rank,
+          DateTime date,
+        })
+      >{};
   for (final line in statement.lines) {
     final match = matches[line.reference];
     if (match == null || line.isPayment) continue;
-    final t = match.$1;
-    if (t.splitId != null ||
-        t.payee.isEmpty ||
-        transferTargetOf(t.payee) != null) {
+    final parts = units[unitOf(match.$1)]!;
+    final t = parts
+        .where((t) => t.payee.isNotEmpty && transferTargetOf(t.payee) == null)
+        .firstOrNull;
+    if (t == null) continue;
+    final key = bankMerchantKey(line.description);
+    final byReference = match.$2 == 'reference';
+    final rank = (byReference ? 2 : 0) + (_key(t.payee) == key ? 0 : 1);
+    final seen = learned[key];
+    if (seen != null &&
+        (seen.rank > rank ||
+            (seen.rank == rank && seen.date.isAfter(t.date)))) {
       continue;
     }
-    learned[_key(bankPayeeName(line.description))] = (
+    final plain = parts.length == 1;
+    learned[key] = (
       payee: t.payee,
-      category: t.category,
-      group: t.categoryGroup,
+      category: plain ? t.category : '',
+      group: plain ? t.categoryGroup : '',
+      byReference: byReference,
+      rank: rank,
+      date: t.date,
     );
   }
   final payeeNames = <String>{
@@ -374,8 +426,12 @@ BankImportPlan planBankImport({
 
   String resolvePayee(String candidate) {
     final key = _key(candidate);
-    final fromMatches = learned[key];
-    if (fromMatches != null) return fromMatches.payee;
+    final seen = learned[key];
+    if (seen != null && seen.byReference) return seen.payee;
+    // The payee the user chose for this merchant before.
+    final chosen = aliases[key];
+    if (chosen != null && payeeNames.contains(chosen)) return chosen;
+    if (seen != null) return seen.payee;
     final exact = payeeKeys[key];
     if (exact != null) return exact;
     String? best;
@@ -446,13 +502,14 @@ BankImportPlan planBankImport({
             payee: last[i].payee,
             category: last[i].category,
             categoryGroup: last[i].categoryGroup,
-            memo: _memoFor(last[i].memo, line),
+            memo: _memoFor(_hasPlainMemo(payee) ? payee : last[i].memo, line),
             cents: amounts[i],
           ),
       ];
     }
     final seen = learned[_key(bankPayeeName(line.description))];
-    final category = seen != null && seen.payee == payee
+    final category =
+        seen != null && seen.payee == payee && seen.category.isNotEmpty
         ? (category: seen.category, group: seen.group)
         : categoryFor(payee);
     return [
@@ -571,5 +628,8 @@ BankImportPlan planBankImport({
     }
     planned.add(PlannedBankLine(line: line, rows: rows));
   }
-  return BankImportPlan(planned, suggest);
+  return BankImportPlan(planned, suggest, {
+    for (final entry in learned.entries)
+      if (entry.value.byReference) entry.key: entry.value.payee,
+  });
 }

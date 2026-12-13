@@ -209,9 +209,10 @@ void main() {
     final plan = planBankImport(
       statement: statement,
       account: 'Card',
+      aliases: {'wolt': 'Bakery'},
       existing: [
-        _t('Card', DateTime(2026, 1, 1), 'Wolt', out: 100, category: 'Old'),
-        part('Wolt', 'Food', 'lunch - ΣΥΝΟΛΟ: 20,00'),
+        _t('Card', DateTime(2026, 1, 1), 'Bakery', out: 100, category: 'Old'),
+        part('Bakery', 'Food', 'lunch - ΣΥΝΟΛΟ: 20,00'),
         part('Transfer : Loans', 'Owed', 'half'),
         _t('Loans', DateTime(2026, 1, 1), 'x', inn: 1),
       ],
@@ -251,5 +252,48 @@ void main() {
     final line = plan.fresh.firstWhere((l) => l.line.reference == '1');
     expect(line.parts.single.category, 'New');
     expect(line.rows.single.splitId, isNull);
+  });
+
+  test('remembers the chosen payee; a later correction wins', () {
+    final statement = parsePiraeusCardStatement(text);
+    final known = _t('Card', DateTime(2020, 1, 1), 'Coffee', out: 100);
+    BankImportPlan plan(List<Transaction> existing) => planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: existing,
+      aliases: {bankMerchantKey('ΑΓΟΡΑ -WOLT   ATHENS'): 'Coffee'},
+    );
+    String payeeOf(BankImportPlan p) =>
+        p.fresh.firstWhere((l) => l.line.reference == '1').rows.first.payee;
+    expect(payeeOf(plan([known])), 'Coffee');
+    // A row of this merchant, found by its reference and renamed since.
+    final corrected = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        _t('Card', DateTime(2026, 11, 30), 'Food', out: 830, bankRef: '1'),
+      ],
+    );
+    expect(corrected.referencePayees, {'wolt': 'Food'});
+  });
+
+  test('a marketplace split does not copy the old memos', () {
+    final statement = parsePiraeusCardStatement(text);
+    Transaction part(String payee, String memo) => _t(
+      'Card',
+      DateTime(2026, 5, 1),
+      payee,
+      out: 1000,
+    ).copyWith(splitId: 'old', memo: memo);
+    final plan = planBankImport(
+      statement: statement,
+      account: 'Card',
+      existing: [
+        part('Wolt', 'pizza - ΣΥΝΟΛΟ: 20,00'),
+        part('Transfer : Loans', 'burger'),
+      ],
+    );
+    final rows = plan.fresh.firstWhere((l) => l.line.reference == '1').rows;
+    expect(rows.map((r) => r.memo).toSet(), {'Wolt - ΣΥΝΟΛΟ: 8,30'});
   });
 }

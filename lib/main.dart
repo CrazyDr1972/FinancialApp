@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show utf8;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'dart:io' show Directory, File, Platform, exit;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -49,7 +49,7 @@ part 'ui/transaction_grid.dart';
 part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 
-const appVersion = 'v1.5.9';
+const appVersion = 'v1.6.0';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

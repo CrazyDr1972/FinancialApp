@@ -2169,6 +2169,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       );
     }
 
+    // Payees chosen for merchants in earlier imports (on this computer).
+    const aliasKey = 'bank-payee-aliases';
+    final aliases = <String, String>{
+      ...(jsonDecode(preferences.getString(aliasKey) ?? '{}') as Map)
+          .cast<String, String>(),
+    };
+    if (!mounted) return;
     final choice = await showDialog<_BankImportChoice>(
       context: context,
       builder: (context) => _BankImportDialog(
@@ -2180,10 +2187,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         dateFormat: _dateFormat,
         payees: _payees,
         categories: _categories,
+        aliases: aliases,
       ),
     );
     if (choice == null || !mounted) return;
     await preferences.setString(key, choice.account);
+    await preferences.setString(
+      aliasKey,
+      jsonEncode({...aliases, ...choice.aliases}),
+    );
     final stamped = {for (final t in choice.stamped) t.id: t};
     setState(() {
       _mutateTransactions((list) {

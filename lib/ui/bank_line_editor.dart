@@ -55,7 +55,11 @@ class _SuggestField extends StatelessWidget {
     required this.options,
     required this.label,
     this.onSelected,
+    this.onBrowse,
   });
+
+  /// Opens the full list (the suggestions only show what matches the text).
+  final VoidCallback? onBrowse;
 
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -79,7 +83,17 @@ class _SuggestField extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           onSubmitted: (_) => onFieldSubmitted(),
-          decoration: InputDecoration(labelText: label, isDense: true),
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+            suffixIcon: onBrowse == null
+                ? null
+                : IconButton(
+                    tooltip: 'Όλη η λίστα',
+                    icon: const Icon(Icons.arrow_drop_down),
+                    onPressed: onBrowse,
+                  ),
+          ),
         ),
     optionsViewBuilder: (context, onSelected, options) => Align(
       alignment: Alignment.topLeft,
@@ -194,6 +208,17 @@ class _BankLineDialogState extends State<_BankLineDialog> {
         _renameParts(payee);
       }
     });
+  }
+
+  Future<void> _browsePayees() async {
+    final payee = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _PayeePickerDialog(payees: widget.payees, current: _payee.text),
+    );
+    if (payee == null || !mounted) return;
+    _payee.text = payee;
+    _payeeChanged();
   }
 
   void _setSplit(bool split) {
@@ -373,6 +398,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
                     options: widget.payees,
                     label: 'Έμπορος / Δικαιούχος',
                     onSelected: _payeeChanged,
+                    onBrowse: _browsePayees,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -429,4 +455,84 @@ class _BankLineDialogState extends State<_BankLineDialog> {
       FilledButton(onPressed: _save, child: const Text('OK')),
     ],
   );
+}
+
+/// Picks one of the existing payees (or a new name typed in the search box).
+class _PayeePickerDialog extends StatefulWidget {
+  const _PayeePickerDialog({required this.payees, required this.current});
+
+  final List<String> payees;
+  final String current;
+
+  @override
+  State<_PayeePickerDialog> createState() => _PayeePickerDialogState();
+}
+
+class _PayeePickerDialogState extends State<_PayeePickerDialog> {
+  String _query = '';
+
+  List<String> get _matches {
+    final query = uppercaseWithoutGreekTones(_query.trim());
+    return [
+      for (final payee in widget.payees)
+        if (uppercaseWithoutGreekTones(payee).contains(query)) payee,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = _matches;
+    final typed = _query.trim();
+    final isNew = typed.isNotEmpty && !widget.payees.contains(typed);
+    return AlertDialog(
+      title: const Text('Έμπορος / Δικαιούχος'),
+      content: SizedBox(
+        width: 420,
+        height: 460,
+        child: Column(
+          children: [
+            TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Αναζήτηση',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) => setState(() => _query = value),
+              // Enter takes the first match, else the typed name.
+              onSubmitted: (_) {
+                if (matches.isNotEmpty) {
+                  Navigator.pop(context, matches.first);
+                } else if (typed.isNotEmpty) {
+                  Navigator.pop(context, typed);
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView.builder(
+                itemCount: matches.length + (isNew ? 1 : 0),
+                itemBuilder: (context, index) {
+                  final payee = index < matches.length ? matches[index] : typed;
+                  return ListTile(
+                    dense: true,
+                    selected: payee == widget.current,
+                    title: Text(
+                      index < matches.length ? payee : 'Νέος: $payee',
+                    ),
+                    onTap: () => Navigator.pop(context, payee),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
 }

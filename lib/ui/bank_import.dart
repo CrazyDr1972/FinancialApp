@@ -7,7 +7,11 @@ class _BankImportChoice {
     required this.rows,
     required this.stamped,
     required this.count,
+    required this.aliases,
   });
+
+  /// Payees to remember for merchants, by [bankMerchantKey].
+  final Map<String, String> aliases;
 
   final String account;
 
@@ -33,7 +37,11 @@ class _BankImportDialog extends StatefulWidget {
     required this.dateFormat,
     required this.payees,
     required this.categories,
+    required this.aliases,
   });
+
+  /// Payees chosen in earlier imports, by [bankMerchantKey].
+  final Map<String, String> aliases;
 
   final List<String> payees;
 
@@ -59,10 +67,14 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Lines the user changed, by bank reference.
   final _edited = <String, _BankDraft>{};
 
+  /// Payees the user chose now, by [bankMerchantKey].
+  final _chosenPayees = <String, String>{};
+
   BankImportPlan _planFor(String account) => planBankImport(
     statement: widget.statement,
     account: account,
     existing: widget.existing,
+    aliases: widget.aliases,
   );
 
   List<PlannedBankLine> get _chosen => [
@@ -70,9 +82,40 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       if (!_unchecked.contains(line.line.reference)) line,
   ];
 
-  _BankDraft _draftOf(PlannedBankLine item) =>
-      _edited[item.line.reference] ??
-      _BankDraft(item.rows.first.payee, item.parts);
+  _BankDraft _draftOf(PlannedBankLine item) {
+    final edited = _edited[item.line.reference];
+    if (edited != null) return edited;
+    final payee = _chosenPayees[bankMerchantKey(item.line.description)];
+    if (payee == null) {
+      return _BankDraft(item.rows.first.payee, item.parts);
+    }
+    return _BankDraft(payee, _plan.suggest(item.line, payee));
+  }
+
+  /// Remembers [payee] for the merchant of [item] and applies it to the
+  /// merchant's other new lines.
+  void _rememberPayee(PlannedBankLine item, String payee) {
+    final key = bankMerchantKey(item.line.description);
+    _chosenPayees[key] = payee;
+    for (final other in _plan.fresh) {
+      if (bankMerchantKey(other.line.description) == key) {
+        _edited.remove(other.line.reference);
+      }
+    }
+  }
+
+  Future<void> _pickPayee(PlannedBankLine item, _BankDraft draft) async {
+    final payee = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _PayeePickerDialog(payees: _payeeChoices, current: draft.payee),
+    );
+    if (payee == null || !mounted) return;
+    setState(() {
+      _rememberPayee(item, payee);
+      _unchecked.remove(item.line.reference);
+    });
+  }
 
   List<String> get _payeeChoices => {
     ...widget.payees,
@@ -95,6 +138,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     );
     if (result == null || !mounted) return;
     setState(() {
+      if (result.payee != draft.payee) _rememberPayee(item, result.payee);
       _edited[item.line.reference] = result;
       _unchecked.remove(item.line.reference);
     });
@@ -156,6 +200,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
               ),
         ],
         stamped: _plan.stamped,
+        aliases: {..._plan.referencePayees, ..._chosenPayees},
       ),
     );
   }
@@ -175,7 +220,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                     part.payee != draft.payee)
                   part.payee,
                 if (_partLabel(part).isNotEmpty) _partLabel(part),
-                if (part.memo.isNotEmpty) part.memo,
+                if (!draft.isSplit && part.memo.isNotEmpty) part.memo,
+                if (draft.isSplit && part.memo.isNotEmpty)
+                  memoWithTotal(part.memo, fromCents(item.line.cents)),
                 if (draft.isSplit)
                   widget.currency.format(fromCents(part.cents)),
               ].join(' · '),
@@ -192,9 +239,35 @@ class _BankImportDialogState extends State<_BankImportDialog> {
           }
         }),
       ),
-      title: Text(
-        '${widget.dateFormat.format(item.line.date)}  '
-        '${draft?.payee ?? item.rows.first.payee}',
+      title: Row(
+        children: [
+          Text('${widget.dateFormat.format(item.line.date)}  '),
+          Flexible(
+            child: draft == null
+                ? Text(item.rows.first.payee, overflow: TextOverflow.ellipsis)
+                : Tooltip(
+                    message: 'Τράπεζα: ${bankPayeeName(item.line.description)}',
+                    child: InkWell(
+                      onTap: () => _pickPayee(item, draft),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              draft.payee,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_drop_down, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+        ],
       ),
       subtitle: details.isEmpty ? null : Text(details),
       onTap: draft == null ? null : () => _edit(item, draft),
@@ -267,6 +340,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                       _plan = _planFor(value);
                       _unchecked.clear();
                       _edited.clear();
+                      _chosenPayees.clear();
                     });
                   },
                 ),

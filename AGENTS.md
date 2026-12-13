@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-13, v1.5.9)
+## Current status (2026-12-13, v1.6.0)
 
 Done and in daily use on all three devices:
 
@@ -55,6 +55,10 @@ Done and in daily use on all three devices:
   shaped by default like the latest transaction of the payee (parts shared
   out in proportion). Instalments (all monthly rows created at once, and
   converting an existing purchase) are agreed and are the next step.
+- v1.6.0: the payee of a bank line can be picked from the full list and is
+  remembered per merchant (SharedPreferences `bank-payee-aliases`, per
+  computer; payee corrections on rows found by bank reference also count).
+  Skroutz, Wolt and e-Food splits do not copy old memos (name + total).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
