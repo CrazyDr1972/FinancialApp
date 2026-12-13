@@ -874,3 +874,16 @@ class _GridRow extends StatelessWidget {
     );
   }
 }
+
+/// How many transactions [list] shows: a split counts once, whatever its
+/// parts, and so does a transfer whose other side is hidden by [merges].
+int _countTransactions(
+  Iterable<Transaction> list, [
+  Map<String, Transaction> merges = const {},
+]) {
+  final hidden = {for (final other in merges.values) other.id};
+  return {
+    for (final item in list)
+      if (!hidden.contains(item.id)) splitGroupKey(item) ?? item.id,
+  }.length;
+}

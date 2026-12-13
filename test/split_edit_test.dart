@@ -341,6 +341,8 @@ void main() {
     expect(scheduled.map((s) => s.groupId).toSet(), hasLength(1));
 
     // The future split shows as one, and Enter Now makes a split of today.
+    expect(find.text('1 συναλλαγή'), findsOneWidget);
+    expect(find.byIcon(Icons.repeat), findsOneWidget);
     await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     final before = scheduled.first.nextDate;

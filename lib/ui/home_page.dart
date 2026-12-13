@@ -3144,7 +3144,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                     right: 0,
                     bottom: 20,
                     child: _SelectionActionBar(
-                      count: _selectedTransactions.length,
+                      count: _countTransactions(_selectedTransactions),
                       onClear: _clearSelection,
                       onMenu: _showSelectionMenu,
                     ),
@@ -3773,7 +3773,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         SliverToBoxAdapter(
           child: _TransactionGroupHeader(
             title: 'Μελλοντικές συναλλαγές',
-            count: futureTransactions.length,
+            count: _countTransactions(futureTransactions, _transferMerges),
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
                 _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),
@@ -3869,7 +3869,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           child: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(
-              '${transactions.length} από ${_transactions.length} συναλλαγών',
+              '${_countTransactions(transactions, _transferMerges)} από '
+              '${_countTransactions(_transactions, _transferMerges)} συναλλαγών',
               style: TextStyle(color: Colors.blueGrey.shade600),
             ),
           ),
@@ -4050,7 +4051,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         SliverToBoxAdapter(
           child: _TransactionGroupHeader(
             title: 'Μελλοντικές συναλλαγές',
-            count: future.length,
+            count: _countTransactions(future),
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
                 _setFutureTransactionsCollapsed(!_futureTransactionsCollapsed),

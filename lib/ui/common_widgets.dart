@@ -367,7 +367,7 @@ class _TransactionGroupHeader extends StatelessWidget {
           Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
           Text(
-            '$count συναλλαγές',
+            count == 1 ? '1 συναλλαγή' : '$count συναλλαγές',
             style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
           ),
         ],

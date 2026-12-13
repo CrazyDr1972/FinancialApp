@@ -208,7 +208,7 @@ class _TransactionDisplayRow {
                           isChild ? '' : dateFormat.format(transaction.date),
                         ),
                       ),
-                      if (repeatLabel != null) ...[
+                      if (repeatLabel != null && !isChild) ...[
                         const SizedBox(width: 6),
                         Tooltip(
                           message: repeatLabel!,
