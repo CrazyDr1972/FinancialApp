@@ -81,6 +81,39 @@ class ScheduledTransaction {
 
   int get netCents => inflowCents - outflowCents;
 
+  /// A split is scheduled as one of these per part, with ids `<group>#<n>`
+  /// (so it needs no column of its own). This is the group, or the id itself.
+  String get groupId => id.split('#').first;
+
+  /// The ids for the [count] parts of a new scheduled split.
+  static List<String> splitIds(int count) {
+    final group = newId();
+    return [for (var i = 0; i < count; i++) '$group#$i'];
+  }
+
+  /// The [Transaction.splitId] of the parts entered for [date]; the same on
+  /// every device.
+  String occurrenceSplitId(DateTime date) => stableId(
+    'scheduled-split\u0000$groupId\u0000'
+    '${date.year}-${date.month}-${date.day}',
+  );
+
+  /// [items] with the parts of each split together, in their order.
+  static Map<String, List<ScheduledTransaction>> groups(
+    Iterable<ScheduledTransaction> items,
+  ) {
+    final groups = <String, List<ScheduledTransaction>>{};
+    for (final item in items) {
+      groups.putIfAbsent(item.groupId, () => []).add(item);
+    }
+    int part(ScheduledTransaction item) =>
+        int.tryParse(item.id.split('#').last) ?? 0;
+    for (final parts in groups.values) {
+      parts.sort((a, b) => part(a).compareTo(part(b)));
+    }
+    return groups;
+  }
+
   /// The date after [date] in this schedule, or null for a one-off.
   DateTime? following(DateTime date) =>
       nextOccurrence(date, frequency, anchorDay);

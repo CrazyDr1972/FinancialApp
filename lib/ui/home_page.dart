@@ -700,7 +700,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final item = _scheduledOf(transaction);
       if (item == null) return;
       // A scheduled transfer shows in both accounts; this is the other one.
-      final target = transferTargetOf(item.payee);
+      final wholeSplit = transaction.id.startsWith(_scheduledSplitPrefix);
+      final target = wholeSplit ? null : transferTargetOf(item.payee);
       final other = target == null || !_accounts.contains(target)
           ? null
           : transaction.account == item.account
@@ -730,7 +731,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _MenuEntry(
           label: 'Edit Scheduled…',
           icon: Icons.edit_outlined,
-          onSelect: () => _editScheduled(item),
+          onSelect: () =>
+              wholeSplit ? _editScheduledGroup(item) : _editScheduled(item),
         ),
         _MenuEntry(
           label: 'Delete Scheduled',
@@ -933,7 +935,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _MenuEntry(
         label: 'Make Repeating…',
         icon: Icons.repeat,
-        enabled: !multi && splitParts == null && !reconciled,
+        enabled: !multi && !reconciled,
         onSelect: () => _makeRepeating(transaction),
       ),
       const _MenuEntry.divider(),
@@ -1448,10 +1450,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   static const _scheduledRowPrefix = 'scheduled:';
 
-  bool _isScheduledRow(Transaction transaction) =>
-      transaction.id.startsWith(_scheduledRowPrefix);
+  /// The row the grid makes up for a scheduled split.
+  static const _scheduledSplitPrefix = 'split:scheduled-split:';
 
+  bool _isScheduledRow(Transaction transaction) =>
+      transaction.id.startsWith(_scheduledRowPrefix) ||
+      transaction.id.startsWith(_scheduledSplitPrefix);
+
+  /// The schedule of a row; the first part for a split's own row.
   ScheduledTransaction? _scheduledOf(Transaction row) {
+    if (row.id.startsWith(_scheduledSplitPrefix)) {
+      final group = row.id.substring(_scheduledSplitPrefix.length);
+      return ScheduledTransaction.groups(_scheduled)[group]?.first;
+    }
     final id = row.id.substring(_scheduledRowPrefix.length);
     for (final item in _scheduled) {
       if (item.id == id) return item;
@@ -1468,7 +1479,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final query = _searchController.text.trim().toLowerCase();
     final rows = <Transaction>[];
     final labels = <String, String>{};
-    for (final item in _scheduled) {
+    final groups = ScheduledTransaction.groups(_scheduled);
+    for (final item in [for (final parts in groups.values) ...parts]) {
       if (!item.nextDate.isAfter(now)) continue;
       // In the account a scheduled transfer goes to, show its other side.
       final otherSide =
@@ -1503,6 +1515,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         outflowCents: otherSide ? item.inflowCents : item.outflowCents,
         inflowCents: otherSide ? item.outflowCents : item.inflowCents,
         cleared: 'Uncleared',
+        // The other side, in another account, is a plain row.
+        splitId: !otherSide && groups[item.groupId]!.length > 1
+            ? 'scheduled-split:${item.groupId}'
+            : null,
       );
       rows.add(row);
       labels[row.id] = item.frequency.label;
@@ -1544,48 +1560,65 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// the real transaction, and a transfer's other side, are removed and the
   /// schedule starts on the chosen date.
   Future<void> _makeRepeating(Transaction transaction) async {
+    // The whole split, even when one of its parts was clicked.
+    final key = _splitKeyOf(transaction);
+    final parts = key != null && _splitKeys.contains(key)
+        ? [
+            for (final item in _transactions)
+              if (_splitKeyOf(item) == key) item,
+          ]
+        : [transaction];
     final result = await showDialog<({DateTime date, Frequency frequency})>(
       context: context,
       builder: (_) => _MakeRepeatingDialog(transactionDate: transaction.date),
     );
     if (result == null || !mounted) return;
-    final item = ScheduledTransaction(
-      account: transaction.account,
-      payee: transaction.payee,
-      category: transaction.category,
-      categoryGroup: transaction.categoryGroup,
-      memo: transaction.memo,
-      outflowCents: transaction.outflowCents,
-      inflowCents: transaction.inflowCents,
-      flag: transaction.flag,
-      frequency: result.frequency,
-      nextDate: DateUtils.dateOnly(result.date),
-    );
-    final paired = _pairedOf(transaction);
-    setState(() {
-      _mutateScheduled((list) => list.add(item));
-      _mutateTransactions(
-        (list) => list.removeWhere(
-          (other) =>
-              other == transaction || (paired != null && other == paired),
+    final ids = parts.length > 1
+        ? ScheduledTransaction.splitIds(parts.length)
+        : [newId()];
+    final items = [
+      for (final (index, part) in parts.indexed)
+        ScheduledTransaction(
+          id: ids[index],
+          account: part.account,
+          payee: part.payee,
+          category: part.category,
+          categoryGroup: part.categoryGroup,
+          memo: withoutSplitPrefix(part.memo),
+          outflowCents: part.outflowCents,
+          inflowCents: part.inflowCents,
+          flag: part.flag,
+          frequency: result.frequency,
+          nextDate: DateUtils.dateOnly(result.date),
         ),
-      );
-      _selectedTransactions
-        ..remove(transaction)
-        ..remove(paired);
+    ];
+    final removed = <Transaction>{
+      for (final part in parts) ...[part, ?_pairedOf(part)],
+    };
+    setState(() {
+      _mutateScheduled((list) => list.addAll(items));
+      _mutateTransactions((list) => list.removeWhere(removed.contains));
+      _selectedTransactions.removeAll(removed);
     });
     _showMessage(
       'Η συναλλαγή έγινε προγραμματισμένη (${result.frequency.label}) από '
-      'τις ${_dateFormat.format(item.nextDate)}.',
+      'τις ${_dateFormat.format(items.first.nextDate)}.',
     );
   }
+
+  /// [item], or all the parts of its split.
+  List<ScheduledTransaction> _scheduledGroup(ScheduledTransaction item) =>
+      ScheduledTransaction.groups(_scheduled)[item.groupId] ?? [item];
 
   // --- Scheduled transactions (ui/scheduled.dart) ---
 
   /// Scheduled transactions due today or earlier.
   int get _scheduledDueCount {
     final today = DateUtils.dateOnly(DateTime.now());
-    return _scheduled.where((item) => !item.nextDate.isAfter(today)).length;
+    return {
+      for (final item in _scheduled)
+        if (!item.nextDate.isAfter(today)) item.groupId,
+    }.length;
   }
 
   /// Applies [change] to a copy of the scheduled list and stores the diff.
@@ -1616,7 +1649,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     onNew: () => _editScheduled(null),
     onEnter: _enterScheduled,
     onSkip: _skipScheduled,
-    onEdit: _editScheduled,
+    onEdit: _editScheduledGroup,
     onDelete: _deleteScheduled,
   );
 
@@ -1641,6 +1674,50 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         }
       }),
     );
+    // The parts of a split stay on one account and date.
+    if (initial != null && _scheduledGroup(result).length > 1) {
+      setState(
+        () => _mutateScheduled((list) {
+          for (var i = 0; i < list.length; i++) {
+            if (list[i].groupId != result.groupId || list[i].id == result.id) {
+              continue;
+            }
+            list[i] = list[i].copyWith(
+              account: result.account,
+              frequency: result.frequency,
+              nextDate: result.nextDate,
+              anchorDay: result.anchorDay,
+            );
+          }
+        }),
+      );
+    }
+  }
+
+  /// Edits a scheduled transaction; for a split, asks which part first.
+  Future<void> _editScheduledGroup(ScheduledTransaction item) async {
+    final parts = _scheduledGroup(item);
+    if (parts.length == 1) return _editScheduled(item);
+    final part = await showDialog<ScheduledTransaction>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Ποιο μέρος του split;'),
+        children: [
+          for (final part in parts)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, part),
+              child: Text(
+                [
+                  part.payee,
+                  if (part.category.isNotEmpty) part.category,
+                  _currency.format(fromCents(part.netCents)),
+                ].join(' · '),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (part != null && mounted) await _editScheduled(part);
   }
 
   /// Creates today's transaction for the next occurrence (a transfer gets its
@@ -1649,48 +1726,61 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _enterScheduled(ScheduledTransaction item) {
     final due = item.nextDate;
     final date = DateUtils.dateOnly(DateTime.now());
-    var created = item.toTransaction(due).copyWith(date: date);
-    Transaction? counterpart;
-    final exists = _transactions.any((t) => t.id == created.id);
-    if (!exists) {
+    final parts = _scheduledGroup(item);
+    final splitId = parts.length > 1 ? item.occurrenceSplitId(due) : null;
+    final entries = <Transaction>[];
+    final counterparts = <Transaction>[];
+    var existed = false;
+    for (final part in parts) {
+      var created = part
+          .toTransaction(due)
+          .copyWith(date: date, splitId: splitId);
+      if (_transactions.any((t) => t.id == created.id)) {
+        existed = true;
+        continue;
+      }
       final hasAmount = created.outflowCents > 0 || created.inflowCents > 0;
       if (hasAmount && _transferCounterpart(created) != null) {
         created = created.copyWith(
           transferLinkId: stableId('${created.id}\u0000link'),
         );
-        counterpart = _transferCounterpart(
-          created,
-        )!.copyWith(id: item.occurrenceId(due, counterpart: true));
+        counterparts.add(
+          _transferCounterpart(
+            created,
+          )!.copyWith(id: part.occurrenceId(due, counterpart: true)),
+        );
       }
+      entries.add(created);
     }
     setState(() {
-      if (!exists) {
-        final entered = created;
-        final other = counterpart;
+      if (entries.isNotEmpty) {
         _mutateTransactions((list) {
-          list.add(entered);
-          if (other != null) list.add(other);
+          list
+            ..addAll(entries)
+            ..addAll(counterparts);
         });
       }
       _advanceScheduled(item);
     });
     _showMessage(
-      exists
+      existed
           ? 'Η συναλλαγή της ${_dateFormat.format(due)} υπήρχε ήδη.'
           : 'Δημιουργήθηκε η συναλλαγή της ${_dateFormat.format(date)}.',
     );
   }
 
-  /// Moves [item] to its next date, or removes it when it was a one-off.
+  /// Moves [item] (with the rest of its split) to its next date, or removes
+  /// it when it was a one-off.
   void _advanceScheduled(ScheduledTransaction item) {
-    final next = item.advanced();
     _mutateScheduled((list) {
-      final index = list.indexWhere((other) => other.id == item.id);
-      if (index < 0) return;
-      if (next == null) {
-        list.removeAt(index);
-      } else {
-        list[index] = next;
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (list[i].groupId != item.groupId) continue;
+        final next = list[i].advanced();
+        if (next == null) {
+          list.removeAt(i);
+        } else {
+          list[i] = next;
+        }
       }
     });
   }
@@ -1733,7 +1823,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (confirmed != true || !mounted) return;
     setState(
       () => _mutateScheduled(
-        (list) => list.removeWhere((other) => other.id == item.id),
+        (list) => list.removeWhere((other) => other.groupId == item.groupId),
       ),
     );
   }
@@ -1756,7 +1846,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _requestInlineEdit(Transaction transaction, [String? splitKey]) {
     if (_isScheduledRow(transaction)) {
       final item = _scheduledOf(transaction);
-      if (item != null) _editScheduled(item);
+      if (item == null) return;
+      if (transaction.id.startsWith(_scheduledSplitPrefix)) {
+        _editScheduledGroup(item);
+      } else {
+        _editScheduled(item);
+      }
       return;
     }
     if (_editingDraft != null) {

@@ -175,6 +175,7 @@ class _TransactionTable extends StatelessWidget {
           _TransactionDisplayRow(
             children.first,
             mergedWith: transferMerges[children.first.id],
+            repeatLabel: repeatLabels[children.first.id],
           ),
         );
         rowOrders.add(splitFirstOrder[key]!);
@@ -227,6 +228,7 @@ class _TransactionTable extends StatelessWidget {
           children: children,
           splitKey: key,
           collapsed: collapsedSplits.contains(key),
+          repeatLabel: repeatLabels[first.id],
         ),
       );
       rowOrders.add(splitFirstOrder[key]!);
@@ -306,6 +308,7 @@ class _TransactionTable extends StatelessWidget {
           childOnly: true,
           splitKey: displayRow.splitKey,
           mergedWith: transferMerges[child.id],
+          repeatLabel: repeatLabels[child.id],
         );
         entries.add(
           _GridEntry(
@@ -333,13 +336,14 @@ class _TransactionTable extends StatelessWidget {
               onNewCategoryPressed: null,
               selected: selectedTransactions.contains(child),
               onSelected: (selected) => onTransactionSelected(child, selected),
-              enabled: true,
+              enabled: childRow.repeatLabel == null,
               onSplitToggled: null,
               editVersion: editVersion,
             ),
             source: childRow,
-            // Editing a split part edits the whole split from its parent row.
-            editTarget: displayRow,
+            // Editing a split part edits the whole split from its parent row
+            // (a scheduled one is edited part by part).
+            editTarget: childRow.repeatLabel == null ? displayRow : childRow,
             stripe: stripe,
           ),
         );

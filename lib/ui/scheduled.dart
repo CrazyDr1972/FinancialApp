@@ -25,7 +25,11 @@ class _ScheduledPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final today = DateUtils.dateOnly(DateTime.now());
-    final sorted = [...items]..sort((a, b) => a.nextDate.compareTo(b.nextDate));
+    // A split is one entry, shown by its first part.
+    final sorted = [
+      for (final parts in ScheduledTransaction.groups(items).values)
+        parts.first,
+    ]..sort((a, b) => a.nextDate.compareTo(b.nextDate));
     final due = [
       for (final item in sorted)
         if (!item.nextDate.isAfter(today)) item,
@@ -34,6 +38,7 @@ class _ScheduledPage extends StatelessWidget {
       for (final item in sorted)
         if (item.nextDate.isAfter(today)) item,
     ];
+    final groups = ScheduledTransaction.groups(items);
     Widget section(String title, List<ScheduledTransaction> list) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -47,6 +52,7 @@ class _ScheduledPage extends StatelessWidget {
         for (final item in list)
           _ScheduledTile(
             item: item,
+            parts: groups[item.groupId]!,
             currency: currency,
             dateFormat: dateFormat,
             overdue: item.nextDate.isBefore(today),
@@ -98,6 +104,7 @@ class _ScheduledPage extends StatelessWidget {
 class _ScheduledTile extends StatelessWidget {
   const _ScheduledTile({
     required this.item,
+    required this.parts,
     required this.currency,
     required this.dateFormat,
     required this.overdue,
@@ -108,6 +115,7 @@ class _ScheduledTile extends StatelessWidget {
   });
 
   final ScheduledTransaction item;
+  final List<ScheduledTransaction> parts;
   final NumberFormat currency;
   final DateFormat dateFormat;
   final bool overdue;
@@ -118,15 +126,19 @@ class _ScheduledTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final split = parts.length > 1;
     final isTransfer = _transferPayee.hasMatch(item.payee.trim());
     final details = [
       dateFormat.format(item.nextDate),
       item.account,
       item.frequency.label,
-      if (!isTransfer && item.category.isNotEmpty) item.category,
+      if (split)
+        'Split (${parts.length} μέρη)'
+      else if (!isTransfer && item.category.isNotEmpty)
+        item.category,
       if (item.memo.isNotEmpty) item.memo,
     ].join(' · ');
-    final net = item.netCents;
+    final net = parts.fold<int>(0, (sum, part) => sum + part.netCents);
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       color: overdue ? const Color(0xFFFFF4E5) : null,
@@ -295,6 +307,12 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
     final label = _category.text.trim();
     if (transfer != null) {
       category = _noCategory;
+      // One that already had a category (a part of a split) keeps it.
+      final before = widget.initial;
+      if (before != null && before.payee == payee && before.category != '') {
+        category = before.category;
+        group = before.categoryGroup;
+      }
     } else if (label.isNotEmpty) {
       if (!widget.categories.contains(label)) {
         setState(() => _error = 'Επιλέξτε κατηγορία από τη λίστα.');

@@ -321,4 +321,92 @@ void main() {
       {DateTime(now.year, now.month, now.day)},
     );
   });
+
+  desktopTest('a split can be made repeating and entered again', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [
+      for (final part in split) part.copyWith(date: DateTime.now()),
+    ]);
+    await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make Repeating…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect(await stored(tester), isEmpty);
+    final repository = FinanceRepository(db);
+    var scheduled = (await tester.runAsync(repository.loadScheduled))!;
+    expect(scheduled, hasLength(2));
+    expect(scheduled.map((s) => s.groupId).toSet(), hasLength(1));
+
+    // The future split shows as one, and Enter Now makes a split of today.
+    await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    final before = scheduled.first.nextDate;
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    final entered = await stored(tester);
+    expect(entered.map((t) => t.outflowCents).toSet(), {600, 400});
+    expect(entered.map((t) => t.splitId).toSet(), hasLength(1));
+    expect(entered.first.splitId, isNotNull);
+    scheduled = (await tester.runAsync(repository.loadScheduled))!;
+    expect(scheduled.map((s) => s.nextDate).toSet(), hasLength(1));
+    expect(scheduled.first.nextDate.isAfter(before), isTrue);
+  });
+
+  desktopTest('a split with a transfer part can be made repeating', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final lent = tx('καθαρισμός', category: 'Δανεικά', inflowCents: 2500)
+        .copyWith(
+          date: today,
+          payee: 'Transfer : Τράπεζα',
+          splitId: 's1',
+          transferLinkId: 'L1',
+        );
+    final cleaning = tx(
+      'καθαρισμός',
+      category: 'Σπίτι',
+      outflowCents: 2500,
+    ).copyWith(date: today, splitId: 's1');
+    final otherSide = tx('καθαρισμός', outflowCents: 2500).copyWith(
+      date: today,
+      account: 'Τράπεζα',
+      payee: 'Transfer : Πορτοφόλι',
+      transferLinkId: 'L1',
+    );
+    // The other account exists also without the transfer.
+    final unrelated = tx(
+      'άλλο',
+      outflowCents: 100,
+    ).copyWith(account: 'Τράπεζα');
+    await pumpDesktop(tester, [cleaning, lent, otherSide, unrelated]);
+    await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Make Repeating…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect((await stored(tester)).map((t) => t.memo), ['άλλο']);
+
+    await tester.tap(find.text('Ταβέρνα').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    final entered = (await stored(
+      tester,
+    )).where((t) => t.memo != 'άλλο').toList();
+    expect(entered, hasLength(3));
+    final here = entered.where((t) => t.account == 'Πορτοφόλι').toList();
+    expect(here.map((t) => t.splitId).toSet(), hasLength(1));
+    expect(here.first.splitId, isNotNull);
+    final source = here.singleWhere((t) => t.inflowCents == 2500);
+    final other = entered.singleWhere((t) => t.account == 'Τράπεζα');
+    expect(source.category, 'Δανεικά');
+    expect(source.transferLinkId, isNotNull);
+    expect(other.transferLinkId, source.transferLinkId);
+    expect(other.outflowCents, 2500);
+  });
 }
