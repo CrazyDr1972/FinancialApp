@@ -3055,20 +3055,26 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     });
   }
 
+  /// The status button of a row. A split is one transaction to the bank, so
+  /// the button on it, or on any of its parts, changes all of them.
   void _toggleTransactionCleared(Transaction transaction) {
-    if (transaction.cleared.toLowerCase() == 'reconciled') return;
-    final index = _transactions.indexOf(transaction);
-    if (index < 0) return;
-    final nextStatus = transaction.cleared.toLowerCase() == 'cleared'
-        ? 'Uncleared'
-        : 'Cleared';
-    setState(() {
-      final updated = transaction.copyWith(cleared: nextStatus);
-      _mutateTransactions((list) {
-        list[index] = updated;
-        _syncTransferMetadata(list, updated);
-      });
-    });
+    // The split's own row is made up by the grid, with the key as its id.
+    final key = transaction.id.startsWith('split:')
+        ? transaction.id.substring('split:'.length)
+        : _splitKeyOf(transaction);
+    final parts = key != null && _splitKeys.contains(key)
+        ? [
+            for (final item in _transactions)
+              if (_splitKeyOf(item) == key) item,
+          ]
+        : [transaction];
+    final open = parts.where(
+      (part) => part.cleared.toLowerCase() != 'reconciled',
+    );
+    _setClearedFor(
+      parts,
+      !open.every((part) => part.cleared.toLowerCase() == 'cleared'),
+    );
   }
 
   /// Asks for the bank statement balance and marks the account's cleared
@@ -3137,10 +3143,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         ),
       );
     }
-    final showHeader =
-        !compact &&
-        !(_section == 2 && _reportMode == 1) &&
-        !(_section == 1 && _selectedAccount != null);
+    // The ZIP import lives on the overview only.
+    final showHeader = !compact && _section == 0;
     final horizontalPadding = wide ? 38.0 : 18.0;
     final scrollView = CustomScrollView(
       slivers: [
@@ -3832,11 +3836,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   onPressed: _beginAddTransaction,
                   icon: const Icon(Icons.add),
                   label: const Text('Προσθήκη συναλλαγής'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _loading ? null : _importRegister,
-                  icon: const Icon(Icons.upload_file),
-                  label: const Text('Import ZIP'),
                 ),
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
                   OutlinedButton.icon(

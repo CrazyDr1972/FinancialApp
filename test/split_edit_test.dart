@@ -222,4 +222,20 @@ void main() {
     expect(saved.map((item) => item.outflowCents).toList()..sort(), [200, 400]);
     expect(saved.every((item) => item.inflowCents == 0), isTrue);
   });
+
+  desktopTest('the status button of a split clears every part', (tester) async {
+    await pumpDesktop(tester, split);
+    Future<Set<String>> statuses() async => {
+      for (final t in await stored(tester)) t.cleared,
+    };
+
+    // The split's own row (collapsed or not, its button comes first).
+    await tester.tap(find.byTooltip('Uncleared - κλικ για Cleared').first);
+    await tester.pumpAndSettle();
+    expect(await statuses(), {'Cleared'});
+
+    await tester.tap(find.byTooltip('Cleared - κλικ για Uncleared').last);
+    await tester.pumpAndSettle();
+    expect(await statuses(), {'Uncleared'});
+  });
 }

@@ -456,7 +456,7 @@ class _TransactionDisplayRow {
                 : _TransactionStatusIcon(
                     status: transaction.cleared,
                     onPressed: () => onStatusChanged(transaction),
-                    enabled: enabled && !isSplit,
+                    enabled: enabled,
                   ),
           ),
         ),
