@@ -756,6 +756,11 @@ void main() {
     await tester.tap(find.text('Test Fund'));
     await tester.pumpAndSettle();
     expect(find.text('Όλο το χαρτοφυλάκιο'), findsOneWidget);
+    await tester.tap(find.text('Βοήθεια'));
+    await tester.pumpAndSettle();
+    expect(find.text('Μετά από κατάθεση ή αγορά'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

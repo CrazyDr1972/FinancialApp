@@ -117,7 +117,8 @@ Done and in daily use on all three devices:
   `investment_trades` from `supabase/schema.sql` (run by the user).
   v1.9.5 matches Degiro's cost and unrealised gain (the user ran its SQL).
   v1.9.6 imports `Account.csv` too (total gain, dividends, cash); it needs
-  `investment_cash` from `supabase/schema.sql` (ask whether the user ran it). Next, as proposed to the user: adding ETFs to
+  `investment_cash` from `supabase/schema.sql` (the user ran it on
+  2026-12-15). v1.9.7 adds a help page there. Next, as proposed to the user: adding ETFs to
   follow, the phone, dividends, updating the Degiro account's balance (only
   after cutover, or an import would remove it).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.

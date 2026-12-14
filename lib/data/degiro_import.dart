@@ -147,9 +147,8 @@ List<CashEntry> parseDegiroAccount(String text) {
     if (kind == null || amount == null || amount == 0) continue;
     final currency = row[7].trim();
     final rate = currency == 'EUR' ? 1.0 : rates[i];
-    if (rate == null) {
-      throw FormatException('No exchange rate', row.join(','));
-    }
+    // Not exchanged within this file: a later statement brings it with a rate.
+    if (rate == null) continue;
     final content = [
       row[0],
       row[1],

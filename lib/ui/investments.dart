@@ -330,6 +330,16 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
               icon: const Icon(Icons.upload_file, size: 18),
               label: const Text('Εισαγωγή Degiro (CSV)'),
             ),
+            TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const _InvestmentsHelpPage(),
+                ),
+              ),
+              icon: const Icon(Icons.help_outline, size: 18),
+              label: const Text('Βοήθεια'),
+            ),
             OutlinedButton.icon(
               onPressed: _fetching || _trades.isEmpty ? null : _refresh,
               icon: const Icon(Icons.refresh, size: 18),

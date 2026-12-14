@@ -52,6 +52,7 @@ part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
 part 'ui/installments.dart';
 part 'ui/investments.dart';
+part 'ui/investments_help.dart';
 part 'ui/mobile.dart';
 part 'ui/navigation.dart';
 part 'ui/new_category.dart';
@@ -63,7 +64,7 @@ part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 part 'ui/view_options.dart';
 
-const appVersion = 'v1.9.6';
+const appVersion = 'v1.9.7';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
