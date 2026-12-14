@@ -156,8 +156,9 @@ class _TransactionTable extends StatelessWidget {
       rowOrders.add(-1);
     }
     final hidden = {for (final other in transferMerges.values) other.id};
-    for (final transaction
-        in transactions.where((item) => !hidden.contains(item.id)).take(250)) {
+    for (final transaction in transactions.where(
+      (item) => !hidden.contains(item.id),
+    )) {
       final key = _splitKeyOf(transaction);
       if (key == null) {
         rows.add(
