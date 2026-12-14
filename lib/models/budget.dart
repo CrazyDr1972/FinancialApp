@@ -1,0 +1,281 @@
+/// Envelope budgeting as YNAB does it, computed from the transactions.
+///
+/// Accounts with no categorised transaction are tracking accounts, outside
+/// the budget. A category's money left over carries to the next month;
+/// overspending does not: what was paid in cash comes out of the next
+/// month's Ready to Assign, what was paid by credit card stays as card debt.
+/// Spending on a card moves the money that covers it to the card's payment
+/// category.
+library;
+
+import 'dart:math' as math;
+
+import 'account_type.dart';
+import 'money.dart';
+import 'transaction.dart';
+import 'transfer_pairs.dart';
+
+/// The first month with a budget (a fresh start: nothing carries into it).
+final budgetStart = DateTime(2027);
+
+/// The group of income categories: money to be assigned, not spent.
+const inflowGroup = 'Inflow';
+
+const cardPaymentGroup = 'Credit Card Payments';
+
+String cardPaymentLabel(String account) => '$cardPaymentGroup: $account';
+
+String categoryLabel(Transaction t) =>
+    t.categoryGroup.isEmpty ? t.category : '${t.categoryGroup}: ${t.category}';
+
+/// The month of [date], at its first day.
+DateTime monthOf(DateTime date) => DateTime(date.year, date.month);
+
+class BudgetAccounts {
+  const BudgetAccounts({required this.onBudget, required this.cards});
+
+  factory BudgetAccounts.of(Iterable<Transaction> transactions) {
+    final onBudget = {
+      for (final t in transactions)
+        if (t.category.isNotEmpty) t.account,
+    };
+    return BudgetAccounts(
+      onBudget: onBudget,
+      cards: {
+        for (final account in onBudget)
+          if (classifyAccount(account) == AccountType.creditCard) account,
+      },
+    );
+  }
+
+  final Set<String> onBudget;
+
+  /// The credit cards among [onBudget].
+  final Set<String> cards;
+}
+
+/// What the transactions of one month do to the budget (all in cents,
+/// inflow positive).
+class MonthActivity {
+  /// Net amount per category label, on any budget account.
+  final Map<String, int> categories = {};
+
+  /// The part of [categories] paid by card: label → card → net amount.
+  final Map<String, Map<String, int>> byCard = {};
+
+  /// Net money paid to (negative) or taken from each card's payment
+  /// category by transfers between it and another budget account.
+  final Map<String, int> cardTransfers = {};
+
+  /// Income to be assigned.
+  int inflow = 0;
+
+  /// Net amount of budget transactions that have no category and need one.
+  int uncategorized = 0;
+
+  void add(Transaction t, BudgetAccounts accounts) {
+    if (!accounts.onBudget.contains(t.account)) return;
+    final isCard = accounts.cards.contains(t.account);
+    if (t.categoryGroup == inflowGroup) {
+      inflow += t.netCents;
+    } else if (t.category.isNotEmpty) {
+      final label = categoryLabel(t);
+      categories[label] = (categories[label] ?? 0) + t.netCents;
+      if (isCard) {
+        final cards = byCard.putIfAbsent(label, () => {});
+        cards[t.account] = (cards[t.account] ?? 0) + t.netCents;
+      }
+    } else {
+      final other = transferTargetOf(t.payee);
+      if (other == null) {
+        uncategorized += t.netCents;
+      } else if (isCard && accounts.onBudget.contains(other)) {
+        cardTransfers[t.account] = (cardTransfers[t.account] ?? 0) - t.netCents;
+      }
+    }
+  }
+}
+
+class CategoryMonth {
+  const CategoryMonth({
+    this.assigned = 0,
+    this.activity = 0,
+    this.available = 0,
+    this.cashOverspent = 0,
+  });
+
+  final int assigned;
+  final int activity;
+  final int available;
+
+  /// The part of a negative [available] that next month's Ready to Assign
+  /// pays; the rest is card debt.
+  final int cashOverspent;
+}
+
+/// One month of every category that has money or movement. [carried] is what
+/// each one had left the month before (never negative).
+Map<String, CategoryMonth> budgetMonth({
+  required MonthActivity activity,
+  Map<String, int> carried = const {},
+  Map<String, int> assigned = const {},
+}) {
+  final result = <String, CategoryMonth>{};
+  final toPayment = <String, int>{};
+  final labels = {
+    ...activity.categories.keys,
+    ...carried.keys,
+    ...assigned.keys,
+  }..removeWhere((label) => label.startsWith('$cardPaymentGroup:'));
+
+  for (final label in labels) {
+    final given = assigned[label] ?? 0;
+    final before = (carried[label] ?? 0) + given;
+    final net = activity.categories[label] ?? 0;
+    final cards = activity.byCard[label] ?? const <String, int>{};
+    final cardNet = cards.values.fold<int>(0, (a, b) => a + b);
+    final funds = before + net - cardNet; // after the cash movements
+    final available = before + net;
+    result[label] = CategoryMonth(
+      assigned: given,
+      activity: net,
+      available: available,
+      cashOverspent: math.min(math.max(0, -available), math.max(0, -funds)),
+    );
+
+    // Refunds go back in full; spending moves only what the category holds.
+    final spent = <String>[];
+    var refunded = 0;
+    for (final entry in cards.entries) {
+      if (entry.value < 0) {
+        spent.add(entry.key);
+      } else {
+        refunded += entry.value;
+        toPayment[entry.key] = (toPayment[entry.key] ?? 0) - entry.value;
+      }
+    }
+    final amounts = [for (final card in spent) -cards[card]!];
+    final total = amounts.fold<int>(0, (a, b) => a + b);
+    final covered = math.min(total, math.max(0, funds + refunded));
+    final shares = allocateCents(covered, amounts);
+    for (var i = 0; i < spent.length; i++) {
+      toPayment[spent[i]] = (toPayment[spent[i]] ?? 0) + shares[i];
+    }
+  }
+
+  final cardLabels = {
+    for (final card in {...toPayment.keys, ...activity.cardTransfers.keys})
+      cardPaymentLabel(card),
+    for (final label in {...carried.keys, ...assigned.keys})
+      if (label.startsWith('$cardPaymentGroup:')) label,
+  };
+  for (final label in cardLabels) {
+    final card = label.substring(cardPaymentGroup.length + 2);
+    final given = assigned[label] ?? 0;
+    final moved = (toPayment[card] ?? 0) + (activity.cardTransfers[card] ?? 0);
+    final available = (carried[label] ?? 0) + given + moved;
+    result[label] = CategoryMonth(
+      assigned: given,
+      activity: moved,
+      available: available,
+      cashOverspent: math.max(0, -available),
+    );
+  }
+  return result;
+}
+
+/// The budget as it stands in one month.
+class BudgetSnapshot {
+  const BudgetSnapshot({
+    required this.categories,
+    required this.readyToAssign,
+    required this.uncategorized,
+    required this.budgeted,
+    required this.cards,
+  });
+
+  final Map<String, CategoryMonth> categories;
+  final int readyToAssign;
+  final int uncategorized;
+
+  /// The budget's credit cards, each with a payment category.
+  final Set<String> cards;
+
+  /// False for a month before [budgetStart]: only its activity means
+  /// something.
+  final bool budgeted;
+}
+
+/// The budget of [month]. Transactions dated after [today] do not count yet.
+/// [assigned] holds the amounts per month (first day) and category label.
+BudgetSnapshot computeBudget(
+  Iterable<Transaction> transactions, {
+  required DateTime month,
+  required DateTime today,
+  Map<DateTime, Map<String, int>> assigned = const {},
+  DateTime? start,
+}) {
+  final first = start ?? budgetStart;
+  final target = monthOf(month);
+  final accounts = BudgetAccounts.of(transactions);
+  final end = DateTime(today.year, today.month, today.day + 1);
+  final activity = <DateTime, MonthActivity>{};
+  // Cash in the budget when it starts: what there is to assign first.
+  var ready = 0;
+  for (final t in transactions) {
+    if (!t.date.isBefore(end)) continue;
+    if (t.date.isBefore(first)) {
+      if (accounts.onBudget.contains(t.account) &&
+          !accounts.cards.contains(t.account)) {
+        ready += t.netCents;
+      }
+    }
+    activity.putIfAbsent(monthOf(t.date), MonthActivity.new).add(t, accounts);
+  }
+
+  if (target.isBefore(first)) {
+    final of = activity[target] ?? MonthActivity();
+    return BudgetSnapshot(
+      categories: budgetMonth(activity: of),
+      readyToAssign: 0,
+      uncategorized: of.uncategorized,
+      cards: accounts.cards,
+      budgeted: false,
+    );
+  }
+
+  var carried = <String, int>{};
+  var result = <String, CategoryMonth>{};
+  var overspent = 0;
+  for (
+    var current = first;
+    !current.isAfter(target);
+    current = DateTime(current.year, current.month + 1)
+  ) {
+    final of = activity[current] ?? MonthActivity();
+    ready += of.inflow - overspent;
+    result = budgetMonth(
+      activity: of,
+      carried: carried,
+      assigned: assigned[current] ?? const {},
+    );
+    overspent = result.values.fold(0, (sum, c) => sum + c.cashOverspent);
+    carried = {
+      for (final entry in result.entries)
+        if (entry.value.available > 0) entry.key: entry.value.available,
+    };
+  }
+  // Money assigned in any month is no longer free.
+  for (final amounts in assigned.values) {
+    for (final cents in amounts.values) {
+      ready -= cents;
+    }
+  }
+  return BudgetSnapshot(
+    categories: result,
+    readyToAssign: ready,
+    uncategorized: activity[target]?.uncategorized ?? 0,
+    cards: accounts.cards,
+    budgeted: true,
+  );
+}

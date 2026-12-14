@@ -40,6 +40,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   bool _loading = false;
   String? _error;
   int _reportMode = 1; // Net Worth
+  /// The month the budget page shows; until chosen, the current one, or the
+  /// first budgeted one while that is still ahead.
+  DateTime? _budgetMonth;
+  final Set<String> _collapsedBudgetGroups = {};
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
@@ -96,6 +100,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _loadColumnWidths();
     _loadTransactionSort();
     _loadViewOptions();
+    _loadCollapsedBudgetGroups();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -3476,6 +3481,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   selectedIcon: const Icon(Icons.event_repeat),
                   label: 'Προγραμμ.',
                 ),
+                const NavigationDestination(
+                  icon: Icon(Icons.savings_outlined),
+                  selectedIcon: Icon(Icons.savings),
+                  label: 'Προϋπολ.',
+                ),
               ],
             ),
     );
@@ -3616,6 +3626,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   child: switch (_section) {
                     0 => _buildDashboard(),
                     3 => _buildScheduled(),
+                    4 => _buildBudget(),
                     _ => _buildReports(),
                   },
                 ),
@@ -4497,6 +4508,52 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           onNewCategoryPressed: _chooseNewCategory,
         ),
     ];
+  }
+
+  Future<void> _loadCollapsedBudgetGroups() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final groups = preferences.getStringList('budget-collapsed-groups');
+      if (!mounted || groups == null) return;
+      setState(() => _collapsedBudgetGroups.addAll(groups));
+    } catch (_) {}
+  }
+
+  Future<void> _toggleBudgetGroup(String group) async {
+    setState(() {
+      if (!_collapsedBudgetGroups.remove(group)) {
+        _collapsedBudgetGroups.add(group);
+      }
+    });
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        'budget-collapsed-groups',
+        _collapsedBudgetGroups.toList(),
+      );
+    } catch (_) {}
+  }
+
+  Widget _buildBudget() {
+    if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
+    final today = DateTime.now();
+    final current = monthOf(today);
+    final month =
+        _budgetMonth ?? (current.isBefore(budgetStart) ? budgetStart : current);
+    final snapshot = _memo('_budget', [
+      ..._dataDeps,
+      month,
+    ], () => computeBudget(_transactions, month: month, today: today));
+    return _BudgetPage(
+      month: month,
+      today: today,
+      snapshot: snapshot,
+      categories: _categories,
+      collapsed: _collapsedBudgetGroups,
+      currency: _currency,
+      onMonth: (value) => setState(() => _budgetMonth = value),
+      onToggleGroup: _toggleBudgetGroup,
+    );
   }
 
   Widget _buildReports() {

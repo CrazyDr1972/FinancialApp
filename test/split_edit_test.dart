@@ -596,4 +596,17 @@ void main() {
     await tick(0);
     expect(ticks(), [false, false, false]);
   });
+
+  desktopTest('the budget page lists the categories and their money', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [tx('ένα', outflowCents: 100)]);
+    await tester.tap(find.text('Προϋπολογισμός'));
+    await tester.pumpAndSettle();
+    expect(find.text('Καθημερινά'), findsOneWidget);
+    expect(find.text('Τρόφιμα'), findsOneWidget);
+    await tester.tap(find.text('Καθημερινά'));
+    await tester.pumpAndSettle();
+    expect(find.text('Τρόφιμα'), findsNothing);
+  });
 }

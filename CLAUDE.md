@@ -40,6 +40,16 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   button of the account pages (period, reconciled, running balance, flags,
   images, memo; stored per computer as `account-view-options`). It filters
   only what the list shows: balances always count the whole account.
+- Budgeting (roadmap 4): `lib/models/budget.dart` computes YNAB's envelopes
+  from the transactions (`computeBudget`), `lib/ui/budget.dart` shows them
+  (section 4). Fresh start `budgetStart` = January 2027: the cash then is
+  Ready to Assign; earlier months show activity only. Accounts with no
+  categorised transaction are tracking accounts; cards are
+  `AccountType.creditCard` ones, each with a payment category. Activity and
+  available of YNAB's `Plan.csv` matched for normal categories (2026); card
+  payment categories differed in overspent months (loan category with
+  charges and returns on different cards). Read only so far: assigning is
+  the next step (needs a synced table and Supabase SQL).
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank
