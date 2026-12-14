@@ -633,6 +633,15 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(inRow('Φως', '40,00'), findsNWidgets(2));
 
+    // The month's totals: given 140, nothing spent yet.
+    Finder total(String label, String text) => find.descendant(
+      of: find.byKey(ValueKey('total:$label')),
+      matching: find.textContaining(text),
+    );
+    expect(total('Ανατεθέν', '140,00'), findsOneWidget);
+    expect(total('Ξοδεύτηκε', '0,00'), findsOneWidget);
+    expect(total('Διαφορά', '+140,00'), findsOneWidget);
+
     // What a category has goes back to Ready to Assign by default.
     await tester.tap(inRow('Φως', '40,00').last);
     await tester.pumpAndSettle();

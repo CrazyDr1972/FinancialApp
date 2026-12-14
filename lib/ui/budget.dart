@@ -267,6 +267,7 @@ class _BudgetPageState extends State<_BudgetPage> {
                 ),
               ],
             ),
+            _monthTotals(),
             if (budgeted)
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -393,6 +394,57 @@ class _BudgetPageState extends State<_BudgetPage> {
         ),
     ],
   );
+
+  /// What the month's categories were given, what was spent from them and the
+  /// difference. The cards' payment categories stay out: what they hold is
+  /// spending already counted in its own category.
+  Widget _monthTotals() {
+    var assigned = 0;
+    var spent = 0;
+    for (final entry in snapshot.categories.entries) {
+      if (_groupOfLabel(entry.key) == cardPaymentGroup) continue;
+      assigned += entry.value.assigned;
+      spent -= entry.value.activity;
+    }
+    final difference = assigned - spent;
+    Widget total(String label, String text, {Color? color}) => Column(
+      key: ValueKey('total:$label'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: Colors.blueGrey.shade600),
+        ),
+      ],
+    );
+    return Wrap(
+      spacing: 20,
+      children: [
+        total('Ανατεθέν', snapshot.budgeted ? _money(assigned) : '—'),
+        total('Ξοδεύτηκε', _money(spent)),
+        total(
+          'Διαφορά',
+          !snapshot.budgeted
+              ? '—'
+              : '${difference > 0 ? '+' : ''}${_money(difference)}',
+          color: !snapshot.budgeted || difference == 0
+              ? null
+              : difference > 0
+              ? const Color(0xFF1B7F3B)
+              : const Color(0xFFC0392B),
+        ),
+      ],
+    );
+  }
 
   Widget _groupRow(
     String group,

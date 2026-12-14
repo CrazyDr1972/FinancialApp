@@ -106,6 +106,8 @@ Done and in daily use on all three devices:
   (refused when the group already has the name).
 - v1.9.1: hovering a budget category (name or activity) lists the month's
   transactions behind it.
+- v1.9.2: next to the month, the budget page shows assigned, spent and the
+  difference (card payment categories stay out of all three).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
