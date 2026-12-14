@@ -243,6 +243,42 @@ class BudgetSnapshot {
   final bool budgeted;
 }
 
+/// The transactions behind each category's activity in [month], newest first.
+/// A card's payment category gets the card's categorised transactions and its
+/// transfers with budget accounts; only the covered part of a purchase moves
+/// there, so their sum can differ from its activity.
+Map<String, List<Transaction>> budgetTransactions(
+  Iterable<Transaction> transactions, {
+  required DateTime month,
+  required DateTime today,
+}) {
+  final accounts = BudgetAccounts.of(transactions);
+  final target = monthOf(month);
+  final end = DateTime(today.year, today.month, today.day + 1);
+  final result = <String, List<Transaction>>{};
+  void add(String label, Transaction t) =>
+      result.putIfAbsent(label, () => []).add(t);
+  for (final t in transactions) {
+    if (!t.date.isBefore(end) || monthOf(t.date) != target) continue;
+    if (!accounts.onBudget.contains(t.account)) continue;
+    if (t.categoryGroup == inflowGroup) continue;
+    final isCard = accounts.cards.contains(t.account);
+    if (_isCategorised(t)) {
+      add(categoryLabel(t), t);
+      if (isCard) add(cardPaymentLabel(t.account), t);
+    } else {
+      final other = transferTargetOf(t.payee);
+      if (other != null && isCard && accounts.onBudget.contains(other)) {
+        add(cardPaymentLabel(t.account), t);
+      }
+    }
+  }
+  for (final list in result.values) {
+    list.sort((a, b) => b.date.compareTo(a.date));
+  }
+  return result;
+}
+
 /// The budget of [month]. Transactions dated after [today] do not count yet.
 /// [assigned] holds the amounts per month (first day) and category label.
 BudgetSnapshot computeBudget(

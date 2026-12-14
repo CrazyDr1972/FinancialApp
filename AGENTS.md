@@ -104,6 +104,8 @@ Done and in daily use on all three devices:
 - v1.9.0: the budget page lists only categories with money or movement; a
   "+" on each group header brings in another one of the group, or a new one
   (refused when the group already has the name).
+- v1.9.1: hovering a budget category (name or activity) lists the month's
+  transactions behind it.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

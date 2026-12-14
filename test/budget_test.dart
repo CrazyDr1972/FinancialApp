@@ -53,6 +53,23 @@ void main() {
     start: start,
   );
 
+  test('lists the transactions behind each category', () {
+    final list = [
+      row(january, -3000),
+      row(january.add(const Duration(days: 1)), -2000, account: card),
+      ...payCard(january, 1500),
+      row(february, -100),
+    ];
+    final entries = budgetTransactions(
+      list,
+      month: start,
+      today: DateTime(2026, 6, 1),
+    );
+    expect(entries[food]!.map((t) => t.netCents), [-2000, -3000]);
+    // The purchase adds to the payment category, the payment takes away.
+    expect(entries[payment]!.map((t) => -t.netCents), [2000, -1500]);
+  });
+
   test('starts with the cash there is, not the card debt', () {
     final list = [
       income(DateTime(2025, 12, 1), 100000),

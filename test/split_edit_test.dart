@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
 import 'package:financial_app/main.dart';
@@ -648,6 +648,28 @@ void main() {
       'Καθημερινά: Τρόφιμα': 10000,
       'Καθημερινά: Φως': 0,
     });
+  });
+
+  desktopTest('hovering a budget category lists its transactions', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [
+      tx('πρωινό', outflowCents: 350).copyWith(date: DateTime.now()),
+    ]);
+    await tester.tap(find.text('Προϋπολογισμός'));
+    await tester.pumpAndSettle();
+    // This month is before the budget starts.
+    await tester.tap(find.byTooltip('Προηγούμενος μήνας'));
+    await tester.pumpAndSettle();
+    expect(find.text('πρωινό'), findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('Τρόφιμα')));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('πρωινό'), findsOneWidget);
+    expect(find.text('Ταβέρνα'), findsOneWidget);
   });
 
   desktopTest('the budget page adds rows from a group', (tester) async {

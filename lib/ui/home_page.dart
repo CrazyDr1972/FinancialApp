@@ -4584,7 +4584,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         assigned: _assigned,
       ),
     );
+    final entries = _memo(
+      '_budgetTransactions',
+      [..._dataDeps, month],
+      () => budgetTransactions(_transactions, month: month, today: today),
+    );
     return _BudgetPage(
+      transactions: entries,
       onAssign: (amounts) => _assign(month, amounts),
       tableMissing: _syncService?.budgetTableMissing ?? false,
       month: month,

@@ -34,6 +34,7 @@ class _BudgetPage extends StatefulWidget {
     required this.shown,
     required this.onShow,
     required this.onNewCategory,
+    required this.transactions,
   });
 
   final DateTime month;
@@ -59,6 +60,9 @@ class _BudgetPage extends StatefulWidget {
 
   /// Stores a category that did not exist.
   final ValueChanged<String> onNewCategory;
+
+  /// The transactions behind each category's activity.
+  final Map<String, List<Transaction>> transactions;
 
   @override
   State<_BudgetPage> createState() => _BudgetPageState();
@@ -482,6 +486,93 @@ class _BudgetPageState extends State<_BudgetPage> {
     );
   }
 
+  /// [child] with the month's transactions of [label] shown on hover.
+  Widget _withTransactions(String label, Widget child) {
+    final list = widget.transactions[label];
+    if (list == null) return child;
+    return Tooltip(
+      waitDuration: const Duration(milliseconds: 350),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFD5DEE7)),
+        boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 10)],
+      ),
+      richMessage: WidgetSpan(child: _transactionList(label, list)),
+      child: child,
+    );
+  }
+
+  /// A tooltip cannot be scrolled, so it lists only the newest ones.
+  static const _tooltipRows = 20;
+
+  Widget _transactionList(String label, List<Transaction> list) {
+    final card = _groupOfLabel(label) == cardPaymentGroup;
+    // In a payment category a purchase adds and a payment takes away.
+    int cents(Transaction t) => card ? -t.netCents : t.netCents;
+    final rest = list.skip(_tooltipRows);
+    const style = TextStyle(fontSize: 12, color: Color(0xFF1F2933));
+    final faint = style.copyWith(color: const Color(0xFF7B8794));
+    Widget cell(String text, {double? width, TextStyle? of}) {
+      final content = Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: of ?? style,
+      );
+      return Padding(
+        padding: const EdgeInsets.only(right: 10, bottom: 3),
+        child: width == null
+            ? content
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width),
+                child: content,
+              ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (card)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              'Αγορές και πληρωμές της κάρτας. Από μια αγορά περνά εδώ μόνο '
+              'όσο καλύπτει ο φάκελός της.',
+              style: faint,
+            ),
+          ),
+        Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          children: [
+            for (final t in list.take(_tooltipRows))
+              TableRow(
+                children: [
+                  cell(DateFormat('dd/MM').format(t.date), of: faint),
+                  cell(t.payee.isEmpty ? '—' : t.payee, width: 220),
+                  cell(t.account, width: 130, of: faint),
+                  cell(t.memo, width: 200, of: faint),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(_money(cents(t)), style: style),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (rest.isNotEmpty)
+          Text(
+            'και ${rest.length} παλαιότερες: '
+            '${_money(rest.fold(0, (sum, t) => sum + cents(t)))}',
+            style: faint,
+          ),
+      ],
+    );
+  }
+
   Widget _categoryRow(
     String label,
     CategoryMonth of,
@@ -504,10 +595,13 @@ class _BudgetPageState extends State<_BudgetPage> {
         compact: compact,
         name: Padding(
           padding: const EdgeInsets.only(left: 24),
-          child: Text(name, overflow: TextOverflow.ellipsis),
+          child: _withTransactions(
+            label,
+            Text(name, overflow: TextOverflow.ellipsis),
+          ),
         ),
         assigned: _assignedCell(label, of),
-        activity: Text(_money(of.activity)),
+        activity: _withTransactions(label, Text(_money(of.activity))),
         available: snapshot.budgeted
             ? Tooltip(
                 message: 'Μετακίνηση χρημάτων',
