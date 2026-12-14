@@ -39,7 +39,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   String? _selectedCategory;
   bool _loading = false;
   String? _error;
-  int _reportMode = 0;
+  int _reportMode = 1; // Net Worth
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
