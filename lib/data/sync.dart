@@ -79,11 +79,18 @@ class SyncEngine {
     'scheduled_transactions',
     'budget_entries',
     'category_targets',
+    'investment_securities',
+    'investment_trades',
   ];
 
   /// Tables a server may not have yet: the rest syncs without them, and
   /// their changes stay unsent until they exist.
-  static const _optional = {'budget_entries', 'category_targets'};
+  static const _optional = {
+    'budget_entries',
+    'category_targets',
+    'investment_securities',
+    'investment_trades',
+  };
 
   /// The optional tables the last [sync] found missing.
   final missingTables = <String>{};

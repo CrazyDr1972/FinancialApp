@@ -194,11 +194,42 @@ create table if not exists public.category_targets (
   primary key (user_id, id)
 );
 
+-- Added with v1.9.4: investments (securities and their trades).
+create table if not exists public.investment_securities (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  isin text not null,
+  name text not null,
+  currency text not null,
+  symbol text not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
+create table if not exists public.investment_trades (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  isin text not null,
+  date text not null,
+  quantity_micro bigint not null,
+  price_micro bigint not null,
+  currency text not null,
+  total_cents bigint not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
   'accounts', 'category_groups', 'categories', 'payees', 'transactions',
   'transaction_images', 'scheduled_transactions', 'budget_entries',
-  'category_targets'
+  'category_targets', 'investment_securities', 'investment_trades'
 ]) as t;
 
 -- Private bucket for the image bytes; each user reaches only the folder
@@ -239,9 +270,11 @@ revoke execute on function public.sync_setup(text) from public, anon, authentica
 revoke all on public.accounts, public.category_groups, public.categories,
   public.payees, public.transactions, public.transaction_images,
   public.scheduled_transactions, public.budget_entries,
-  public.category_targets from anon;
+  public.category_targets, public.investment_securities,
+  public.investment_trades from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
   public.categories, public.payees, public.transactions,
   public.transaction_images, public.scheduled_transactions,
-  public.budget_entries, public.category_targets to authenticated;
+  public.budget_entries, public.category_targets,
+  public.investment_securities, public.investment_trades to authenticated;

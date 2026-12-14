@@ -86,6 +86,12 @@ class _Navigation extends StatelessWidget {
                   onTap: () => onSelect(4),
                 ),
                 _NavItem(
+                  icon: Icons.trending_up,
+                  label: 'Επενδύσεις',
+                  selected: selected == 5,
+                  onTap: () => onSelect(5),
+                ),
+                _NavItem(
                   icon: Icons.insights_outlined,
                   label: 'Reports',
                   selected: selected == 2,

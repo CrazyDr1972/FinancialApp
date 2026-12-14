@@ -4653,6 +4653,1119 @@ class CategoryTargetsCompanion extends UpdateCompanion<CategoryTargetRow> {
   }
 }
 
+class $InvestmentSecuritiesTable extends InvestmentSecurities
+    with TableInfo<$InvestmentSecuritiesTable, SecurityRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InvestmentSecuritiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isinMeta = const VerificationMeta('isin');
+  @override
+  late final GeneratedColumn<String> isin = GeneratedColumn<String>(
+    'isin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _symbolMeta = const VerificationMeta('symbol');
+  @override
+  late final GeneratedColumn<String> symbol = GeneratedColumn<String>(
+    'symbol',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    isin,
+    name,
+    currency,
+    symbol,
+    updatedAt,
+    deleted,
+    dirty,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'investment_securities';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SecurityRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('isin')) {
+      context.handle(
+        _isinMeta,
+        isin.isAcceptableOrUnknown(data['isin']!, _isinMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isinMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('symbol')) {
+      context.handle(
+        _symbolMeta,
+        symbol.isAcceptableOrUnknown(data['symbol']!, _symbolMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_symbolMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SecurityRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SecurityRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      isin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}isin'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      symbol: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}symbol'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+    );
+  }
+
+  @override
+  $InvestmentSecuritiesTable createAlias(String alias) {
+    return $InvestmentSecuritiesTable(attachedDatabase, alias);
+  }
+}
+
+class SecurityRow extends DataClass implements Insertable<SecurityRow> {
+  final String id;
+  final String isin;
+  final String name;
+  final String currency;
+  final String symbol;
+  final int updatedAt;
+  final bool deleted;
+  final bool dirty;
+  const SecurityRow({
+    required this.id,
+    required this.isin,
+    required this.name,
+    required this.currency,
+    required this.symbol,
+    required this.updatedAt,
+    required this.deleted,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['isin'] = Variable<String>(isin);
+    map['name'] = Variable<String>(name);
+    map['currency'] = Variable<String>(currency);
+    map['symbol'] = Variable<String>(symbol);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  InvestmentSecuritiesCompanion toCompanion(bool nullToAbsent) {
+    return InvestmentSecuritiesCompanion(
+      id: Value(id),
+      isin: Value(isin),
+      name: Value(name),
+      currency: Value(currency),
+      symbol: Value(symbol),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory SecurityRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SecurityRow(
+      id: serializer.fromJson<String>(json['id']),
+      isin: serializer.fromJson<String>(json['isin']),
+      name: serializer.fromJson<String>(json['name']),
+      currency: serializer.fromJson<String>(json['currency']),
+      symbol: serializer.fromJson<String>(json['symbol']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'isin': serializer.toJson<String>(isin),
+      'name': serializer.toJson<String>(name),
+      'currency': serializer.toJson<String>(currency),
+      'symbol': serializer.toJson<String>(symbol),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  SecurityRow copyWith({
+    String? id,
+    String? isin,
+    String? name,
+    String? currency,
+    String? symbol,
+    int? updatedAt,
+    bool? deleted,
+    bool? dirty,
+  }) => SecurityRow(
+    id: id ?? this.id,
+    isin: isin ?? this.isin,
+    name: name ?? this.name,
+    currency: currency ?? this.currency,
+    symbol: symbol ?? this.symbol,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+  );
+  SecurityRow copyWithCompanion(InvestmentSecuritiesCompanion data) {
+    return SecurityRow(
+      id: data.id.present ? data.id.value : this.id,
+      isin: data.isin.present ? data.isin.value : this.isin,
+      name: data.name.present ? data.name.value : this.name,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      symbol: data.symbol.present ? data.symbol.value : this.symbol,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SecurityRow(')
+          ..write('id: $id, ')
+          ..write('isin: $isin, ')
+          ..write('name: $name, ')
+          ..write('currency: $currency, ')
+          ..write('symbol: $symbol, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, isin, name, currency, symbol, updatedAt, deleted, dirty);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SecurityRow &&
+          other.id == this.id &&
+          other.isin == this.isin &&
+          other.name == this.name &&
+          other.currency == this.currency &&
+          other.symbol == this.symbol &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty);
+}
+
+class InvestmentSecuritiesCompanion extends UpdateCompanion<SecurityRow> {
+  final Value<String> id;
+  final Value<String> isin;
+  final Value<String> name;
+  final Value<String> currency;
+  final Value<String> symbol;
+  final Value<int> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const InvestmentSecuritiesCompanion({
+    this.id = const Value.absent(),
+    this.isin = const Value.absent(),
+    this.name = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.symbol = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  InvestmentSecuritiesCompanion.insert({
+    required String id,
+    required String isin,
+    required String name,
+    required String currency,
+    required String symbol,
+    required int updatedAt,
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       isin = Value(isin),
+       name = Value(name),
+       currency = Value(currency),
+       symbol = Value(symbol),
+       updatedAt = Value(updatedAt);
+  static Insertable<SecurityRow> custom({
+    Expression<String>? id,
+    Expression<String>? isin,
+    Expression<String>? name,
+    Expression<String>? currency,
+    Expression<String>? symbol,
+    Expression<int>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (isin != null) 'isin': isin,
+      if (name != null) 'name': name,
+      if (currency != null) 'currency': currency,
+      if (symbol != null) 'symbol': symbol,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  InvestmentSecuritiesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? isin,
+    Value<String>? name,
+    Value<String>? currency,
+    Value<String>? symbol,
+    Value<int>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return InvestmentSecuritiesCompanion(
+      id: id ?? this.id,
+      isin: isin ?? this.isin,
+      name: name ?? this.name,
+      currency: currency ?? this.currency,
+      symbol: symbol ?? this.symbol,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (isin.present) {
+      map['isin'] = Variable<String>(isin.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (symbol.present) {
+      map['symbol'] = Variable<String>(symbol.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvestmentSecuritiesCompanion(')
+          ..write('id: $id, ')
+          ..write('isin: $isin, ')
+          ..write('name: $name, ')
+          ..write('currency: $currency, ')
+          ..write('symbol: $symbol, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $InvestmentTradesTable extends InvestmentTrades
+    with TableInfo<$InvestmentTradesTable, TradeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InvestmentTradesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isinMeta = const VerificationMeta('isin');
+  @override
+  late final GeneratedColumn<String> isin = GeneratedColumn<String>(
+    'isin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<String> date = GeneratedColumn<String>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityMicroMeta = const VerificationMeta(
+    'quantityMicro',
+  );
+  @override
+  late final GeneratedColumn<int> quantityMicro = GeneratedColumn<int>(
+    'quantity_micro',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _priceMicroMeta = const VerificationMeta(
+    'priceMicro',
+  );
+  @override
+  late final GeneratedColumn<int> priceMicro = GeneratedColumn<int>(
+    'price_micro',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalCentsMeta = const VerificationMeta(
+    'totalCents',
+  );
+  @override
+  late final GeneratedColumn<int> totalCents = GeneratedColumn<int>(
+    'total_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    isin,
+    date,
+    quantityMicro,
+    priceMicro,
+    currency,
+    totalCents,
+    updatedAt,
+    deleted,
+    dirty,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'investment_trades';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TradeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('isin')) {
+      context.handle(
+        _isinMeta,
+        isin.isAcceptableOrUnknown(data['isin']!, _isinMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isinMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('quantity_micro')) {
+      context.handle(
+        _quantityMicroMeta,
+        quantityMicro.isAcceptableOrUnknown(
+          data['quantity_micro']!,
+          _quantityMicroMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityMicroMeta);
+    }
+    if (data.containsKey('price_micro')) {
+      context.handle(
+        _priceMicroMeta,
+        priceMicro.isAcceptableOrUnknown(data['price_micro']!, _priceMicroMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_priceMicroMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('total_cents')) {
+      context.handle(
+        _totalCentsMeta,
+        totalCents.isAcceptableOrUnknown(data['total_cents']!, _totalCentsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_totalCentsMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TradeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TradeRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      isin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}isin'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date'],
+      )!,
+      quantityMicro: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_micro'],
+      )!,
+      priceMicro: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}price_micro'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      totalCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_cents'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+    );
+  }
+
+  @override
+  $InvestmentTradesTable createAlias(String alias) {
+    return $InvestmentTradesTable(attachedDatabase, alias);
+  }
+}
+
+class TradeRow extends DataClass implements Insertable<TradeRow> {
+  final String id;
+  final String isin;
+
+  /// `yyyy-MM-dd`.
+  final String date;
+  final int quantityMicro;
+  final int priceMicro;
+  final String currency;
+  final int totalCents;
+  final int updatedAt;
+  final bool deleted;
+  final bool dirty;
+  const TradeRow({
+    required this.id,
+    required this.isin,
+    required this.date,
+    required this.quantityMicro,
+    required this.priceMicro,
+    required this.currency,
+    required this.totalCents,
+    required this.updatedAt,
+    required this.deleted,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['isin'] = Variable<String>(isin);
+    map['date'] = Variable<String>(date);
+    map['quantity_micro'] = Variable<int>(quantityMicro);
+    map['price_micro'] = Variable<int>(priceMicro);
+    map['currency'] = Variable<String>(currency);
+    map['total_cents'] = Variable<int>(totalCents);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  InvestmentTradesCompanion toCompanion(bool nullToAbsent) {
+    return InvestmentTradesCompanion(
+      id: Value(id),
+      isin: Value(isin),
+      date: Value(date),
+      quantityMicro: Value(quantityMicro),
+      priceMicro: Value(priceMicro),
+      currency: Value(currency),
+      totalCents: Value(totalCents),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory TradeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TradeRow(
+      id: serializer.fromJson<String>(json['id']),
+      isin: serializer.fromJson<String>(json['isin']),
+      date: serializer.fromJson<String>(json['date']),
+      quantityMicro: serializer.fromJson<int>(json['quantityMicro']),
+      priceMicro: serializer.fromJson<int>(json['priceMicro']),
+      currency: serializer.fromJson<String>(json['currency']),
+      totalCents: serializer.fromJson<int>(json['totalCents']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'isin': serializer.toJson<String>(isin),
+      'date': serializer.toJson<String>(date),
+      'quantityMicro': serializer.toJson<int>(quantityMicro),
+      'priceMicro': serializer.toJson<int>(priceMicro),
+      'currency': serializer.toJson<String>(currency),
+      'totalCents': serializer.toJson<int>(totalCents),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  TradeRow copyWith({
+    String? id,
+    String? isin,
+    String? date,
+    int? quantityMicro,
+    int? priceMicro,
+    String? currency,
+    int? totalCents,
+    int? updatedAt,
+    bool? deleted,
+    bool? dirty,
+  }) => TradeRow(
+    id: id ?? this.id,
+    isin: isin ?? this.isin,
+    date: date ?? this.date,
+    quantityMicro: quantityMicro ?? this.quantityMicro,
+    priceMicro: priceMicro ?? this.priceMicro,
+    currency: currency ?? this.currency,
+    totalCents: totalCents ?? this.totalCents,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+  );
+  TradeRow copyWithCompanion(InvestmentTradesCompanion data) {
+    return TradeRow(
+      id: data.id.present ? data.id.value : this.id,
+      isin: data.isin.present ? data.isin.value : this.isin,
+      date: data.date.present ? data.date.value : this.date,
+      quantityMicro: data.quantityMicro.present
+          ? data.quantityMicro.value
+          : this.quantityMicro,
+      priceMicro: data.priceMicro.present
+          ? data.priceMicro.value
+          : this.priceMicro,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      totalCents: data.totalCents.present
+          ? data.totalCents.value
+          : this.totalCents,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TradeRow(')
+          ..write('id: $id, ')
+          ..write('isin: $isin, ')
+          ..write('date: $date, ')
+          ..write('quantityMicro: $quantityMicro, ')
+          ..write('priceMicro: $priceMicro, ')
+          ..write('currency: $currency, ')
+          ..write('totalCents: $totalCents, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    isin,
+    date,
+    quantityMicro,
+    priceMicro,
+    currency,
+    totalCents,
+    updatedAt,
+    deleted,
+    dirty,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TradeRow &&
+          other.id == this.id &&
+          other.isin == this.isin &&
+          other.date == this.date &&
+          other.quantityMicro == this.quantityMicro &&
+          other.priceMicro == this.priceMicro &&
+          other.currency == this.currency &&
+          other.totalCents == this.totalCents &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty);
+}
+
+class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
+  final Value<String> id;
+  final Value<String> isin;
+  final Value<String> date;
+  final Value<int> quantityMicro;
+  final Value<int> priceMicro;
+  final Value<String> currency;
+  final Value<int> totalCents;
+  final Value<int> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const InvestmentTradesCompanion({
+    this.id = const Value.absent(),
+    this.isin = const Value.absent(),
+    this.date = const Value.absent(),
+    this.quantityMicro = const Value.absent(),
+    this.priceMicro = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.totalCents = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  InvestmentTradesCompanion.insert({
+    required String id,
+    required String isin,
+    required String date,
+    required int quantityMicro,
+    required int priceMicro,
+    required String currency,
+    required int totalCents,
+    required int updatedAt,
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       isin = Value(isin),
+       date = Value(date),
+       quantityMicro = Value(quantityMicro),
+       priceMicro = Value(priceMicro),
+       currency = Value(currency),
+       totalCents = Value(totalCents),
+       updatedAt = Value(updatedAt);
+  static Insertable<TradeRow> custom({
+    Expression<String>? id,
+    Expression<String>? isin,
+    Expression<String>? date,
+    Expression<int>? quantityMicro,
+    Expression<int>? priceMicro,
+    Expression<String>? currency,
+    Expression<int>? totalCents,
+    Expression<int>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (isin != null) 'isin': isin,
+      if (date != null) 'date': date,
+      if (quantityMicro != null) 'quantity_micro': quantityMicro,
+      if (priceMicro != null) 'price_micro': priceMicro,
+      if (currency != null) 'currency': currency,
+      if (totalCents != null) 'total_cents': totalCents,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  InvestmentTradesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? isin,
+    Value<String>? date,
+    Value<int>? quantityMicro,
+    Value<int>? priceMicro,
+    Value<String>? currency,
+    Value<int>? totalCents,
+    Value<int>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return InvestmentTradesCompanion(
+      id: id ?? this.id,
+      isin: isin ?? this.isin,
+      date: date ?? this.date,
+      quantityMicro: quantityMicro ?? this.quantityMicro,
+      priceMicro: priceMicro ?? this.priceMicro,
+      currency: currency ?? this.currency,
+      totalCents: totalCents ?? this.totalCents,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (isin.present) {
+      map['isin'] = Variable<String>(isin.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(date.value);
+    }
+    if (quantityMicro.present) {
+      map['quantity_micro'] = Variable<int>(quantityMicro.value);
+    }
+    if (priceMicro.present) {
+      map['price_micro'] = Variable<int>(priceMicro.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (totalCents.present) {
+      map['total_cents'] = Variable<int>(totalCents.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvestmentTradesCompanion(')
+          ..write('id: $id, ')
+          ..write('isin: $isin, ')
+          ..write('date: $date, ')
+          ..write('quantityMicro: $quantityMicro, ')
+          ..write('priceMicro: $priceMicro, ')
+          ..write('currency: $currency, ')
+          ..write('totalCents: $totalCents, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MetaTable extends Meta with TableInfo<$MetaTable, MetaRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -4874,6 +5987,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CategoryTargetsTable categoryTargets = $CategoryTargetsTable(
     this,
   );
+  late final $InvestmentSecuritiesTable investmentSecurities =
+      $InvestmentSecuritiesTable(this);
+  late final $InvestmentTradesTable investmentTrades = $InvestmentTradesTable(
+    this,
+  );
   late final $MetaTable meta = $MetaTable(this);
   late final Index transactionsAccount = Index(
     'transactions_account',
@@ -4897,6 +6015,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     scheduledTransactions,
     budgetEntries,
     categoryTargets,
+    investmentSecurities,
+    investmentTrades,
     meta,
     transactionsAccount,
     transactionsUpdated,
@@ -8948,6 +10068,578 @@ typedef $$CategoryTargetsTableProcessedTableManager =
       CategoryTargetRow,
       PrefetchHooks Function()
     >;
+typedef $$InvestmentSecuritiesTableCreateCompanionBuilder =
+    InvestmentSecuritiesCompanion Function({
+      required String id,
+      required String isin,
+      required String name,
+      required String currency,
+      required String symbol,
+      required int updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+typedef $$InvestmentSecuritiesTableUpdateCompanionBuilder =
+    InvestmentSecuritiesCompanion Function({
+      Value<String> id,
+      Value<String> isin,
+      Value<String> name,
+      Value<String> currency,
+      Value<String> symbol,
+      Value<int> updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+
+class $$InvestmentSecuritiesTableFilterComposer
+    extends Composer<_$AppDatabase, $InvestmentSecuritiesTable> {
+  $$InvestmentSecuritiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get symbol => $composableBuilder(
+    column: $table.symbol,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$InvestmentSecuritiesTableOrderingComposer
+    extends Composer<_$AppDatabase, $InvestmentSecuritiesTable> {
+  $$InvestmentSecuritiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get symbol => $composableBuilder(
+    column: $table.symbol,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$InvestmentSecuritiesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $InvestmentSecuritiesTable> {
+  $$InvestmentSecuritiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get isin =>
+      $composableBuilder(column: $table.isin, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get symbol =>
+      $composableBuilder(column: $table.symbol, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+}
+
+class $$InvestmentSecuritiesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $InvestmentSecuritiesTable,
+          SecurityRow,
+          $$InvestmentSecuritiesTableFilterComposer,
+          $$InvestmentSecuritiesTableOrderingComposer,
+          $$InvestmentSecuritiesTableAnnotationComposer,
+          $$InvestmentSecuritiesTableCreateCompanionBuilder,
+          $$InvestmentSecuritiesTableUpdateCompanionBuilder,
+          (
+            SecurityRow,
+            BaseReferences<
+              _$AppDatabase,
+              $InvestmentSecuritiesTable,
+              SecurityRow
+            >,
+          ),
+          SecurityRow,
+          PrefetchHooks Function()
+        > {
+  $$InvestmentSecuritiesTableTableManager(
+    _$AppDatabase db,
+    $InvestmentSecuritiesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InvestmentSecuritiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InvestmentSecuritiesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$InvestmentSecuritiesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> isin = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<String> symbol = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentSecuritiesCompanion(
+                id: id,
+                isin: isin,
+                name: name,
+                currency: currency,
+                symbol: symbol,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String isin,
+                required String name,
+                required String currency,
+                required String symbol,
+                required int updatedAt,
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentSecuritiesCompanion.insert(
+                id: id,
+                isin: isin,
+                name: name,
+                currency: currency,
+                symbol: symbol,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$InvestmentSecuritiesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $InvestmentSecuritiesTable,
+      SecurityRow,
+      $$InvestmentSecuritiesTableFilterComposer,
+      $$InvestmentSecuritiesTableOrderingComposer,
+      $$InvestmentSecuritiesTableAnnotationComposer,
+      $$InvestmentSecuritiesTableCreateCompanionBuilder,
+      $$InvestmentSecuritiesTableUpdateCompanionBuilder,
+      (
+        SecurityRow,
+        BaseReferences<_$AppDatabase, $InvestmentSecuritiesTable, SecurityRow>,
+      ),
+      SecurityRow,
+      PrefetchHooks Function()
+    >;
+typedef $$InvestmentTradesTableCreateCompanionBuilder =
+    InvestmentTradesCompanion Function({
+      required String id,
+      required String isin,
+      required String date,
+      required int quantityMicro,
+      required int priceMicro,
+      required String currency,
+      required int totalCents,
+      required int updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+typedef $$InvestmentTradesTableUpdateCompanionBuilder =
+    InvestmentTradesCompanion Function({
+      Value<String> id,
+      Value<String> isin,
+      Value<String> date,
+      Value<int> quantityMicro,
+      Value<int> priceMicro,
+      Value<String> currency,
+      Value<int> totalCents,
+      Value<int> updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+
+class $$InvestmentTradesTableFilterComposer
+    extends Composer<_$AppDatabase, $InvestmentTradesTable> {
+  $$InvestmentTradesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityMicro => $composableBuilder(
+    column: $table.quantityMicro,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priceMicro => $composableBuilder(
+    column: $table.priceMicro,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalCents => $composableBuilder(
+    column: $table.totalCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$InvestmentTradesTableOrderingComposer
+    extends Composer<_$AppDatabase, $InvestmentTradesTable> {
+  $$InvestmentTradesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityMicro => $composableBuilder(
+    column: $table.quantityMicro,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priceMicro => $composableBuilder(
+    column: $table.priceMicro,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalCents => $composableBuilder(
+    column: $table.totalCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$InvestmentTradesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $InvestmentTradesTable> {
+  $$InvestmentTradesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get isin =>
+      $composableBuilder(column: $table.isin, builder: (column) => column);
+
+  GeneratedColumn<String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<int> get quantityMicro => $composableBuilder(
+    column: $table.quantityMicro,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get priceMicro => $composableBuilder(
+    column: $table.priceMicro,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<int> get totalCents => $composableBuilder(
+    column: $table.totalCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+}
+
+class $$InvestmentTradesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $InvestmentTradesTable,
+          TradeRow,
+          $$InvestmentTradesTableFilterComposer,
+          $$InvestmentTradesTableOrderingComposer,
+          $$InvestmentTradesTableAnnotationComposer,
+          $$InvestmentTradesTableCreateCompanionBuilder,
+          $$InvestmentTradesTableUpdateCompanionBuilder,
+          (
+            TradeRow,
+            BaseReferences<_$AppDatabase, $InvestmentTradesTable, TradeRow>,
+          ),
+          TradeRow,
+          PrefetchHooks Function()
+        > {
+  $$InvestmentTradesTableTableManager(
+    _$AppDatabase db,
+    $InvestmentTradesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InvestmentTradesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InvestmentTradesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$InvestmentTradesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> isin = const Value.absent(),
+                Value<String> date = const Value.absent(),
+                Value<int> quantityMicro = const Value.absent(),
+                Value<int> priceMicro = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<int> totalCents = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentTradesCompanion(
+                id: id,
+                isin: isin,
+                date: date,
+                quantityMicro: quantityMicro,
+                priceMicro: priceMicro,
+                currency: currency,
+                totalCents: totalCents,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String isin,
+                required String date,
+                required int quantityMicro,
+                required int priceMicro,
+                required String currency,
+                required int totalCents,
+                required int updatedAt,
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentTradesCompanion.insert(
+                id: id,
+                isin: isin,
+                date: date,
+                quantityMicro: quantityMicro,
+                priceMicro: priceMicro,
+                currency: currency,
+                totalCents: totalCents,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$InvestmentTradesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $InvestmentTradesTable,
+      TradeRow,
+      $$InvestmentTradesTableFilterComposer,
+      $$InvestmentTradesTableOrderingComposer,
+      $$InvestmentTradesTableAnnotationComposer,
+      $$InvestmentTradesTableCreateCompanionBuilder,
+      $$InvestmentTradesTableUpdateCompanionBuilder,
+      (
+        TradeRow,
+        BaseReferences<_$AppDatabase, $InvestmentTradesTable, TradeRow>,
+      ),
+      TradeRow,
+      PrefetchHooks Function()
+    >;
 typedef $$MetaTableCreateCompanionBuilder =
     MetaCompanion Function({
       required String key,
@@ -9097,5 +10789,9 @@ class $AppDatabaseManager {
       $$BudgetEntriesTableTableManager(_db, _db.budgetEntries);
   $$CategoryTargetsTableTableManager get categoryTargets =>
       $$CategoryTargetsTableTableManager(_db, _db.categoryTargets);
+  $$InvestmentSecuritiesTableTableManager get investmentSecurities =>
+      $$InvestmentSecuritiesTableTableManager(_db, _db.investmentSecurities);
+  $$InvestmentTradesTableTableManager get investmentTrades =>
+      $$InvestmentTradesTableTableManager(_db, _db.investmentTrades);
   $$MetaTableTableManager get meta => $$MetaTableTableManager(_db, _db.meta);
 }

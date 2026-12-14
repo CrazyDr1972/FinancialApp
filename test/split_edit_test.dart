@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
 import 'package:financial_app/main.dart';
+import 'package:financial_app/models/portfolio.dart';
 import 'package:financial_app/models/scheduled_transaction.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter/material.dart';
@@ -698,6 +699,64 @@ void main() {
       () => FinanceRepository(db).loadTargets(),
     );
     expect(targets!['Καθημερινά: Τρόφιμα']!.amountCents, 30000);
+  });
+
+  desktopTest('the investments page shows holdings and their value', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final repository = FinanceRepository(db);
+      await repository.addInvestments(
+        [
+          Trade(
+            id: 't1',
+            isin: 'XX0000000001',
+            date: DateTime(2026, 1, 5),
+            quantityMicro: 4 * microUnit,
+            priceMicro: 100 * microUnit,
+            currency: 'EUR',
+            totalCents: -40000,
+          ),
+        ],
+        [
+          const Security(
+            isin: 'XX0000000001',
+            name: 'Test Fund',
+            currency: 'EUR',
+            symbol: 'TST.DE',
+          ),
+        ],
+      );
+      await repository.savePrices(
+        'TST.DE',
+        PriceSeries(
+          currency: 'EUR',
+          points: [
+            (date: DateTime(2026, 1, 5), price: 100),
+            (date: DateTime(2026, 1, 6), price: 125),
+          ],
+        ),
+      );
+    });
+    await pumpDesktop(tester, [tx('ένα', outflowCents: 100)]);
+    await tester.tap(find.text('Επενδύσεις'));
+    for (var i = 0; i < 20 && find.text('Test Fund').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    Finder total(String label, String text) => find.descendant(
+      of: find.byKey(ValueKey('investment:$label')),
+      matching: find.textContaining(text),
+    );
+    expect(total('Αξία', '500,00'), findsOneWidget);
+    expect(total('Κέρδος', '+25,00%'), findsOneWidget);
+    await tester.tap(find.text('Test Fund'));
+    await tester.pumpAndSettle();
+    expect(find.text('Όλο το χαρτοφυλάκιο'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   desktopTest('hovering a budget category lists its transactions', (

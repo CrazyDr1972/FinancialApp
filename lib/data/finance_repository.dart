@@ -6,6 +6,8 @@ import '../models/ids.dart';
 import '../models/scheduled_transaction.dart';
 import '../models/split_groups.dart';
 import '../models/targets.dart';
+import '../models/portfolio.dart';
+import 'quotes.dart';
 import '../models/transaction.dart';
 import 'database.dart';
 
@@ -61,6 +63,8 @@ class FinanceRepository {
   Future<void> clearForServerCopy() => _db.transaction(() async {
     await _db.delete(_db.budgetEntries).go();
     await _db.delete(_db.categoryTargets).go();
+    await _db.delete(_db.investmentSecurities).go();
+    await _db.delete(_db.investmentTrades).go();
     await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
@@ -494,6 +498,111 @@ class FinanceRepository {
             dirty: const Value(true),
           ),
         );
+  }
+
+  /// The securities by ISIN.
+  Future<Map<String, Security>> loadSecurities() async {
+    final rows = await (_db.select(
+      _db.investmentSecurities,
+    )..where((t) => t.deleted.equals(false))).get();
+    return {
+      for (final row in rows)
+        row.isin: Security(
+          isin: row.isin,
+          name: row.name,
+          currency: row.currency,
+          symbol: row.symbol,
+        ),
+    };
+  }
+
+  InvestmentSecuritiesCompanion _securityRow(Security security, int now) =>
+      InvestmentSecuritiesCompanion.insert(
+        id: stableId('security\u0000${security.isin}'),
+        isin: security.isin,
+        name: security.name,
+        currency: security.currency,
+        symbol: security.symbol,
+        updatedAt: now,
+        deleted: const Value(false),
+        dirty: const Value(true),
+      );
+
+  Future<void> saveSecurity(Security security) => _db
+      .into(_db.investmentSecurities)
+      .insertOnConflictUpdate(_securityRow(security, _clock()));
+
+  /// The trades, newest first.
+  Future<List<Trade>> loadTrades() async {
+    final rows =
+        await (_db.select(_db.investmentTrades)
+              ..where((t) => t.deleted.equals(false))
+              ..orderBy([(t) => OrderingTerm.desc(t.date)]))
+            .get();
+    return [
+      for (final row in rows)
+        Trade(
+          id: row.id,
+          isin: row.isin,
+          date: DateTime.parse(row.date),
+          quantityMicro: row.quantityMicro,
+          priceMicro: row.priceMicro,
+          currency: row.currency,
+          totalCents: row.totalCents,
+        ),
+    ];
+  }
+
+  /// Adds what a broker's file holds; rows already here stay as they are.
+  Future<void> addInvestments(
+    List<Trade> trades,
+    List<Security> securities,
+  ) async {
+    final now = _clock();
+    await _db.batch((batch) {
+      batch.insertAll(_db.investmentSecurities, [
+        for (final security in securities) _securityRow(security, now),
+      ], mode: InsertMode.insertOrIgnore);
+      batch.insertAll(_db.investmentTrades, [
+        for (final trade in trades)
+          InvestmentTradesCompanion.insert(
+            id: trade.id,
+            isin: trade.isin,
+            date: trade.date.toIso8601String().substring(0, 10),
+            quantityMicro: trade.quantityMicro,
+            priceMicro: trade.priceMicro,
+            currency: trade.currency,
+            totalCents: trade.totalCents,
+            updatedAt: now,
+          ),
+      ], mode: InsertMode.insertOrIgnore);
+    });
+  }
+
+  static const _pricePrefix = 'prices:';
+  static const _pricesFetchedKey = 'prices-fetched';
+
+  /// The price histories last fetched on this device (not synced).
+  Future<({Map<String, PriceSeries> prices, DateTime? fetched})>
+  loadPrices() async {
+    final rows = await (_db.select(
+      _db.meta,
+    )..where((t) => t.key.like('$_pricePrefix%'))).get();
+    final fetched = await getMeta(_pricesFetchedKey);
+    return (
+      prices: {
+        for (final row in rows)
+          row.key.substring(_pricePrefix.length): decodeSeries(row.value),
+      },
+      fetched: fetched == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(int.parse(fetched)),
+    );
+  }
+
+  Future<void> savePrices(String symbol, PriceSeries series) async {
+    await _setMeta('$_pricePrefix$symbol', encodeSeries(series));
+    await _setMeta(_pricesFetchedKey, '${_clock()}');
   }
 
   /// Loads the live scheduled transactions, soonest first.

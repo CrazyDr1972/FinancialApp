@@ -110,9 +110,14 @@ Done and in daily use on all three devices:
   difference (card payment categories stay out of all three).
 - v1.9.3: category targets (monthly, yearly or once by a month) and
   Auto-Assign, in a panel on the right of the budget page. Needs
-  `category_targets` from `supabase/schema.sql` run once on Supabase (ask the
-  user whether they have). Targets are typed in the app: YNAB's export has
+  `category_targets` from `supabase/schema.sql` run once on Supabase (the user ran it on 2026-12-14). Targets are typed in the app: YNAB's export has
   none. Next: category management, budgeting on the phone.
+- v1.9.4: an investments page (desktop): the Degiro export is imported, with
+  live prices and charts. Needs `investment_securities` and
+  `investment_trades` from `supabase/schema.sql` run once on Supabase (ask the
+  user whether they have). Next, as proposed to the user: adding ETFs to
+  follow, the phone, dividends, updating the Degiro account's balance (only
+  after cutover, or an import would remove it).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

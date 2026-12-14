@@ -1,0 +1,861 @@
+part of '../main.dart';
+
+enum _Period {
+  month('1Μ', 1),
+  half('6Μ', 6),
+  year('1Ε', 12),
+  fiveYears('5Ε', 60),
+  all('Όλα', 0);
+
+  const _Period(this.label, this.months);
+
+  final String label;
+  final int months;
+
+  /// The first day shown, or null for everything.
+  DateTime? from(DateTime today) => months == 0
+      ? null
+      : DateTime(today.year, today.month - months, today.day);
+}
+
+/// How old cached prices may be before the page fetches them again.
+const _pricesGoStaleAfter = Duration(minutes: 15);
+
+/// The securities bought through Degiro and how they are doing.
+class _InvestmentsPage extends StatefulWidget {
+  const _InvestmentsPage({
+    required this.repository,
+    required this.revision,
+    required this.write,
+    required this.fetch,
+    required this.currency,
+    required this.tableMissing,
+  });
+
+  final FinanceRepository repository;
+
+  /// Changes when data arrives from another device.
+  final int revision;
+
+  /// Queues a database write, which then syncs.
+  final void Function(Future<void> Function() write) write;
+  final QuoteFetch fetch;
+  final NumberFormat currency;
+  final bool tableMissing;
+
+  @override
+  State<_InvestmentsPage> createState() => _InvestmentsPageState();
+}
+
+class _InvestmentsPageState extends State<_InvestmentsPage> {
+  List<Trade> _trades = const [];
+  Map<String, Security> _securities = const {};
+
+  /// By ticker, exchange rates included.
+  Map<String, PriceSeries> _prices = const {};
+  DateTime? _fetched;
+  bool _loading = true;
+  bool _fetching = false;
+  String? _error;
+  _Period _period = _Period.year;
+
+  /// The ISIN the chart is about, or null for the whole portfolio.
+  String? _selected;
+
+  late final _client = QuoteClient(widget.fetch);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_InvestmentsPage old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision) _load(fetch: false);
+  }
+
+  Future<void> _load({bool fetch = true}) async {
+    final repository = widget.repository;
+    final trades = await repository.loadTrades();
+    final securities = await repository.loadSecurities();
+    final cache = await repository.loadPrices();
+    if (!mounted) return;
+    setState(() {
+      _trades = trades;
+      _securities = securities;
+      _prices = cache.prices;
+      _fetched = cache.fetched;
+      _loading = false;
+    });
+    final stale =
+        _fetched == null ||
+        DateTime.now().difference(_fetched!) > _pricesGoStaleAfter;
+    if (fetch && stale) await _refresh();
+  }
+
+  /// Finds missing tickers and fetches every price history.
+  Future<void> _refresh() async {
+    if (_fetching || _trades.isEmpty) return;
+    setState(() {
+      _fetching = true;
+      _error = null;
+    });
+    final failed = <String>[];
+    final prices = {..._prices};
+    final repository = widget.repository;
+    Future<void> get(String symbol, String name) async {
+      try {
+        final series = await _client.series(symbol);
+        if (series == null) throw const FormatException('no prices');
+        prices[symbol] = series;
+        await repository.savePrices(symbol, series);
+      } catch (_) {
+        failed.add(name);
+      }
+    }
+
+    for (var security in _securities.values.toList()) {
+      if (security.symbol.isEmpty) {
+        final latest = _trades.firstWhere((t) => t.isin == security.isin);
+        try {
+          final symbol = await _client.findSymbol(security, latest);
+          if (symbol.isNotEmpty) {
+            security = security.withSymbol(symbol);
+            _storeSecurity(security);
+          }
+        } catch (_) {}
+      }
+      if (security.symbol.isEmpty) {
+        failed.add(security.name);
+      } else {
+        await get(security.symbol, security.name);
+      }
+    }
+    final rates = {
+      for (final security in _securities.values)
+        ?fxSymbol(prices[security.symbol]?.currency ?? security.currency),
+    };
+    for (final symbol in rates) {
+      await get(symbol, symbol);
+    }
+    if (!mounted) return;
+    setState(() {
+      _prices = prices;
+      _fetched = DateTime.now();
+      _fetching = false;
+      _error = failed.isEmpty ? null : 'Χωρίς νέα τιμή: ${failed.join(', ')}';
+    });
+  }
+
+  void _storeSecurity(Security security) {
+    if (mounted) {
+      setState(() => _securities = {..._securities, security.isin: security});
+    }
+    widget.write(() => widget.repository.saveSecurity(security));
+  }
+
+  Future<void> _import() async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+    );
+    if (file == null || !mounted) return;
+    final DegiroImport imported;
+    try {
+      imported = parseDegiroTransactions(
+        utf8.decode(await file.readAsBytes(), allowMalformed: true),
+      );
+    } on FormatException {
+      say('Το αρχείο δεν είναι το Transactions.csv της Degiro.');
+      return;
+    }
+    final known = {for (final trade in _trades) trade.id};
+    final added = [
+      for (final trade in imported.trades)
+        if (!known.contains(trade.id)) trade,
+    ];
+    final securities = [
+      for (final security in imported.securities)
+        if (!_securities.containsKey(security.isin)) security,
+    ];
+    widget.write(() => widget.repository.addInvestments(added, securities));
+    if (!mounted) return;
+    setState(() {
+      _trades = [...added, ..._trades]
+        ..sort((a, b) => b.date.compareTo(a.date));
+      _securities = {
+        ..._securities,
+        for (final security in securities) security.isin: security,
+      };
+    });
+    say(
+      added.isEmpty
+          ? 'Δεν υπάρχουν νέες συναλλαγές στο αρχείο.'
+          : 'Προστέθηκαν ${added.length} συναλλαγές.',
+    );
+    await _refresh();
+  }
+
+  Future<void> _editSymbol(Security security) async {
+    var text = security.symbol;
+    final symbol = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(security.name),
+        content: SizedBox(
+          width: 380,
+          child: TextFormField(
+            initialValue: text,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: 'Σύμβολο στο Yahoo Finance',
+              helperText:
+                  'ISIN ${security.isin} · αγορά σε '
+                  '${security.currency}. Κενό: αυτόματη αναζήτηση.',
+              helperMaxLines: 2,
+            ),
+            onChanged: (value) => text = value,
+            onFieldSubmitted: (value) => Navigator.pop(context, value),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Άκυρο'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, text),
+            child: const Text('Αποθήκευση'),
+          ),
+        ],
+      ),
+    );
+    if (symbol == null || !mounted) return;
+    _storeSecurity(security.withSymbol(symbol.trim().toUpperCase()));
+    await _refresh();
+  }
+
+  String _money(double euro) => widget.currency.format(euro);
+
+  String _signed(double euro) => '${euro > 0 ? '+' : ''}${_money(euro)}';
+
+  static String _percent(double ratio) =>
+      '${ratio > 0 ? '+' : ''}'
+      '${NumberFormat('0.00', 'el_GR').format(ratio * 100)}%';
+
+  static Color? _tone(double value) => value.abs() < 0.005
+      ? null
+      : value > 0
+      ? const Color(0xFF1B7F3B)
+      : const Color(0xFFC0392B);
+
+  static final _quantity = NumberFormat('#,##0.####', 'el_GR');
+  static final _price = NumberFormat('#,##0.00', 'el_GR');
+
+  PriceSeries? _seriesOf(Security security) => _prices[security.symbol];
+
+  @override
+  Widget build(BuildContext context) {
+    final holdings = holdingsOf(_trades);
+    final held = [
+      for (final security in _securities.values)
+        if ((holdings[security.isin]?.quantity ?? 0) > 0) security,
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _PageTitle(
+          title: 'Επενδύσεις',
+          subtitle: 'Τα ETF σου και πώς κινούνται.',
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              onPressed: _import,
+              icon: const Icon(Icons.upload_file, size: 18),
+              label: const Text('Εισαγωγή Degiro (CSV)'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _fetching || _trades.isEmpty ? null : _refresh,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(_fetching ? 'Λήψη τιμών…' : 'Ανανέωση τιμών'),
+            ),
+            if (_fetched != null)
+              Text(
+                'Τιμές: ${DateFormat('dd/MM HH:mm').format(_fetched!)}',
+                style: TextStyle(color: Colors.blueGrey.shade600),
+              ),
+          ],
+        ),
+        if (widget.tableMissing)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Οι επενδύσεις δεν συγχρονίζονται ακόμα: τρέξτε το '
+              'supabase/schema.sql στο Supabase.',
+              style: TextStyle(color: Color(0xFFB45309)),
+            ),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _error!,
+              style: const TextStyle(color: Color(0xFFB45309)),
+            ),
+          ),
+        const SizedBox(height: 16),
+        if (_loading)
+          const Center(child: CircularProgressIndicator())
+        else if (_trades.isEmpty)
+          const Text(
+            'Στην Degiro: Συναλλαγές → Εξαγωγή → CSV, με όλο το διάστημα. '
+            'Μετά «Εισαγωγή Degiro (CSV)».',
+          )
+        else ...[
+          _totals(held, holdings),
+          const SizedBox(height: 16),
+          _chartCard(),
+          const SizedBox(height: 16),
+          _table(held, holdings),
+        ],
+      ],
+    );
+  }
+
+  Widget _totals(List<Security> held, Map<String, Holding> holdings) {
+    var value = 0.0;
+    var cost = 0.0;
+    var day = 0.0;
+    var unpriced = 0;
+    for (final security in held) {
+      final holding = holdings[security.isin]!;
+      final series = _seriesOf(security);
+      final now = series?.last == null
+          ? null
+          : inEuro(series!.last!, series.currency, _prices);
+      if (now == null) {
+        unpriced++;
+        continue;
+      }
+      value += now * holding.quantity;
+      cost += holding.costCents / 100;
+      final before = series!.previous;
+      final then = before == null
+          ? null
+          : inEuro(
+              before,
+              series.currency,
+              _prices,
+              series.points[series.points.length - 2].date,
+            );
+      if (then != null) day += (now - then) * holding.quantity;
+    }
+    final gain = value - cost;
+    Widget total(String label, String text, {Color? color}) => Card(
+      key: ValueKey('investment:$label'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(color: Colors.blueGrey.shade600)),
+            const SizedBox(height: 4),
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            total('Αξία', _money(value)),
+            total('Κόστος αγορών', _money(cost)),
+            total(
+              'Κέρδος',
+              '${_signed(gain)}'
+                  '${cost > 0 ? '  (${_percent(gain / cost)})' : ''}',
+              color: _tone(gain),
+            ),
+            total('Τελευταία ημέρα', _signed(day), color: _tone(day)),
+          ],
+        ),
+        if (unpriced > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Στα σύνολα λείπουν $unpriced χωρίς τιμή.',
+              style: const TextStyle(color: Color(0xFFB45309)),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _chartCard() {
+    final security = _securities[_selected];
+    final from = _period.from(DateTime.now());
+    bool shown(DateTime date) => from == null || !date.isBefore(from);
+    final List<_ChartLine> lines;
+    if (security == null) {
+      final history = portfolioHistory(_trades, {
+        for (final item in _securities.values) item.isin: ?_seriesOf(item),
+      }, _prices).where((p) => shown(p.date)).toList();
+      lines = [
+        _ChartLine('Αξία', const Color(0xFF00696D), [
+          for (final p in history) (date: p.date, price: p.value),
+        ]),
+        _ChartLine('Κόστος αγορών', const Color(0xFF9AA5B1), [
+          for (final p in history) (date: p.date, price: p.invested),
+        ]),
+      ];
+    } else {
+      final series = _seriesOf(security);
+      lines = [
+        _ChartLine(
+          'Τιμή (${series?.currency ?? ''})',
+          const Color(0xFF00696D),
+          [
+            for (final p in series?.points ?? const <PricePoint>[])
+              if (shown(p.date)) p,
+          ],
+        ),
+      ];
+    }
+    final average = security == null
+        ? null
+        : holdingsOf(_trades)[security.isin]?.averagePrice;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        security?.name ?? 'Χαρτοφυλάκιο',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (security != null)
+                      TextButton(
+                        onPressed: () => setState(() => _selected = null),
+                        child: const Text('Όλο το χαρτοφυλάκιο'),
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final period in _Period.values)
+                      ChoiceChip(
+                        label: Text(period.label),
+                        selected: _period == period,
+                        onSelected: (_) => setState(() => _period = period),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 280,
+              child: _LineChart(
+                lines: lines,
+                // The average price paid, for comparison.
+                level: average == null || average == 0 ? null : average,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _table(List<Security> held, Map<String, Holding> holdings) {
+    final from = _period.from(DateTime.now());
+    const header = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+      color: Color(0xFF52606D),
+    );
+    Widget cell(String text, {Color? color, TextStyle? style}) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      child: Text(
+        text,
+        textAlign: TextAlign.right,
+        style: style ?? TextStyle(color: color),
+      ),
+    );
+    final rows = <TableRow>[
+      TableRow(
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Text('ETF', style: header),
+          ),
+          for (final title in [
+            'Τεμάχια',
+            'Μέση αγορά',
+            'Τιμή',
+            'Ημέρα',
+            'Περίοδος ${_period.label}',
+            'Αξία',
+            'Κέρδος',
+          ])
+            cell(title, style: header),
+        ],
+      ),
+    ];
+    for (final security in held) {
+      final holding = holdings[security.isin]!;
+      final series = _seriesOf(security);
+      final last = series?.last;
+      final euro = last == null
+          ? null
+          : inEuro(last, series!.currency, _prices);
+      final value = euro == null ? null : euro * holding.quantity;
+      final gain = value == null ? null : value - holding.costCents / 100;
+      final previous = series?.previous;
+      final day = last == null || previous == null || previous == 0
+          ? null
+          : last / previous - 1;
+      // Against the close at the start of the period, or the first one.
+      final start = series == null || series.points.isEmpty
+          ? null
+          : from == null
+          ? series.points.first.price
+          : series.at(from) ?? series.points.first.price;
+      final change = last == null || start == null || start == 0
+          ? null
+          : last / start - 1;
+      rows.add(
+        TableRow(
+          decoration: BoxDecoration(
+            color: _selected == security.isin ? const Color(0xFFE5ECFB) : null,
+            border: const Border(top: BorderSide(color: Color(0xFFE1E8EF))),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => setState(() => _selected = security.isin),
+                    child: Text(
+                      security.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _editSymbol(security),
+                    child: Text(
+                      security.symbol.isEmpty
+                          ? 'Ορίστε σύμβολο τιμών'
+                          : '${security.symbol} · ${security.isin}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: security.symbol.isEmpty
+                            ? const Color(0xFFB45309)
+                            : Colors.blueGrey.shade500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            cell(_quantity.format(holding.quantity)),
+            cell('${_price.format(holding.averagePrice)} ${security.currency}'),
+            cell(
+              last == null ? '—' : '${_price.format(last)} ${series!.currency}',
+            ),
+            cell(day == null ? '—' : _percent(day), color: _tone(day ?? 0)),
+            cell(
+              change == null ? '—' : _percent(change),
+              color: _tone(change ?? 0),
+            ),
+            cell(value == null ? '—' : _money(value)),
+            cell(
+              gain == null
+                  ? '—'
+                  : '${_signed(gain)}'
+                        '${holding.costCents > 0 ? '\n${_percent(gain / (holding.costCents / 100))}' : ''}',
+              color: _tone(gain ?? 0),
+            ),
+          ],
+        ),
+      );
+    }
+    final table = Table(
+      columnWidths: const {0: FlexColumnWidth(2.4)},
+      defaultColumnWidth: const FlexColumnWidth(),
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: rows,
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth >= 860
+              ? table
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: 860, child: table),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChartLine {
+  const _ChartLine(this.name, this.color, this.points);
+
+  final String name;
+  final Color color;
+  final List<PricePoint> points;
+}
+
+/// Lines over time, with the values of the day under the mouse. The lines
+/// share their dates.
+class _LineChart extends StatefulWidget {
+  const _LineChart({required this.lines, this.level});
+
+  final List<_ChartLine> lines;
+
+  /// A value marked with a dashed line.
+  final double? level;
+
+  @override
+  State<_LineChart> createState() => _LineChartState();
+}
+
+class _LineChartState extends State<_LineChart> {
+  double? _pointer;
+
+  static const _axisWidth = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final points = widget.lines.first.points;
+    if (points.length < 2) {
+      return const Center(child: Text('Δεν υπάρχουν ακόμα τιμές.'));
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final plot = constraints.maxWidth - _axisWidth;
+        final first = points.first.date;
+        final span = points.last.date.difference(first).inHours;
+        int? hovered;
+        if (_pointer != null) {
+          final at = ((_pointer! - _axisWidth) / plot).clamp(0.0, 1.0) * span;
+          var best = double.infinity;
+          for (var i = 0; i < points.length; i++) {
+            final distance = (points[i].date.difference(first).inHours - at)
+                .abs();
+            if (distance < best) {
+              best = distance;
+              hovered = i;
+            }
+          }
+        }
+        final shown = hovered ?? points.length - 1;
+        final number = NumberFormat('#,##0.00', 'el_GR');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 16,
+              children: [
+                Text(
+                  DateFormat('dd/MM/yyyy').format(points[shown].date),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                for (final line in widget.lines)
+                  if (shown < line.points.length)
+                    Text(
+                      '${line.name}: ${number.format(line.points[shown].price)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: line.color,
+                      ),
+                    ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: MouseRegion(
+                onHover: (event) =>
+                    setState(() => _pointer = event.localPosition.dx),
+                onExit: (_) => setState(() => _pointer = null),
+                child: CustomPaint(
+                  painter: _LinePainter(
+                    lines: widget.lines,
+                    level: widget.level,
+                    hovered: hovered,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _LinePainter extends CustomPainter {
+  const _LinePainter({
+    required this.lines,
+    required this.level,
+    required this.hovered,
+  });
+
+  final List<_ChartLine> lines;
+  final double? level;
+  final int? hovered;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = _LineChartState._axisWidth;
+    const bottom = 18.0;
+    final height = size.height - bottom;
+    final values = [
+      for (final line in lines)
+        for (final p in line.points) p.price,
+      ?level,
+    ];
+    var low = values.reduce(math.min);
+    var high = values.reduce(math.max);
+    final margin = high == low ? 1.0 : (high - low) * 0.08;
+    low -= margin;
+    high += margin;
+    final points = lines.first.points;
+    final first = points.first.date;
+    final span = math.max(1, points.last.date.difference(first).inHours);
+    double x(DateTime date) =>
+        left + (size.width - left) * date.difference(first).inHours / span;
+    double y(double value) => height - height * (value - low) / (high - low);
+
+    void write(String text, Offset at, {bool fromRight = false}) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: const TextStyle(fontSize: 11, color: Color(0xFF7B8794)),
+        ),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, fromRight ? at.translate(-painter.width, 0) : at);
+    }
+
+    final grid = Paint()..color = const Color(0xFFE9EEF3);
+    final whole = NumberFormat(high - low < 20 ? '#,##0.00' : '#,##0', 'el_GR');
+    for (var i = 0; i <= 4; i++) {
+      final value = low + (high - low) * i / 4;
+      canvas.drawLine(
+        Offset(left, y(value)),
+        Offset(size.width, y(value)),
+        grid,
+      );
+      write(
+        whole.format(value),
+        Offset(left - 8, y(value) - 7),
+        fromRight: true,
+      );
+    }
+    final date = DateFormat(span > 24 * 200 ? 'MM/yyyy' : 'dd/MM', 'el_GR');
+    write(date.format(first), Offset(left, height + 4));
+    write(
+      date.format(points.last.date),
+      Offset(size.width, height + 4),
+      fromRight: true,
+    );
+
+    if (level != null) {
+      final dash = Paint()
+        ..color = const Color(0xFFB45309)
+        ..strokeWidth = 1;
+      for (var at = left; at < size.width; at += 8) {
+        canvas.drawLine(
+          Offset(at, y(level!)),
+          Offset(math.min(at + 4, size.width), y(level!)),
+          dash,
+        );
+      }
+    }
+    for (final line in lines) {
+      final path = Path();
+      for (var i = 0; i < line.points.length; i++) {
+        final p = line.points[i];
+        if (i == 0) {
+          path.moveTo(x(p.date), y(p.price));
+        } else {
+          path.lineTo(x(p.date), y(p.price));
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = line.color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+    }
+    final at = hovered;
+    if (at != null && at < points.length) {
+      canvas.drawLine(
+        Offset(x(points[at].date), 0),
+        Offset(x(points[at].date), height),
+        Paint()..color = const Color(0xFF9AA5B1),
+      );
+      for (final line in lines) {
+        if (at < line.points.length) {
+          canvas.drawCircle(
+            Offset(x(line.points[at].date), y(line.points[at].price)),
+            3.5,
+            Paint()..color = line.color,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) =>
+      old.lines != lines || old.level != level || old.hovered != hovered;
+}

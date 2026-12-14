@@ -19,8 +19,10 @@ import 'package:window_manager/window_manager.dart';
 import 'data/backup.dart';
 import 'data/bank_import.dart';
 import 'data/database.dart';
+import 'data/degiro_import.dart';
 import 'data/finance_repository.dart';
 import 'data/kyz_import.dart';
+import 'data/quotes.dart';
 import 'data/supabase_sync.dart';
 import 'data/sync.dart';
 import 'data/updater.dart';
@@ -32,6 +34,7 @@ import 'models/installments.dart';
 import 'models/memo_total.dart';
 import 'models/money.dart';
 import 'models/net_worth_point.dart';
+import 'models/portfolio.dart';
 import 'models/reconciliation.dart';
 import 'models/scheduled_transaction.dart';
 import 'models/split_groups.dart';
@@ -48,6 +51,7 @@ part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
 part 'ui/installments.dart';
+part 'ui/investments.dart';
 part 'ui/mobile.dart';
 part 'ui/navigation.dart';
 part 'ui/new_category.dart';
@@ -59,7 +63,7 @@ part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 part 'ui/view_options.dart';
 
-const appVersion = 'v1.9.3';
+const appVersion = 'v1.9.4';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -106,7 +110,11 @@ class FinancialApp extends StatelessWidget {
     this.loadSeed = false,
     this.checkUpdates = false,
     this.kyzSource,
+    this.fetchQuotes = fetchOverHttp,
   });
+
+  /// Where prices come from; tests pass their own.
+  final QuoteFetch fetchQuotes;
 
   /// Opens the local database; tests pass an in-memory one.
   final AppDatabase Function() openDatabase;
@@ -164,6 +172,7 @@ class FinancialApp extends StatelessWidget {
         loadSeed: loadSeed,
         checkUpdates: checkUpdates,
         kyzSource: kyzSource,
+        fetchQuotes: fetchQuotes,
       ),
     );
   }

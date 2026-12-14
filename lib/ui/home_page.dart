@@ -7,7 +7,10 @@ class FinanceHomePage extends StatefulWidget {
     this.loadSeed = false,
     this.checkUpdates = false,
     this.kyzSource,
+    this.fetchQuotes = fetchOverHttp,
   });
+
+  final QuoteFetch fetchQuotes;
 
   /// Opens the local database (an in-memory one in tests).
   final AppDatabase Function() openDatabase;
@@ -3477,7 +3480,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       bottomNavigationBar: wide
           ? null
           : NavigationBar(
-              selectedIndex: _section,
+              // The phone's bar has no investments yet.
+              selectedIndex: _section > 4 ? 0 : _section,
               onDestinationSelected: _selectSection,
               destinations: [
                 const NavigationDestination(
@@ -3654,6 +3658,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   child: switch (_section) {
                     0 => _buildDashboard(),
                     3 => _buildScheduled(),
+                    5 => _buildInvestments(),
                     _ => _buildReports(),
                   },
                 ),
@@ -4575,6 +4580,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (repository != null) {
       _enqueueWrite(() => repository.saveAssigned(month, amounts));
     }
+  }
+
+  Widget _buildInvestments() {
+    final repository = _repository;
+    if (repository == null) return _EmptyState(onImport: _importRegister);
+    return _InvestmentsPage(
+      repository: repository,
+      revision: _budgetRevision,
+      write: (write) => _enqueueWrite(write),
+      fetch: widget.fetchQuotes,
+      currency: _currency,
+      tableMissing: _syncService?.investmentTablesMissing ?? false,
+    );
   }
 
   /// Sets or removes (null) the target of a category.

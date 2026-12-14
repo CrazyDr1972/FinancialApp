@@ -118,6 +118,9 @@ class SyncService extends ChangeNotifier {
   /// The server still lacks one of the budget's tables.
   bool budgetTableMissing = false;
 
+  /// The same for the investments'.
+  bool investmentTablesMissing = false;
+
   String? get email => _client?.auth.currentUser?.email;
   bool get enabled => _client != null;
 
@@ -221,7 +224,12 @@ class SyncService extends ChangeNotifier {
       }
       final engine = SyncEngine(_db, SupabaseRemote(client));
       final result = await engine.sync();
-      budgetTableMissing = engine.missingTables.isNotEmpty;
+      budgetTableMissing = engine.missingTables.any(
+        (table) => !table.startsWith('investment_'),
+      );
+      investmentTablesMissing = engine.missingTables.any(
+        (table) => table.startsWith('investment_'),
+      );
       state = SyncState.idle;
       error = null;
       lastSync = DateTime.now();

@@ -170,6 +170,42 @@ class CategoryTargets extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A security bought through a broker (see `Security`), one row per ISIN.
+@DataClassName('SecurityRow')
+class InvestmentSecurities extends Table {
+  TextColumn get id => text()();
+  TextColumn get isin => text()();
+  TextColumn get name => text()();
+  TextColumn get currency => text()();
+  TextColumn get symbol => text()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// A purchase or sale of a security (see `Trade`).
+@DataClassName('TradeRow')
+class InvestmentTrades extends Table {
+  TextColumn get id => text()();
+  TextColumn get isin => text()();
+
+  /// `yyyy-MM-dd`.
+  TextColumn get date => text()();
+  IntColumn get quantityMicro => integer()();
+  IntColumn get priceMicro => integer()();
+  TextColumn get currency => text()();
+  IntColumn get totalCents => integer()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local key/value settings that are not synced (e.g. import timestamps).
 @DataClassName('MetaRow')
 class Meta extends Table {
@@ -191,6 +227,8 @@ class Meta extends Table {
     ScheduledTransactions,
     BudgetEntries,
     CategoryTargets,
+    InvestmentSecurities,
+    InvestmentTrades,
     Meta,
   ],
 )
@@ -209,7 +247,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -239,6 +277,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.createTable(categoryTargets);
+      }
+      if (from < 8) {
+        await m.createTable(investmentSecurities);
+        await m.createTable(investmentTrades);
       }
     },
     beforeOpen: (details) async {

@@ -67,6 +67,18 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   `category_targets` (optional in sync, like `budget_entries`). Covering a
   card purchase funds the payment category, so Underfunded recomputes the
   budget before covering the cards. Changes to many categories are confirmed.
+- Investments (section 5, desktop sidebar; `lib/ui/investments.dart`):
+  trades come from Degiro's `Transactions.csv`
+  (`lib/data/degiro_import.dart`, read by column position; ids from the row
+  content, so importing again only adds). `lib/models/portfolio.dart`:
+  average-cost holdings and the value history in euros. `lib/data/quotes.dart`:
+  daily prices from Yahoo Finance's chart service (unofficial) and the ticker
+  from the ISIN via OpenFIGI, accepted only if its currency and price match
+  the latest trade; the user can type another. Price histories are cached in
+  meta, per device. Tables `investment_securities`, `investment_trades`
+  (optional in sync). A YNAB import never touches them. Split-adjusted
+  prices with unadjusted quantities would be wrong (not handled). Holdings are
+  personal data: never put them in tests or docs.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank

@@ -1,0 +1,187 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:financial_app/data/database.dart';
+import 'package:financial_app/data/degiro_import.dart';
+import 'package:financial_app/data/finance_repository.dart';
+import 'package:financial_app/data/quotes.dart';
+import 'package:financial_app/models/portfolio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Synthetic data only: these securities do not exist.
+const header =
+    'Ημέρα,Ώρα,Προϊόν,Κωδικός ISIN,Χρηματιστήριο αναφοράς,Τόπος,Τεμάχια,'
+    'Τιμή,,Τοπική αξία,,Αξία  EUR,Ισοτιμία,Autofx,Τέλη,Σύνολο  EUR,Κωδικός';
+
+String line(
+  String date,
+  String quantity,
+  String price,
+  String total, {
+  String isin = 'XX0000000001',
+  String currency = 'EUR',
+}) =>
+    '$date,09:00,"TEST FUND, ACC",$isin,XXX,XXX,$quantity,"$price",$currency,'
+    '"0,00",$currency,"0,00","0,0000","0,00","-1,00","$total",order';
+
+final csv = [
+  header,
+  line('02-03-2026', '-1', '130,0000', '129,00'),
+  line('02-02-2026', '2', '110,0000', '-221,00'),
+  line('05-01-2026', '2', '100,0000', '-201,00'),
+  line('05-01-2026', '2', '100,0000', '-201,00'),
+].join('\r\n');
+
+String chart(String currency, Map<DateTime, double> closes) => jsonEncode({
+  'chart': {
+    'result': [
+      {
+        'meta': {'currency': currency, 'gmtoffset': 3600},
+        'timestamp': [
+          for (final day in closes.keys)
+            DateTime.utc(
+                  day.year,
+                  day.month,
+                  day.day,
+                  8,
+                ).millisecondsSinceEpoch ~/
+                1000,
+        ],
+        'indicators': {
+          'quote': [
+            {'close': closes.values.toList()},
+          ],
+        },
+      },
+    ],
+  },
+});
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  test('reads a Degiro export, keeping equal fills apart', () {
+    final result = parseDegiroTransactions('\uFEFF$csv\r\n');
+    expect(result.trades, hasLength(4));
+    expect(result.trades.map((t) => t.id).toSet(), hasLength(4));
+    expect(result.trades[1].totalCents, -22100);
+    expect(result.trades[1].priceMicro, 110 * microUnit);
+    expect(result.trades[1].date, DateTime(2026, 2, 2));
+    expect(result.securities.single.name, 'TEST FUND, ACC');
+    // The same file gives the same ids.
+    expect(
+      parseDegiroTransactions(csv).trades.map((t) => t.id),
+      result.trades.map((t) => t.id),
+    );
+    expect(() => parseDegiroTransactions('a,b\n1,2'), throwsFormatException);
+  });
+
+  test('holdings keep their average cost through a sale', () {
+    final holding = holdingsOf(
+      parseDegiroTransactions(csv).trades,
+    )['XX0000000001']!;
+    expect(holding.quantity, 5);
+    expect(holding.averagePrice, closeTo(103.333, 0.001));
+    expect(holding.costCents, closeTo(62300 * 5 / 6, 0.001));
+  });
+
+  test('the history converts to euros with the day\'s rate', () {
+    final trade = Trade(
+      id: 't',
+      isin: 'X',
+      date: DateTime(2026, 1, 5),
+      quantityMicro: 2 * microUnit,
+      priceMicro: 100 * microUnit,
+      currency: 'USD',
+      totalCents: -16000,
+    );
+    final history = portfolioHistory(
+      [trade],
+      {
+        'X': PriceSeries(
+          currency: 'USD',
+          points: [
+            (date: DateTime(2026, 1, 5), price: 100),
+            (date: DateTime(2026, 1, 6), price: 150),
+          ],
+        ),
+      },
+      {
+        'EURUSD=X': PriceSeries(
+          currency: 'USD',
+          points: [
+            (date: DateTime(2026, 1, 1), price: 1.25),
+            (date: DateTime(2026, 1, 6), price: 1.5),
+          ],
+        ),
+      },
+    );
+    expect(history.map((p) => p.value), [160, 200]);
+    expect(history.map((p) => p.invested), [160, 160]);
+    expect(
+      inEuro(500, 'GBp', {
+        'EURGBP=X': PriceSeries(
+          currency: 'GBP',
+          points: [(date: DateTime(2026), price: 0.8)],
+        ),
+      }),
+      6.25,
+    );
+  });
+
+  test('finds the ticker whose price matches what was paid', () async {
+    final day = DateTime(2026, 1, 5);
+    final asked = <String>[];
+    final client = QuoteClient((uri, {body}) async {
+      if (body != null) {
+        return jsonEncode([
+          {
+            'data': [
+              {'ticker': 'TST', 'exchCode': 'LN'},
+              {'ticker': 'TST', 'exchCode': 'GY'},
+              {'ticker': 'TSTA', 'exchCode': 'NA'},
+              {'ticker': 'TST', 'exchCode': 'XX'},
+            ],
+          },
+        ]);
+      }
+      final symbol = uri.pathSegments.last;
+      asked.add(symbol);
+      // Another currency in London, another price in Germany.
+      return switch (symbol) {
+        'TSTA.AS' => chart('EUR', {day: 101}),
+        'TST.DE' => chart('EUR', {day: 40}),
+        _ => chart('USD', {day: 100}),
+      };
+    });
+    final trade = parseDegiroTransactions(csv).trades.last;
+    final symbol = await client.findSymbol(
+      const Security(isin: 'XX0000000001', name: 'Test', currency: 'EUR'),
+      trade,
+    );
+    expect(symbol, 'TSTA.AS');
+    expect(asked, ['TST.DE', 'TSTA.AS']);
+  });
+
+  test('investments are stored once and prices kept', () async {
+    final repository = FinanceRepository(AppDatabase(NativeDatabase.memory()));
+    addTearDown(repository.close);
+    final imported = parseDegiroTransactions(csv);
+    await repository.addInvestments(imported.trades, imported.securities);
+    await repository.saveSecurity(
+      imported.securities.single.withSymbol('TST.DE'),
+    );
+    // A second import changes nothing, the ticker included.
+    await repository.addInvestments(imported.trades, imported.securities);
+    expect(await repository.loadTrades(), hasLength(4));
+    final securities = await repository.loadSecurities();
+    expect(securities['XX0000000001']!.symbol, 'TST.DE');
+
+    final series = parseChart(chart('EUR', {DateTime(2026, 1, 5): 101.5}))!;
+    await repository.savePrices('TST.DE', series);
+    final cache = await repository.loadPrices();
+    expect(cache.fetched, isNotNull);
+    expect(cache.prices['TST.DE']!.points, series.points);
+  });
+}
