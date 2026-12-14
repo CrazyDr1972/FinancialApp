@@ -42,6 +42,7 @@ class _TransactionTable extends StatelessWidget {
     required this.onEditCancel,
     required this.highlightEditing,
     required this.availableCategories,
+    required this.onCreateCategory,
     required this.onEditSplitAmount,
     required this.onEditAddSplit,
     required this.collapsedSplits,
@@ -86,6 +87,7 @@ class _TransactionTable extends StatelessWidget {
   final VoidCallback onEditCancel;
   final bool highlightEditing;
   final List<String> availableCategories;
+  final _CreateCategory onCreateCategory;
   final List<String> availablePayees;
   final void Function(List<Transaction>, double) onEditSplitAmount;
   final VoidCallback onEditAddSplit;
@@ -267,6 +269,7 @@ class _TransactionTable extends StatelessWidget {
             onEditSave: onEditSave,
             onEditCancel: onEditCancel,
             availableCategories: availableCategories,
+            onCreateCategory: onCreateCategory,
             availablePayees: availablePayees,
             onEditSplitAmount: onEditSplitAmount,
             isNewTransaction: editingIsNew && isEditingRow,
@@ -334,6 +337,7 @@ class _TransactionTable extends StatelessWidget {
               onEditSave: onEditSave,
               onEditCancel: onEditCancel,
               availableCategories: availableCategories,
+              onCreateCategory: onCreateCategory,
               availablePayees: availablePayees,
               onEditSplitAmount: onEditSplitAmount,
               isNewTransaction: false,

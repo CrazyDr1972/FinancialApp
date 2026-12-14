@@ -552,6 +552,7 @@ class _MobileTransactionEditor extends StatefulWidget {
     required this.accounts,
     required this.payees,
     required this.categories,
+    required this.onCreateCategory,
     required this.image,
     required this.onPickImage,
     this.onRemoveImage,
@@ -564,6 +565,7 @@ class _MobileTransactionEditor extends StatefulWidget {
 
   /// `Group: Name` labels.
   final List<String> categories;
+  final _CreateCategory onCreateCategory;
   final Uint8List? image;
 
   /// Picks and stores an image for the transaction; returns its bytes.
@@ -583,6 +585,7 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
   late final TextEditingController _memo;
   late bool _outflow = widget.initial.inflowCents == 0;
   late Uint8List? _image = widget.image;
+  late final _categories = [...widget.categories];
   String? _amountError;
 
   bool get _isTransfer => _transferPayee.hasMatch(_draft.payee.trim());
@@ -635,23 +638,36 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
   }
 
   Future<void> _pickCategory() async {
-    final choice = await showModalBottomSheet<String>(
+    var choice = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) =>
-          _SearchablePicker(title: 'Κατηγορία', options: widget.categories),
+      builder: (context) => _SearchablePicker(
+        title: 'Κατηγορία',
+        options: _categories,
+        newLabel: _newCategoryLabel,
+      ),
     );
-    if (choice == null) return;
-    final separator = choice.indexOf(':');
+    if (choice == null || !mounted) return;
+    if (choice.startsWith(_newCategoryOption)) {
+      final label = await widget.onCreateCategory(
+        choice.substring(_newCategoryOption.length),
+        _draft.categoryGroup,
+      );
+      if (label == null || !mounted) return;
+      if (!_categories.contains(label)) _categories.add(label);
+      choice = label;
+    }
+    final picked = choice;
+    final separator = picked.indexOf(':');
     setState(() {
       _draft = _draft.copyWith(
         categoryGroup: separator < 0
             ? ''
-            : choice.substring(0, separator).trim(),
+            : picked.substring(0, separator).trim(),
         category: separator < 0
-            ? choice
-            : choice.substring(separator + 1).trim(),
+            ? picked
+            : picked.substring(separator + 1).trim(),
       );
     });
   }
@@ -886,9 +902,16 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
 
 /// Bottom sheet with a search box over a list of [options].
 class _SearchablePicker extends StatefulWidget {
-  const _SearchablePicker({required this.title, required this.options});
+  const _SearchablePicker({
+    required this.title,
+    required this.options,
+    this.newLabel,
+  });
   final String title;
   final List<String> options;
+
+  /// Adds a first entry that pops [_newCategoryOption] and what was typed.
+  final String? newLabel;
 
   @override
   State<_SearchablePicker> createState() => _SearchablePickerState();
@@ -922,6 +945,15 @@ class _SearchablePickerState extends State<_SearchablePicker> {
                 onChanged: (value) => setState(() => _query = value),
               ),
             ),
+            if (widget.newLabel != null)
+              ListTile(
+                leading: const Icon(Icons.add_circle),
+                title: Text(widget.newLabel!),
+                onTap: () => Navigator.pop(
+                  context,
+                  '$_newCategoryOption${_query.trim()}',
+                ),
+              ),
             Expanded(
               child: ListView.builder(
                 itemCount: options.length,

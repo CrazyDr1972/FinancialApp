@@ -28,6 +28,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   // the setter, which bumps [_dataRevision] so cached derived data
   // (balances, categories, filtered rows, ...) is recomputed only then.
   List<Transaction> _transactionsData = const [];
+
+  /// Categories stored in the database, some not on any transaction yet.
+  List<String> _storedCategories = const [];
   int _dataRevision = 0;
   List<ScheduledTransaction> _scheduled = const [];
   final Map<String, (List<Object?>, Object?)> _memoCache = {};
@@ -385,17 +388,48 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         account,
   ];
 
-  List<String> _computeCategories() =>
-      _transactions
-          .map(
-            (t) => t.categoryGroup.isEmpty
-                ? t.category
-                : '${t.categoryGroup}: ${t.category}',
-          )
-          .where((value) => value.trim().isNotEmpty)
-          .toSet()
-          .toList()
-        ..sort();
+  List<String> _computeCategories() => {
+    ..._storedCategories,
+    ..._transactions.map(
+      (t) => t.categoryGroup.isEmpty
+          ? t.category
+          : '${t.categoryGroup}: ${t.category}',
+    ),
+  }.where((value) => value.trim().isNotEmpty).toList()..sort();
+
+  /// See [_CreateCategory].
+  Future<String?> _createCategory(String name, String group) async {
+    final groups = {
+      for (final label in _categories)
+        if (label.contains(':')) label.substring(0, label.indexOf(':')).trim(),
+    }..remove('Inflow');
+    final label = await showDialog<String>(
+      context: context,
+      builder: (context) => _NewCategoryDialog(
+        groups: groups.isEmpty ? const ['Γενικά'] : (groups.toList()..sort()),
+        name: name,
+        group: group,
+      ),
+    );
+    if (label == null || !mounted) return null;
+    if (!_categories.contains(label)) {
+      setState(() {
+        _storedCategories = [..._storedCategories, label];
+        _dataRevision++;
+      });
+      final repository = _repository;
+      if (repository != null) {
+        final separator = label.indexOf(':');
+        _enqueueWrite(
+          () => repository.addCategory(
+            label.substring(0, separator),
+            label.substring(separator + 1).trim(),
+          ),
+        );
+      }
+    }
+    return label;
+  }
 
   List<String> _computePayees() =>
       _transactions
@@ -570,7 +604,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   Future<void> _chooseNewCategory() async {
     if (!_isCreatingTransaction || _editingDraft == null) return;
-    final choice = await showDialog<String>(
+    var choice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Επιλογή κατηγορίας'),
@@ -579,6 +613,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           height: 420,
           child: ListView(
             children: [
+              ListTile(
+                leading: const Icon(Icons.add_circle),
+                title: const Text(_newCategoryLabel),
+                onTap: () => Navigator.pop(dialogContext, _newCategoryOption),
+              ),
               ListTile(
                 leading: const Icon(Icons.add_circle_outline),
                 title: const Text('Inflow: Ready to Assign'),
@@ -608,6 +647,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       ),
     );
     if (!mounted || choice == null) return;
+    if (choice == _newCategoryOption) {
+      choice = await _createCategory('', _editingDraft!.categoryGroup);
+      if (!mounted || choice == null) return;
+    }
     if (choice == 'split') {
       _beginNewSplit();
       return;
@@ -882,6 +925,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       icon: Icons.category_outlined,
       enabled: eligible.isNotEmpty,
       children: [
+        _MenuEntry(
+          label: _newCategoryLabel,
+          icon: Icons.add_circle,
+          onSelect: () async {
+            final label = await _createCategory('', '');
+            if (label != null) _categorizeTransactions(eligible, label);
+          },
+        ),
+        const _MenuEntry.divider(),
         for (final group in groupNames)
           if (group.isEmpty)
             for (final item in groupedCategories[group]!) categoryEntry(item)
@@ -2622,9 +2674,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (stored.isNotEmpty) {
         final images = await repository.loadImages();
         final scheduled = await repository.loadScheduled();
+        final categories = await repository.loadCategories();
         if (!mounted) return;
         _repository = repository;
         setState(() {
+          _storedCategories = categories;
           _transactions = stored;
           _scheduled = List.unmodifiable(scheduled);
           for (final transaction in stored) {
@@ -3065,6 +3119,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final transactions = await repository.loadTransactions();
       final images = await repository.loadImages();
       final scheduled = await repository.loadScheduled();
+      final categories = await repository.loadCategories();
       if (!mounted) return;
       // A local change made meanwhile may be missing from what was read.
       if (revision != _dataRevision) continue;
@@ -3086,6 +3141,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         }
         // Not a local edit, so not through _mutateTransactions: these rows
         // are already in the database.
+        _storedCategories = categories;
         _transactions = transactions;
         _scheduled = List.unmodifiable(scheduled);
       });
@@ -3653,6 +3709,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           accounts: _activeAccounts(initial.account),
           payees: _payees,
           categories: _categories,
+          onCreateCategory: _createCategory,
           image: isNew ? null : _transactionImages[initial],
           onPickImage: isNew
               ? null
@@ -3944,6 +4001,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             onEditCancel: _cancelInlineEdit,
             highlightEditing: false,
             availableCategories: _categories,
+            onCreateCategory: _createCategory,
             availablePayees: _payees,
             onEditSplitAmount: _updateInlineSplitAmount,
             onEditAddSplit: _addInlineSplit,
@@ -3987,6 +4045,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           onEditCancel: _cancelInlineEdit,
           highlightEditing: false,
           availableCategories: _categories,
+          onCreateCategory: _createCategory,
           availablePayees: _payees,
           onEditSplitAmount: _updateInlineSplitAmount,
           onEditAddSplit: _addInlineSplit,
@@ -4221,6 +4280,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             onEditCancel: _cancelInlineEdit,
             highlightEditing: false,
             availableCategories: _categories,
+            onCreateCategory: _createCategory,
             availablePayees: _payees,
             onEditSplitAmount: _updateInlineSplitAmount,
             onEditAddSplit: _addInlineSplit,
@@ -4272,6 +4332,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           onEditCancel: _cancelInlineEdit,
           highlightEditing: false,
           availableCategories: _categories,
+          onCreateCategory: _createCategory,
           availablePayees: _payees,
           onEditSplitAmount: _updateInlineSplitAmount,
           onEditAddSplit: _addInlineSplit,

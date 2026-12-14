@@ -89,6 +89,8 @@ Done and in daily use on all three devices:
   visits) is installed as its v19.7.3; its source changes are not committed.
 - v1.7.7: on Windows the close button leaves the app running in the
   background; starting it again shows that window, and "Έξοδος" ends it.
+- v1.7.9: a category can be added while changing a transaction's category
+  (not yet in the bank import and scheduled editors).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -433,4 +433,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Save'), findsNothing);
   });
+
+  Future<List<String>> storedCategories(WidgetTester tester) async =>
+      (await tester.runAsync(() => FinanceRepository(db).loadCategories()))!;
+
+  desktopTest('a new category is added from the category field', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
+    await openRow(tester, 'καφές');
+
+    await tester.tap(field('Καθημερινά: Τρόφιμα'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Νέα κατηγορία'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Όνομα κατηγορίας'),
+      'Καφέδες',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect(field('Καθημερινά: Καφέδες'), findsOneWidget);
+    // Stored at once, before the row is saved.
+    await stored(tester);
+    expect(await storedCategories(tester), contains('Καθημερινά: Καφέδες'));
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = (await stored(tester)).single;
+    expect(saved.category, 'Καφέδες');
+    expect(saved.categoryGroup, 'Καθημερινά');
+  });
+
+  desktopTest('Enter on an unknown name offers to create it', (tester) async {
+    await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
+    await openRow(tester, 'καφές');
+
+    await tester.tap(field('Καθημερινά: Τρόφιμα'));
+    await tester.enterText(field('Καθημερινά: Τρόφιμα'), 'Γλυκά');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Όνομα κατηγορίας'), findsOneWidget);
+    expect(field('Γλυκά'), findsWidgets);
+
+    // Cancelling leaves the row open and unsaved.
+    await tester.tap(find.text('Άκυρο'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsOneWidget);
+    expect((await stored(tester)).single.category, 'Τρόφιμα');
+  });
 }

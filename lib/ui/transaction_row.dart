@@ -43,6 +43,7 @@ class _TransactionDisplayRow {
     required VoidCallback onEditCancel,
     required bool highlightEditing,
     required List<String> availableCategories,
+    required _CreateCategory onCreateCategory,
     required List<String> availablePayees,
     required void Function(List<Transaction>, double) onEditSplitAmount,
     required bool isNewTransaction,
@@ -141,6 +142,87 @@ class _TransactionDisplayRow {
     final category = transaction.categoryGroup.isEmpty
         ? transaction.category
         : '${transaction.categoryGroup}: ${transaction.category}';
+    void setCategory(String label) {
+      final separator = label.indexOf(':');
+      onEditChanged(
+        transaction.copyWith(
+          categoryGroup: separator < 0
+              ? ''
+              : label.substring(0, separator).trim(),
+          category: separator < 0
+              ? label
+              : label.substring(separator + 1).trim(),
+        ),
+      );
+    }
+
+    Widget categoryEditor() {
+      // What was typed, offered as the name of a new category.
+      var typed = category;
+      var adding = false;
+      TextEditingController? field;
+      return Autocomplete<String>(
+        initialValue: TextEditingValue(text: category),
+        displayStringForOption: (option) =>
+            option == _newCategoryOption ? typed : option,
+        optionsBuilder: (value) {
+          typed = value.text;
+          final query = typed.toLowerCase();
+          return [
+            ...availableCategories.where(
+              (item) => item.toLowerCase().contains(query),
+            ),
+            _newCategoryOption,
+          ];
+        },
+        onSelected: (value) async {
+          if (value != _newCategoryOption) {
+            setCategory(value);
+            return;
+          }
+          adding = true;
+          final label = await onCreateCategory(
+            availableCategories.contains(typed)
+                ? ''
+                : typed.substring(typed.indexOf(':') + 1).trim(),
+            transaction.categoryGroup,
+          );
+          if (label == null) return;
+          field?.text = label;
+          setCategory(label);
+        },
+        optionsViewBuilder: (context, onSelected, options) =>
+            _CategoryOptions(options: options.toList(), onSelected: onSelected),
+        fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+          field = controller;
+          return TextField(
+            controller: controller,
+            focusNode: focusNode,
+            onSubmitted: (_) {
+              // Enter picks the highlighted suggestion, then saves; not
+              // when it opened the new category dialog.
+              adding = false;
+              onFieldSubmitted();
+              if (!adding) onEditSave();
+            },
+            style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
+            onChanged: (value) =>
+                onEditChanged(transaction.copyWith(category: value)),
+            decoration: const InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              constraints: BoxConstraints(minHeight: 0, maxHeight: 28),
+              suffixIconConstraints: BoxConstraints.tightFor(
+                width: 24,
+                height: 24,
+              ),
+              suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+            ),
+          );
+        },
+      );
+    }
+
     return DataRow(
       color: MaterialStateProperty.resolveWith((states) {
         if (editing || highlightEditing) {
@@ -334,66 +416,7 @@ class _TransactionDisplayRow {
                     ),
                   )
                 : editing
-                ? Autocomplete<String>(
-                    initialValue: TextEditingValue(text: category),
-                    optionsBuilder: (value) {
-                      final query = value.text.toLowerCase();
-                      return availableCategories.where(
-                        (item) => item.toLowerCase().contains(query),
-                      );
-                    },
-                    onSelected: (value) {
-                      final separator = value.indexOf(':');
-                      onEditChanged(
-                        transaction.copyWith(
-                          categoryGroup: separator < 0
-                              ? ''
-                              : value.substring(0, separator).trim(),
-                          category: separator < 0
-                              ? value
-                              : value.substring(separator + 1).trim(),
-                        ),
-                      );
-                    },
-                    fieldViewBuilder:
-                        (
-                          context,
-                          controller,
-                          focusNode,
-                          onFieldSubmitted,
-                        ) => TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          onSubmitted: (_) {
-                            // Enter picks the highlighted suggestion, then saves.
-                            onFieldSubmitted();
-                            onEditSave();
-                          },
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF102A43),
-                          ),
-                          onChanged: (value) => onEditChanged(
-                            transaction.copyWith(category: value),
-                          ),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            constraints: BoxConstraints(
-                              minHeight: 0,
-                              maxHeight: 28,
-                            ),
-                            suffixIconConstraints: BoxConstraints.tightFor(
-                              width: 24,
-                              height: 24,
-                            ),
-                            suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
-                          ),
-                        ),
-                  )
+                ? categoryEditor()
                 : Row(
                     children: [
                       if (isSplit)

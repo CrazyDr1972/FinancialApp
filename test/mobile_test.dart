@@ -296,4 +296,26 @@ void main() {
     final entered = (await stored(tester)).where((t) => t.payee == 'Αγορά');
     expect(entered.map((t) => t.date), [today, today]);
   });
+
+  testWidgets('a new category is added from the phone picker', (tester) async {
+    await pumpPhone(tester, [tx('Φούρνος')]);
+    await tester.tap(find.text('Φούρνος'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Καθημερινά: Τρόφιμα'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Νέα κατηγορία'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Όνομα κατηγορίας'),
+      'Ψωμί',
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect(find.text('Καθημερινά: Ψωμί'), findsOneWidget);
+    await tester.tap(find.text('Αποθήκευση'));
+    await tester.pumpAndSettle();
+
+    expect((await stored(tester)).single.category, 'Ψωμί');
+  });
 }

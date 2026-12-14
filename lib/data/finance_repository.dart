@@ -586,43 +586,75 @@ class FinanceRepository {
         return id;
       });
     }
-    String? categoryId;
-    final group = categoryGroup;
-    final name = category;
-    if (group.isNotEmpty || name.isNotEmpty) {
-      categoryId = _categoryIds.putIfAbsent(_categoryKey(group, name), () {
-        String? groupId;
-        if (group.isNotEmpty) {
-          groupId = _groupIds.putIfAbsent(group, () {
-            final id = stableId('category-group\u0000$group');
-            batch.insert(
-              _db.categoryGroups,
-              CategoryGroupsCompanion.insert(
-                id: id,
-                name: group,
-                updatedAt: now,
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-            return id;
-          });
-        }
-        final id = stableId('category\u0000$group\u0000$name');
-        _categoryById[id] = (group: group, name: name);
-        batch.insert(
-          _db.categories,
-          CategoriesCompanion.insert(
-            id: id,
-            groupId: Value(groupId),
-            name: name,
-            updatedAt: now,
-          ),
-          mode: InsertMode.insertOrIgnore,
-        );
-        return id;
-      });
-    }
+    final categoryId = _resolveCategory(batch, now, categoryGroup, category);
     return (accountId: accountId, payeeId: payeeId, categoryId: categoryId);
+  }
+
+  /// The id of the category [name] in [group] (null when both are empty),
+  /// queueing it and its group when new.
+  String? _resolveCategory(Batch batch, int now, String group, String name) {
+    if (group.isEmpty && name.isEmpty) return null;
+    return _categoryIds.putIfAbsent(_categoryKey(group, name), () {
+      String? groupId;
+      if (group.isNotEmpty) {
+        groupId = _groupIds.putIfAbsent(group, () {
+          final id = stableId('category-group\u0000$group');
+          batch.insert(
+            _db.categoryGroups,
+            CategoryGroupsCompanion.insert(id: id, name: group, updatedAt: now),
+            mode: InsertMode.insertOrIgnore,
+          );
+          return id;
+        });
+      }
+      final id = stableId('category\u0000$group\u0000$name');
+      _categoryById[id] = (group: group, name: name);
+      batch.insert(
+        _db.categories,
+        CategoriesCompanion.insert(
+          id: id,
+          groupId: Value(groupId),
+          name: name,
+          updatedAt: now,
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+      return id;
+    });
+  }
+
+  /// Stores a category before any transaction uses it.
+  Future<void> addCategory(String group, String name) async {
+    if (!_entitiesLoaded) await _loadEntities();
+    final now = _clock();
+    try {
+      await _db.batch((batch) {
+        _resolveCategory(batch, now, group, name);
+      });
+    } catch (_) {
+      await _loadEntities();
+      rethrow;
+    }
+  }
+
+  /// `Group: Name` of the stored categories to offer: those never used and
+  /// those in use. One left only on deleted rows (e.g. renamed in YNAB) is
+  /// left out.
+  Future<List<String>> loadCategories() async {
+    final rows = await _db
+        .customSelect(
+          'SELECT g.name AS group_name, c.name AS name FROM categories c '
+          'JOIN category_groups g ON g.id = c.group_id '
+          'WHERE c.deleted = 0 AND g.deleted = 0 AND ('
+          'NOT EXISTS (SELECT 1 FROM transactions t WHERE t.category_id = c.id) '
+          'OR EXISTS (SELECT 1 FROM transactions t '
+          'WHERE t.category_id = c.id AND t.deleted = 0))',
+        )
+        .get();
+    return [
+      for (final row in rows)
+        '${row.read<String>('group_name')}: ${row.read<String>('name')}',
+    ];
   }
 
   /// Adds [transaction] (and any entity it names for the first time).
