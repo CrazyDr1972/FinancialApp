@@ -100,23 +100,21 @@ class _Navigation extends StatelessWidget {
                   onTap: onAllAccountsSelect,
                 ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: accountTypeOrder
-                          .where((type) => balances[type]?.isNotEmpty ?? false)
-                          .map(
-                            (type) => _NavAccountGroup(
-                              type: type,
-                              entries: balances[type]!,
-                              collapsed: collapsedGroups.contains(type),
-                              selectedAccount: selectedAccount,
-                              onAccountSelect: onAccountSelect,
-                              onToggle: (collapsed) =>
-                                  onToggleGroup(type, collapsed),
-                            ),
-                          )
-                          .toList(),
-                    ),
+                  child: _NavAccountList(
+                    children: accountTypeOrder
+                        .where((type) => balances[type]?.isNotEmpty ?? false)
+                        .map(
+                          (type) => _NavAccountGroup(
+                            type: type,
+                            entries: balances[type]!,
+                            collapsed: collapsedGroups.contains(type),
+                            selectedAccount: selectedAccount,
+                            onAccountSelect: onAccountSelect,
+                            onToggle: (collapsed) =>
+                                onToggleGroup(type, collapsed),
+                          ),
+                        )
+                        .toList(),
                   ),
                 ),
                 if (sync != null) ...[
@@ -153,6 +151,46 @@ class _Navigation extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The scrolling list of accounts, with a scrollbar that is always shown
+/// while there is more than fits.
+class _NavAccountList extends StatefulWidget {
+  const _NavAccountList({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_NavAccountList> createState() => _NavAccountListState();
+}
+
+class _NavAccountListState extends State<_NavAccountList> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawScrollbar(
+    controller: _controller,
+    thumbVisibility: true,
+    thickness: 6,
+    radius: const Radius.circular(3),
+    thumbColor: const Color(0xFF5E7792),
+    // Desktop would add a second scrollbar of its own.
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        controller: _controller,
+        // Keeps the balances clear of the scrollbar.
+        padding: const EdgeInsets.only(right: 12),
+        child: Column(children: widget.children),
+      ),
+    ),
+  );
 }
 
 class _NavAccountGroup extends StatelessWidget {
