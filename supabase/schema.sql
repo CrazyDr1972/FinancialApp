@@ -163,10 +163,25 @@ create table if not exists public.scheduled_transactions (
   primary key (user_id, id)
 );
 
+-- Added with v1.8.8: the money given to each category per month. Until this
+-- is run the budget stays on the device that entered it.
+create table if not exists public.budget_entries (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  month text not null,
+  category text not null,
+  assigned_cents bigint not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
   'accounts', 'category_groups', 'categories', 'payees', 'transactions',
-  'transaction_images', 'scheduled_transactions'
+  'transaction_images', 'scheduled_transactions', 'budget_entries'
 ]) as t;
 
 -- Private bucket for the image bytes; each user reaches only the folder
@@ -206,8 +221,9 @@ create policy "own images: delete" on storage.objects
 revoke execute on function public.sync_setup(text) from public, anon, authenticated;
 revoke all on public.accounts, public.category_groups, public.categories,
   public.payees, public.transactions, public.transaction_images,
-  public.scheduled_transactions from anon;
+  public.scheduled_transactions, public.budget_entries from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
   public.categories, public.payees, public.transactions,
-  public.transaction_images, public.scheduled_transactions to authenticated;
+  public.transaction_images, public.scheduled_transactions,
+  public.budget_entries to authenticated;

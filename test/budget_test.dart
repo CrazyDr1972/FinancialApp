@@ -145,6 +145,30 @@ void main() {
     expect(result.uncategorized, 0);
   });
 
+  test('money assigned for later months is not free now', () {
+    final result = budget(
+      [income(january, 50000)],
+      january,
+      assigned: {
+        DateTime(2026, 3): {food: 10000},
+        DateTime(2025, 12): {food: 999},
+      },
+    );
+    expect(result.readyToAssign, 40000);
+  });
+
+  test('typed amounts', () {
+    expect(parseAssignment('', 500), 0);
+    expect(parseAssignment('120', 500), 12000);
+    expect(parseAssignment('1.000', 0), 100000);
+    expect(parseAssignment('1.234,50 €', 0), 123450);
+    expect(parseAssignment('12.5', 0), 1250);
+    expect(parseAssignment('+20', 500), 2500);
+    expect(parseAssignment('100+20-5', 500), 11500);
+    expect(parseAssignment('-20', 500), -2000);
+    expect(parseAssignment('abc', 500), isNull);
+  });
+
   test('a month before the start shows only its activity', () {
     final result = budget([
       row(DateTime(2025, 11, 3), -1500),

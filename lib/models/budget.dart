@@ -184,6 +184,28 @@ Map<String, CategoryMonth> budgetMonth({
   return result;
 }
 
+/// The amount typed for a category that now has [current]: a number or a sum
+/// (`120+35`), and with a leading `+` an addition to [current]. A comma is the
+/// decimal separator; dots group thousands. Null when it is not a number.
+int? parseAssignment(String text, int current) {
+  final input = text.replaceAll(RegExp(r'[\s€]'), '');
+  if (input.isEmpty) return 0;
+  if (!RegExp(r'^[+-]?[\d.,]+([+-][\d.,]+)*$').hasMatch(input)) return null;
+  var total = input.startsWith('+') ? current : 0;
+  for (final match in RegExp(r'([+-]?)([\d.,]+)').allMatches(input)) {
+    var number = match.group(2)!;
+    if (number.contains(',')) {
+      number = number.replaceAll('.', '').replaceAll(',', '.');
+    } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(number)) {
+      number = number.replaceAll('.', '');
+    }
+    final value = double.tryParse(number);
+    if (value == null) return null;
+    total += match.group(1) == '-' ? -toCents(value) : toCents(value);
+  }
+  return total;
+}
+
 /// The budget as it stands in one month.
 class BudgetSnapshot {
   const BudgetSnapshot({
@@ -265,9 +287,10 @@ BudgetSnapshot computeBudget(
         if (entry.value.available > 0) entry.key: entry.value.available,
     };
   }
-  // Money assigned in any month is no longer free.
-  for (final amounts in assigned.values) {
-    for (final cents in amounts.values) {
+  // Money assigned in any budgeted month, later ones too, is no longer free.
+  for (final entry in assigned.entries) {
+    if (entry.key.isBefore(first)) continue;
+    for (final cents in entry.value.values) {
       ready -= cents;
     }
   }

@@ -19,7 +19,7 @@ int _budgetGroupRank(String group) => switch (group) {
 
 /// The budget of one month: what each category was given, what happened in it
 /// and what it has left.
-class _BudgetPage extends StatelessWidget {
+class _BudgetPage extends StatefulWidget {
   const _BudgetPage({
     required this.month,
     required this.today,
@@ -29,6 +29,8 @@ class _BudgetPage extends StatelessWidget {
     required this.currency,
     required this.onMonth,
     required this.onToggleGroup,
+    required this.onAssign,
+    required this.tableMissing,
   });
 
   final DateTime month;
@@ -41,6 +43,29 @@ class _BudgetPage extends StatelessWidget {
   final NumberFormat currency;
   final ValueChanged<DateTime> onMonth;
   final ValueChanged<String> onToggleGroup;
+
+  /// Sets what categories are given in [month].
+  final ValueChanged<Map<String, int>> onAssign;
+
+  /// The budget cannot be synced yet.
+  final bool tableMissing;
+
+  @override
+  State<_BudgetPage> createState() => _BudgetPageState();
+}
+
+class _BudgetPageState extends State<_BudgetPage> {
+  /// The category whose amount is being typed.
+  String? _editing;
+
+  DateTime get month => widget.month;
+  DateTime get today => widget.today;
+  BudgetSnapshot get snapshot => widget.snapshot;
+  List<String> get categories => widget.categories;
+  Set<String> get collapsed => widget.collapsed;
+  NumberFormat get currency => widget.currency;
+  ValueChanged<DateTime> get onMonth => widget.onMonth;
+  ValueChanged<String> get onToggleGroup => widget.onToggleGroup;
 
   /// The rows by group. A category that no list offers (hidden) appears only
   /// while it has money or movement.
@@ -68,6 +93,58 @@ class _BudgetPage extends StatelessWidget {
   }
 
   String _money(int cents) => currency.format(fromCents(cents));
+
+  String _nameOf(String label) =>
+      label.substring(label.indexOf(':') + 1).trim();
+
+  int _assignedTo(String label) => snapshot.categories[label]?.assigned ?? 0;
+
+  /// The category shown under [label], or null at the end.
+  String? _after(String label) {
+    final shown = [
+      for (final group in _groups().entries)
+        if (!collapsed.contains(group.key)) ...group.value,
+    ];
+    final index = shown.indexOf(label) + 1;
+    return index > 0 && index < shown.length ? shown[index] : null;
+  }
+
+  void _finishEditing(String label, String? text, {bool next = false}) {
+    final current = _assignedTo(label);
+    final amount = text == null ? null : parseAssignment(text, current);
+    final following = next ? _after(label) : null;
+    if (_editing == label) setState(() => _editing = following);
+    if (amount != null && amount != current) {
+      widget.onAssign({label: amount});
+    }
+  }
+
+  /// Moves money between two categories, or to and from Ready to Assign.
+  Future<void> _move(String label) async {
+    final available = snapshot.categories[label]?.available ?? 0;
+    final move = await showDialog<({String from, String to, int cents})>(
+      context: context,
+      builder: (context) => _MoveMoneyDialog(
+        // Ready to Assign is the empty label.
+        options: {
+          '': 'Προς ανάθεση (${_money(snapshot.readyToAssign)})',
+          for (final labels in _groups().values)
+            for (final item in labels)
+              item:
+                  '${_nameOf(item)} '
+                  '(${_money(snapshot.categories[item]?.available ?? 0)})',
+        },
+        from: available > 0 ? label : '',
+        to: available > 0 ? '' : label,
+        cents: available.abs(),
+      ),
+    );
+    if (move == null || !mounted) return;
+    widget.onAssign({
+      if (move.from.isNotEmpty) move.from: _assignedTo(move.from) - move.cents,
+      if (move.to.isNotEmpty) move.to: _assignedTo(move.to) + move.cents,
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,6 +221,15 @@ class _BudgetPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
+        if (widget.tableMissing)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text(
+              'Ο προϋπολογισμός δεν συγχρονίζεται ακόμα: τρέξτε το '
+              'supabase/schema.sql στο Supabase.',
+              style: TextStyle(color: Color(0xFFB45309)),
+            ),
+          ),
         if (!budgeted)
           Text(
             'Ο προϋπολογισμός ξεκινά τον '
@@ -293,6 +379,27 @@ class _BudgetPage extends StatelessWidget {
     );
   }
 
+  /// The assigned amount of a row: a click turns it into a field. Enter goes
+  /// on to the category below, Escape leaves the amount as it was.
+  Widget _assignedCell(String label, CategoryMonth of) {
+    if (!snapshot.budgeted) return const Text('—');
+    if (_editing == label) {
+      return _AssignField(
+        key: ValueKey('assign:$label'),
+        cents: of.assigned,
+        onDone: (text, next) => _finishEditing(label, text, next: next),
+      );
+    }
+    return InkWell(
+      onTap: () => setState(() => _editing = label),
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(_money(of.assigned)),
+      ),
+    );
+  }
+
   Widget _categoryRow(
     String label,
     CategoryMonth of,
@@ -317,16 +424,27 @@ class _BudgetPage extends StatelessWidget {
           padding: const EdgeInsets.only(left: 24),
           child: Text(name, overflow: TextOverflow.ellipsis),
         ),
-        assigned: Text(snapshot.budgeted ? _money(of.assigned) : '—'),
+        assigned: _assignedCell(label, of),
         activity: Text(_money(of.activity)),
         available: snapshot.budgeted
-            ? Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: background,
+            ? Tooltip(
+                message: 'Μετακίνηση χρημάτων',
+                waitDuration: const Duration(milliseconds: 600),
+                child: InkWell(
+                  onTap: () => _move(label),
                   borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: background,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(_money(of.available)),
+                  ),
                 ),
-                child: Text(_money(of.available)),
               )
             : const Padding(
                 padding: EdgeInsets.only(right: 8),
@@ -335,4 +453,167 @@ class _BudgetPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The field an assigned amount is typed in. [onDone] gets the text, or null
+/// when cancelled, and whether to go on to the next category.
+class _AssignField extends StatefulWidget {
+  const _AssignField({super.key, required this.cents, required this.onDone});
+
+  final int cents;
+  final void Function(String? text, bool next) onDone;
+
+  @override
+  State<_AssignField> createState() => _AssignFieldState();
+}
+
+class _AssignFieldState extends State<_AssignField> {
+  late final _controller = TextEditingController(
+    text: widget.cents == 0
+        ? ''
+        : fromCents(widget.cents).toStringAsFixed(2).replaceAll('.', ','),
+  );
+  late final _focus = FocusNode()..addListener(_onFocus);
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
+  }
+
+  void _onFocus() {
+    if (!_focus.hasFocus) _finish(_controller.text);
+  }
+
+  void _finish(String? text, {bool next = false}) {
+    if (_done) return;
+    _done = true;
+    widget.onDone(text, next);
+  }
+
+  @override
+  void dispose() {
+    _done = true;
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () => _finish(null),
+    },
+    child: TextField(
+      controller: _controller,
+      focusNode: _focus,
+      autofocus: true,
+      textAlign: TextAlign.right,
+      style: const TextStyle(fontSize: 14),
+      decoration: const InputDecoration(
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        border: OutlineInputBorder(),
+      ),
+      onEditingComplete: () => _finish(_controller.text, next: true),
+      onTapOutside: (_) => _focus.unfocus(),
+    ),
+  );
+}
+
+class _MoveMoneyDialog extends StatefulWidget {
+  const _MoveMoneyDialog({
+    required this.options,
+    required this.from,
+    required this.to,
+    required this.cents,
+  });
+
+  /// Label → text, Ready to Assign being the empty label.
+  final Map<String, String> options;
+  final String from;
+  final String to;
+  final int cents;
+
+  @override
+  State<_MoveMoneyDialog> createState() => _MoveMoneyDialogState();
+}
+
+class _MoveMoneyDialogState extends State<_MoveMoneyDialog> {
+  late String _from = widget.from;
+  late String _to = widget.to;
+  late final _amount = TextEditingController(
+    text: widget.cents == 0
+        ? ''
+        : fromCents(widget.cents).toStringAsFixed(2).replaceAll('.', ','),
+  );
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  int get _cents => parseAssignment(_amount.text, 0) ?? 0;
+
+  bool get _valid => _cents > 0 && _from != _to;
+
+  void _save() {
+    if (_valid) Navigator.pop(context, (from: _from, to: _to, cents: _cents));
+  }
+
+  Widget _picker(String label, String value, ValueChanged<String> onChanged) =>
+      DropdownButtonFormField<String>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (final option in widget.options.entries)
+            DropdownMenuItem(
+              value: option.key,
+              child: Text(option.value, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (choice) {
+          if (choice != null) setState(() => onChanged(choice));
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Μετακίνηση χρημάτων'),
+    content: SizedBox(
+      width: 380,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _amount,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Ποσό (€)'),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 12),
+          _picker('Από', _from, (value) => _from = value),
+          const SizedBox(height: 12),
+          _picker('Προς', _to, (value) => _to = value),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Άκυρο'),
+      ),
+      FilledButton(
+        onPressed: _valid ? _save : null,
+        child: const Text('Μετακίνηση'),
+      ),
+    ],
+  );
 }

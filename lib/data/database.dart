@@ -130,6 +130,24 @@ class TransactionImages extends Table {
   Set<Column> get primaryKey => {transactionId};
 }
 
+/// The money given to a category in a month. The category is kept by its
+/// `Group: Name` label, which also covers the card payment categories.
+@DataClassName('BudgetEntryRow')
+class BudgetEntries extends Table {
+  TextColumn get id => text()();
+
+  /// `yyyy-MM`.
+  TextColumn get month => text()();
+  TextColumn get category => text()();
+  IntColumn get assignedCents => integer()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local key/value settings that are not synced (e.g. import timestamps).
 @DataClassName('MetaRow')
 class Meta extends Table {
@@ -149,6 +167,7 @@ class Meta extends Table {
     Transactions,
     TransactionImages,
     ScheduledTransactions,
+    BudgetEntries,
     Meta,
   ],
 )
@@ -167,7 +186,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -191,6 +210,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.addColumn(transactions, transactions.bankRef);
+      }
+      if (from < 6) {
+        await m.createTable(budgetEntries);
       }
     },
     beforeOpen: (details) async {

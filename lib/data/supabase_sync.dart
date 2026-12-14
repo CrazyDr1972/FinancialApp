@@ -29,18 +29,36 @@ class SupabaseRemote implements SyncRemote {
   @override
   Future<void> push(String table, String key, List<SyncRow> rows) async {
     final userId = _userId;
-    await _client.from(table).upsert([
-      for (final row in rows) {...row, 'user_id': userId},
-    ], onConflict: 'user_id,$key');
+    await _ofTable(
+      table,
+      () => _client.from(table).upsert([
+        for (final row in rows) {...row, 'user_id': userId},
+      ], onConflict: 'user_id,$key'),
+    );
   }
 
   @override
-  Future<List<SyncRow>> pull(String table, int cursor, int limit) => _client
-      .from(table)
-      .select()
-      .gt('seq', cursor)
-      .order('seq', ascending: true)
-      .limit(limit);
+  Future<List<SyncRow>> pull(String table, int cursor, int limit) => _ofTable(
+    table,
+    () => _client
+        .from(table)
+        .select()
+        .gt('seq', cursor)
+        .order('seq', ascending: true)
+        .limit(limit),
+  );
+
+  Future<T> _ofTable<T>(String table, Future<T> Function() request) async {
+    try {
+      return await request();
+    } on PostgrestException catch (e) {
+      // PostgREST's and Postgres' codes for a table that does not exist.
+      if (e.code == 'PGRST205' || e.code == '42P01') {
+        throw MissingTableException(table);
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<void> uploadImage(String transactionId, Uint8List bytes) => _client
@@ -96,6 +114,9 @@ class SyncService extends ChangeNotifier {
   SyncState state = SyncState.off;
   String? error;
   DateTime? lastSync;
+
+  /// The server still lacks the budget's table.
+  bool budgetTableMissing = false;
 
   String? get email => _client?.auth.currentUser?.email;
   bool get enabled => _client != null;
@@ -198,7 +219,9 @@ class SyncService extends ChangeNotifier {
           throw StateError(error ?? 'Συνδεθείτε ξανά.');
         }
       }
-      final result = await SyncEngine(_db, SupabaseRemote(client)).sync();
+      final engine = SyncEngine(_db, SupabaseRemote(client));
+      final result = await engine.sync();
+      budgetTableMissing = engine.missingTables.contains('budget_entries');
       state = SyncState.idle;
       error = null;
       lastSync = DateTime.now();

@@ -48,8 +48,11 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   `AccountType.creditCard` ones, each with a payment category. Activity and
   available of YNAB's `Plan.csv` matched for normal categories (2026); card
   payment categories differed in overspent months (loan category with
-  charges and returns on different cards). Read only so far: assigning is
-  the next step (needs a synced table and Supabase SQL).
+  charges and returns on different cards). Amounts are typed in the page
+  (`parseAssignment`, Enter goes down) or moved from the Available chip;
+  table `budget_entries`, keyed by month and `Group: Name` label (renaming a
+  category must move its rows). A server without that table is skipped
+  (`MissingTableException`). A YNAB import never touches the budget.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank

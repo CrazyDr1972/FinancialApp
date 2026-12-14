@@ -58,6 +58,7 @@ class FinanceRepository {
   /// downloads the server's copy. For a device joining sync whose own data
   /// (e.g. the bundled seed) must not overwrite the server's.
   Future<void> clearForServerCopy() => _db.transaction(() async {
+    await _db.delete(_db.budgetEntries).go();
     await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
@@ -404,6 +405,40 @@ class FinanceRepository {
               dirty: const Value(true),
             ),
           );
+
+  /// The amounts given to categories, per month (its first day) and label.
+  Future<Map<DateTime, Map<String, int>>> loadBudget() async {
+    final rows = await (_db.select(
+      _db.budgetEntries,
+    )..where((t) => t.deleted.equals(false))).get();
+    final result = <DateTime, Map<String, int>>{};
+    for (final row in rows) {
+      final month = DateTime.parse('${row.month}-01');
+      result.putIfAbsent(month, () => {})[row.category] = row.assignedCents;
+    }
+    return result;
+  }
+
+  /// Stores what categories are given in [month]. The id follows from month
+  /// and category, so devices that set the same one agree on the row.
+  Future<void> saveAssigned(DateTime month, Map<String, int> amounts) async {
+    final now = _clock();
+    final key = '${month.year}-${month.month.toString().padLeft(2, '0')}';
+    await _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(_db.budgetEntries, [
+        for (final entry in amounts.entries)
+          BudgetEntriesCompanion.insert(
+            id: stableId('budget\u0000$key\u0000${entry.key}'),
+            month: key,
+            category: entry.key,
+            assignedCents: entry.value,
+            updatedAt: now,
+            deleted: const Value(false),
+            dirty: const Value(true),
+          ),
+      ]);
+    });
+  }
 
   /// Loads the live scheduled transactions, soonest first.
   Future<List<ScheduledTransaction>> loadScheduled() async {

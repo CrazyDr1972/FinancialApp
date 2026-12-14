@@ -94,8 +94,12 @@ Done and in daily use on all three devices:
 - v1.8.0: hidden categories are offered in no list.
 - v1.8.1: the account pages have a View button like YNAB's (desktop only).
 - v1.8.7: Budgeting step 1, a read-only budget page (envelopes as in YNAB,
-  fresh start January 2027, chosen by the user). Next: assigning amounts,
-  then quick assign/targets, category management, phone.
+  fresh start January 2027, chosen by the user).
+- v1.8.8: amounts are assigned and moved between categories; they sync
+  through `budget_entries` (`supabase/schema.sql` must be run once on
+  Supabase; ask the user whether they have). Next: quick assign/targets,
+  category management, phone. `Δανεικά: Νικούλα` is the user's monthly loan
+  repayment envelope.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

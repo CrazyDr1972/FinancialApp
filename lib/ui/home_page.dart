@@ -44,6 +44,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// first budgeted one while that is still ahead.
   DateTime? _budgetMonth;
   final Set<String> _collapsedBudgetGroups = {};
+  Map<DateTime, Map<String, int>> _assigned = const {};
+  int _budgetRevision = 0;
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
@@ -2783,9 +2785,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         final images = await repository.loadImages();
         final scheduled = await repository.loadScheduled();
         final categories = await repository.loadCategories();
+        final assigned = await repository.loadBudget();
         if (!mounted) return;
         _repository = repository;
         setState(() {
+          _assigned = assigned;
+          _budgetRevision++;
           _storedCategories = categories;
           _transactions = stored;
           _scheduled = List.unmodifiable(scheduled);
@@ -3242,13 +3247,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
       await _pendingWrite;
       final revision = _dataRevision;
+      final budgetRevision = _budgetRevision;
       final transactions = await repository.loadTransactions();
       final images = await repository.loadImages();
       final scheduled = await repository.loadScheduled();
       final categories = await repository.loadCategories();
+      final assigned = await repository.loadBudget();
       if (!mounted) return;
       // A local change made meanwhile may be missing from what was read.
-      if (revision != _dataRevision) continue;
+      if (revision != _dataRevision || budgetRevision != _budgetRevision) {
+        continue;
+      }
       if (_isEditing) {
         _reloadPending = true;
         return;
@@ -3267,6 +3276,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         }
         // Not a local edit, so not through _mutateTransactions: these rows
         // are already in the database.
+        _assigned = assigned;
+        _budgetRevision++;
         _storedCategories = categories;
         _transactions = transactions;
         _scheduled = List.unmodifiable(scheduled);
@@ -4534,17 +4545,41 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     } catch (_) {}
   }
 
+  /// Gives categories the amounts of [amounts] in [month].
+  void _assign(DateTime month, Map<String, int> amounts) {
+    if (!mounted || amounts.isEmpty) return;
+    setState(() {
+      _assigned = {
+        ..._assigned,
+        month: {...?_assigned[month], ...amounts},
+      };
+      _budgetRevision++;
+    });
+    final repository = _repository;
+    if (repository != null) {
+      _enqueueWrite(() => repository.saveAssigned(month, amounts));
+    }
+  }
+
   Widget _buildBudget() {
     if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
     final today = DateTime.now();
     final current = monthOf(today);
     final month =
         _budgetMonth ?? (current.isBefore(budgetStart) ? budgetStart : current);
-    final snapshot = _memo('_budget', [
-      ..._dataDeps,
-      month,
-    ], () => computeBudget(_transactions, month: month, today: today));
+    final snapshot = _memo(
+      '_budget',
+      [..._dataDeps, _budgetRevision, month],
+      () => computeBudget(
+        _transactions,
+        month: month,
+        today: today,
+        assigned: _assigned,
+      ),
+    );
     return _BudgetPage(
+      onAssign: (amounts) => _assign(month, amounts),
+      tableMissing: _syncService?.budgetTableMissing ?? false,
       month: month,
       today: today,
       snapshot: snapshot,

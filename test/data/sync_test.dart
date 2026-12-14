@@ -20,8 +20,12 @@ class FakeRemote implements SyncRemote {
   /// Runs during the next push, to simulate an edit made meanwhile.
   Future<void> Function()? duringPush;
 
+  /// Tables this server was not given.
+  final missing = <String>{};
+
   @override
   Future<void> push(String table, String key, List<SyncRow> rows) async {
+    if (missing.contains(table)) throw MissingTableException(table);
     pushes++;
     final hook = duringPush;
     duringPush = null;
@@ -40,6 +44,7 @@ class FakeRemote implements SyncRemote {
 
   @override
   Future<List<SyncRow>> pull(String table, int cursor, int limit) async {
+    if (missing.contains(table)) throw MissingTableException(table);
     final rows =
         (tables[table]?.values ?? const <SyncRow>[])
             .where((row) => (row['seq'] as int) > cursor)
@@ -299,4 +304,34 @@ void main() {
     expect(await paged.transactions(), hasLength(7));
     await paged.db.close();
   });
+
+  test(
+    'assigned amounts travel, waiting while the server lacks them',
+    () async {
+      final remote = FakeRemote()..missing.add('budget_entries');
+      final a = Device(remote);
+      final b = Device(remote);
+      final month = DateTime(2027, 1);
+      await a.repository.saveAssigned(month, {'Φαγητό: Σούπερ': 30000});
+
+      await a.sync();
+      expect(a.engine.missingTables, {'budget_entries'});
+
+      remote.missing.clear();
+      await a.sync();
+      await b.sync();
+      expect(a.engine.missingTables, isEmpty);
+      expect(await b.repository.loadBudget(), {
+        month: {'Φαγητό: Σούπερ': 30000},
+      });
+
+      b.now = 2000;
+      await b.repository.saveAssigned(month, {'Φαγητό: Σούπερ': 25000});
+      await b.sync();
+      await a.sync();
+      expect((await a.repository.loadBudget())[month], {
+        'Φαγητό: Σούπερ': 25000,
+      });
+    },
+  );
 }

@@ -29,6 +29,17 @@ abstract class SyncRemote {
 
 typedef SyncResult = ({int pushed, int pulled});
 
+/// The server has no such table (`supabase/schema.sql` was not run since the
+/// table was added).
+class MissingTableException implements Exception {
+  const MissingTableException(this.table);
+
+  final String table;
+
+  @override
+  String toString() => 'Λείπει ο πίνακας «$table» στον διακομιστή.';
+}
+
 /// Exchanges changes between the local database and a [SyncRemote].
 ///
 /// Every device keeps the whole data set. Local writes mark rows `dirty`;
@@ -66,15 +77,24 @@ class SyncEngine {
     'transactions',
     _images,
     'scheduled_transactions',
+    'budget_entries',
   ];
+
+  /// Tables a server may not have yet: the rest syncs without them, and
+  /// their changes stay unsent until they exist.
+  static const _optional = {'budget_entries'};
+
+  /// The optional tables the last [sync] found missing.
+  final missingTables = <String>{};
 
   static String cursorKey(String table) => 'sync-cursor:$table';
 
   Future<SyncResult> sync() async {
     var pushed = 0;
     var pulled = 0;
+    missingTables.clear();
     for (final table in tables) {
-      pushed += await _push(table);
+      pushed += await _ifThere(table, _push);
     }
     await _db
         .into(_db.meta)
@@ -85,9 +105,22 @@ class SyncEngine {
           ),
         );
     for (final table in tables) {
-      pulled += await _pull(table);
+      pulled += await _ifThere(table, _pull);
     }
     return (pushed: pushed, pulled: pulled);
+  }
+
+  Future<int> _ifThere(
+    String table,
+    Future<int> Function(String table) exchange,
+  ) async {
+    try {
+      return await exchange(table);
+    } on MissingTableException {
+      if (!_optional.contains(table)) rethrow;
+      missingTables.add(table);
+      return 0;
+    }
   }
 
   TableInfo _table(String name) =>

@@ -597,6 +597,47 @@ void main() {
     expect(ticks(), [false, false, false]);
   });
 
+  desktopTest('amounts are typed and moved between categories', (tester) async {
+    await pumpDesktop(tester, [
+      tx('ένα', outflowCents: 100),
+      tx('δύο', category: 'Φως', outflowCents: 200),
+    ]);
+    await tester.tap(find.text('Προϋπολογισμός'));
+    await tester.pumpAndSettle();
+    Finder row(String name) => find.byKey(ValueKey('budget:Καθημερινά: $name'));
+    Finder inRow(String name, String text) =>
+        find.descendant(of: row(name), matching: find.textContaining(text));
+
+    // Rows are in order of name: Enter goes on to the one below.
+    await tester.tap(inRow('Τρόφιμα', '0,00').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(inRow('Τρόφιμα', '100,00'), findsNWidgets(2));
+    await tester.enterText(find.byType(TextField), '40');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(inRow('Φως', '40,00'), findsNWidgets(2));
+
+    // What a category has goes back to Ready to Assign by default.
+    await tester.tap(inRow('Φως', '40,00').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Μετακίνηση'));
+    await tester.pumpAndSettle();
+    expect(inRow('Φως', '0,00'), findsNWidgets(3));
+
+    await stored(tester);
+    final saved = await tester.runAsync(
+      () => FinanceRepository(db).loadBudget(),
+    );
+    expect(saved![DateTime(2027, 1)], {
+      'Καθημερινά: Τρόφιμα': 10000,
+      'Καθημερινά: Φως': 0,
+    });
+  });
+
   desktopTest('the budget page lists the categories and their money', (
     tester,
   ) async {
