@@ -49,6 +49,9 @@ class _InvestmentsPage extends StatefulWidget {
 
 class _InvestmentsPageState extends State<_InvestmentsPage> {
   List<Trade> _trades = const [];
+
+  /// From the account statement; empty until one is imported.
+  List<CashEntry> _cash = const [];
   Map<String, Security> _securities = const {};
 
   /// By ticker, exchange rates included.
@@ -80,11 +83,13 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     final repository = widget.repository;
     final trades = await repository.loadTrades();
     final securities = await repository.loadSecurities();
+    final money = await repository.loadCash();
     final cache = await repository.loadPrices();
     if (!mounted) return;
     setState(() {
       _trades = trades;
       _securities = securities;
+      _cash = money;
       _prices = cache.prices;
       _fetched = cache.fetched;
       _loading = false;
@@ -168,11 +173,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     if (file == null || !mounted) return;
     final DegiroImport imported;
     try {
-      imported = parseDegiroTransactions(
-        utf8.decode(await file.readAsBytes(), allowMalformed: true),
-      );
+      final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+      if (isDegiroAccount(text)) {
+        await _importAccount(parseDegiroAccount(text), say);
+        return;
+      }
+      imported = parseDegiroTransactions(text);
     } on FormatException {
-      say('Το αρχείο δεν είναι το Transactions.csv της Degiro.');
+      say('Το αρχείο δεν είναι Transactions.csv ή Account.csv της Degiro.');
       return;
     }
     final known = {for (final trade in _trades) trade.id: trade};
@@ -217,6 +225,26 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
           : 'Προστέθηκαν ${added.length} συναλλαγές.',
     );
     await _refresh();
+  }
+
+  Future<void> _importAccount(
+    List<CashEntry> entries,
+    void Function(String) say,
+  ) async {
+    final repository = widget.repository;
+    final before = _cash.length;
+    widget.write(() async {
+      await repository.addCash(entries);
+      final money = await repository.loadCash();
+      if (!mounted) return;
+      setState(() => _cash = money);
+      final added = money.length - before;
+      say(
+        added > 0
+            ? 'Προστέθηκαν $added κινήσεις λογαριασμού.'
+            : 'Ο λογαριασμός ενημερώθηκε.',
+      );
+    });
   }
 
   Future<void> _editSymbol(Security security) async {
@@ -379,6 +407,13 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
       if (then != null) day += (now - then) * holding.quantity;
     }
     final gain = value - cost;
+    final balance = _cash.where((e) => e.kind == CashKind.balance).firstOrNull;
+    final deposits = cashTotal(_cash, {CashKind.deposit}) / 100;
+    final dividends = cashTotal(_cash, {CashKind.dividend, CashKind.tax}) / 100;
+    // What the account is worth over what was paid into it, as Degiro's total.
+    final overall = balance == null || unpriced > 0
+        ? null
+        : value + balance.cents / 100 - deposits;
     Widget total(String label, String text, {Color? color}) => Card(
       key: ValueKey('investment:$label'),
       margin: EdgeInsets.zero,
@@ -404,6 +439,33 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (balance != null) ...[
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              total('Αξία λογαριασμού', _money(value + balance.cents / 100)),
+              total('Καταθέσεις', _money(deposits)),
+              total(
+                'Συνολικό κέρδος',
+                overall == null
+                    ? '—'
+                    : '${_signed(overall)}'
+                          '${deposits > 0 ? '  (${_percent(overall / deposits)})' : ''}',
+                color: _tone(overall ?? 0),
+              ),
+              total('Μερίσματα (καθαρά)', _money(dividends)),
+              total('Μετρητά', _money(balance.cents / 100)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Καταθέσεις, μερίσματα και μετρητά από το Account.csv, έως '
+            '${DateFormat('dd/MM/yyyy').format(balance.date)}.',
+            style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
+          ),
+          const SizedBox(height: 12),
+        ],
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -426,7 +488,8 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
                 ? 'Εισαγάγετε ξανά το CSV, για να βγουν τα τέλη από το κόστος.'
                 : 'Όπως στην Degiro: το κόστος δεν έχει τα τέλη συναλλαγής '
                       '(${_money(-_trades.fold<int>(0, (sum, t) => sum + t.feeCents!) / 100)}). '
-                      'Το κέρδος είναι το μη πραγματοποιημένο, χωρίς μερίσματα.',
+                      'Το «Κέρδος» είναι το μη πραγματοποιημένο.'
+                      '${balance == null ? ' Για συνολικό κέρδος και μερίσματα, εισαγάγετε και το Account.csv.' : ''}',
             style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
           ),
         ),
@@ -562,6 +625,7 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
             'Περίοδος ${_period.label}',
             'Αξία',
             'Κέρδος',
+            'Συνολικό',
           ])
             cell(title, style: header),
         ],
@@ -576,6 +640,17 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
           : inEuro(last, series!.currency, _prices);
       final value = euro == null ? null : euro * holding.quantity;
       final gain = value == null ? null : value - holding.costCents / 100;
+      // With what was sold, the distributions net of tax and the fees.
+      final overall = gain == null
+          ? null
+          : gain +
+                (holding.realisedCents +
+                        holding.feeCents +
+                        cashTotal(_cash, {
+                          CashKind.dividend,
+                          CashKind.tax,
+                        }, isin: security.isin)) /
+                    100;
       final previous = series?.previous;
       final day = last == null || previous == null || previous == 0
           ? null
@@ -643,6 +718,10 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
                         '${holding.costCents > 0 ? '\n${_percent(gain / (holding.costCents / 100))}' : ''}',
               color: _tone(gain ?? 0),
             ),
+            cell(
+              overall == null ? '—' : _signed(overall),
+              color: _tone(overall ?? 0),
+            ),
           ],
         ),
       );
@@ -658,11 +737,11 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth >= 860
+          builder: (context, constraints) => constraints.maxWidth >= 980
               ? table
               : SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: SizedBox(width: 860, child: table),
+                  child: SizedBox(width: 980, child: table),
                 ),
         ),
       ),

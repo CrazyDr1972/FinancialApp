@@ -5817,6 +5817,505 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
   }
 }
 
+class $InvestmentCashTable extends InvestmentCash
+    with TableInfo<$InvestmentCashTable, InvestmentCashRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InvestmentCashTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isinMeta = const VerificationMeta('isin');
+  @override
+  late final GeneratedColumn<String> isin = GeneratedColumn<String>(
+    'isin',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<String> date = GeneratedColumn<String>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _centsMeta = const VerificationMeta('cents');
+  @override
+  late final GeneratedColumn<int> cents = GeneratedColumn<int>(
+    'cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    kind,
+    isin,
+    date,
+    cents,
+    updatedAt,
+    deleted,
+    dirty,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'investment_cash';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<InvestmentCashRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('isin')) {
+      context.handle(
+        _isinMeta,
+        isin.isAcceptableOrUnknown(data['isin']!, _isinMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_isinMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('cents')) {
+      context.handle(
+        _centsMeta,
+        cents.isAcceptableOrUnknown(data['cents']!, _centsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_centsMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  InvestmentCashRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return InvestmentCashRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      isin: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}isin'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date'],
+      )!,
+      cents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cents'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+    );
+  }
+
+  @override
+  $InvestmentCashTable createAlias(String alias) {
+    return $InvestmentCashTable(attachedDatabase, alias);
+  }
+}
+
+class InvestmentCashRow extends DataClass
+    implements Insertable<InvestmentCashRow> {
+  final String id;
+  final String kind;
+  final String isin;
+
+  /// `yyyy-MM-dd`.
+  final String date;
+  final int cents;
+  final int updatedAt;
+  final bool deleted;
+  final bool dirty;
+  const InvestmentCashRow({
+    required this.id,
+    required this.kind,
+    required this.isin,
+    required this.date,
+    required this.cents,
+    required this.updatedAt,
+    required this.deleted,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['kind'] = Variable<String>(kind);
+    map['isin'] = Variable<String>(isin);
+    map['date'] = Variable<String>(date);
+    map['cents'] = Variable<int>(cents);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  InvestmentCashCompanion toCompanion(bool nullToAbsent) {
+    return InvestmentCashCompanion(
+      id: Value(id),
+      kind: Value(kind),
+      isin: Value(isin),
+      date: Value(date),
+      cents: Value(cents),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory InvestmentCashRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return InvestmentCashRow(
+      id: serializer.fromJson<String>(json['id']),
+      kind: serializer.fromJson<String>(json['kind']),
+      isin: serializer.fromJson<String>(json['isin']),
+      date: serializer.fromJson<String>(json['date']),
+      cents: serializer.fromJson<int>(json['cents']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'kind': serializer.toJson<String>(kind),
+      'isin': serializer.toJson<String>(isin),
+      'date': serializer.toJson<String>(date),
+      'cents': serializer.toJson<int>(cents),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  InvestmentCashRow copyWith({
+    String? id,
+    String? kind,
+    String? isin,
+    String? date,
+    int? cents,
+    int? updatedAt,
+    bool? deleted,
+    bool? dirty,
+  }) => InvestmentCashRow(
+    id: id ?? this.id,
+    kind: kind ?? this.kind,
+    isin: isin ?? this.isin,
+    date: date ?? this.date,
+    cents: cents ?? this.cents,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+  );
+  InvestmentCashRow copyWithCompanion(InvestmentCashCompanion data) {
+    return InvestmentCashRow(
+      id: data.id.present ? data.id.value : this.id,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      isin: data.isin.present ? data.isin.value : this.isin,
+      date: data.date.present ? data.date.value : this.date,
+      cents: data.cents.present ? data.cents.value : this.cents,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvestmentCashRow(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('isin: $isin, ')
+          ..write('date: $date, ')
+          ..write('cents: $cents, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, kind, isin, date, cents, updatedAt, deleted, dirty);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InvestmentCashRow &&
+          other.id == this.id &&
+          other.kind == this.kind &&
+          other.isin == this.isin &&
+          other.date == this.date &&
+          other.cents == this.cents &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty);
+}
+
+class InvestmentCashCompanion extends UpdateCompanion<InvestmentCashRow> {
+  final Value<String> id;
+  final Value<String> kind;
+  final Value<String> isin;
+  final Value<String> date;
+  final Value<int> cents;
+  final Value<int> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const InvestmentCashCompanion({
+    this.id = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.isin = const Value.absent(),
+    this.date = const Value.absent(),
+    this.cents = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  InvestmentCashCompanion.insert({
+    required String id,
+    required String kind,
+    required String isin,
+    required String date,
+    required int cents,
+    required int updatedAt,
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       kind = Value(kind),
+       isin = Value(isin),
+       date = Value(date),
+       cents = Value(cents),
+       updatedAt = Value(updatedAt);
+  static Insertable<InvestmentCashRow> custom({
+    Expression<String>? id,
+    Expression<String>? kind,
+    Expression<String>? isin,
+    Expression<String>? date,
+    Expression<int>? cents,
+    Expression<int>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (kind != null) 'kind': kind,
+      if (isin != null) 'isin': isin,
+      if (date != null) 'date': date,
+      if (cents != null) 'cents': cents,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  InvestmentCashCompanion copyWith({
+    Value<String>? id,
+    Value<String>? kind,
+    Value<String>? isin,
+    Value<String>? date,
+    Value<int>? cents,
+    Value<int>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return InvestmentCashCompanion(
+      id: id ?? this.id,
+      kind: kind ?? this.kind,
+      isin: isin ?? this.isin,
+      date: date ?? this.date,
+      cents: cents ?? this.cents,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (isin.present) {
+      map['isin'] = Variable<String>(isin.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(date.value);
+    }
+    if (cents.present) {
+      map['cents'] = Variable<int>(cents.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvestmentCashCompanion(')
+          ..write('id: $id, ')
+          ..write('kind: $kind, ')
+          ..write('isin: $isin, ')
+          ..write('date: $date, ')
+          ..write('cents: $cents, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MetaTable extends Meta with TableInfo<$MetaTable, MetaRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -6043,6 +6542,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $InvestmentTradesTable investmentTrades = $InvestmentTradesTable(
     this,
   );
+  late final $InvestmentCashTable investmentCash = $InvestmentCashTable(this);
   late final $MetaTable meta = $MetaTable(this);
   late final Index transactionsAccount = Index(
     'transactions_account',
@@ -6068,6 +6568,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     categoryTargets,
     investmentSecurities,
     investmentTrades,
+    investmentCash,
     meta,
     transactionsAccount,
     transactionsUpdated,
@@ -10710,6 +11211,269 @@ typedef $$InvestmentTradesTableProcessedTableManager =
       TradeRow,
       PrefetchHooks Function()
     >;
+typedef $$InvestmentCashTableCreateCompanionBuilder =
+    InvestmentCashCompanion Function({
+      required String id,
+      required String kind,
+      required String isin,
+      required String date,
+      required int cents,
+      required int updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+typedef $$InvestmentCashTableUpdateCompanionBuilder =
+    InvestmentCashCompanion Function({
+      Value<String> id,
+      Value<String> kind,
+      Value<String> isin,
+      Value<String> date,
+      Value<int> cents,
+      Value<int> updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+
+class $$InvestmentCashTableFilterComposer
+    extends Composer<_$AppDatabase, $InvestmentCashTable> {
+  $$InvestmentCashTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cents => $composableBuilder(
+    column: $table.cents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$InvestmentCashTableOrderingComposer
+    extends Composer<_$AppDatabase, $InvestmentCashTable> {
+  $$InvestmentCashTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get isin => $composableBuilder(
+    column: $table.isin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cents => $composableBuilder(
+    column: $table.cents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$InvestmentCashTableAnnotationComposer
+    extends Composer<_$AppDatabase, $InvestmentCashTable> {
+  $$InvestmentCashTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get isin =>
+      $composableBuilder(column: $table.isin, builder: (column) => column);
+
+  GeneratedColumn<String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<int> get cents =>
+      $composableBuilder(column: $table.cents, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+}
+
+class $$InvestmentCashTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $InvestmentCashTable,
+          InvestmentCashRow,
+          $$InvestmentCashTableFilterComposer,
+          $$InvestmentCashTableOrderingComposer,
+          $$InvestmentCashTableAnnotationComposer,
+          $$InvestmentCashTableCreateCompanionBuilder,
+          $$InvestmentCashTableUpdateCompanionBuilder,
+          (
+            InvestmentCashRow,
+            BaseReferences<
+              _$AppDatabase,
+              $InvestmentCashTable,
+              InvestmentCashRow
+            >,
+          ),
+          InvestmentCashRow,
+          PrefetchHooks Function()
+        > {
+  $$InvestmentCashTableTableManager(
+    _$AppDatabase db,
+    $InvestmentCashTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InvestmentCashTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InvestmentCashTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$InvestmentCashTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> isin = const Value.absent(),
+                Value<String> date = const Value.absent(),
+                Value<int> cents = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentCashCompanion(
+                id: id,
+                kind: kind,
+                isin: isin,
+                date: date,
+                cents: cents,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String kind,
+                required String isin,
+                required String date,
+                required int cents,
+                required int updatedAt,
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvestmentCashCompanion.insert(
+                id: id,
+                kind: kind,
+                isin: isin,
+                date: date,
+                cents: cents,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$InvestmentCashTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $InvestmentCashTable,
+      InvestmentCashRow,
+      $$InvestmentCashTableFilterComposer,
+      $$InvestmentCashTableOrderingComposer,
+      $$InvestmentCashTableAnnotationComposer,
+      $$InvestmentCashTableCreateCompanionBuilder,
+      $$InvestmentCashTableUpdateCompanionBuilder,
+      (
+        InvestmentCashRow,
+        BaseReferences<_$AppDatabase, $InvestmentCashTable, InvestmentCashRow>,
+      ),
+      InvestmentCashRow,
+      PrefetchHooks Function()
+    >;
 typedef $$MetaTableCreateCompanionBuilder =
     MetaCompanion Function({
       required String key,
@@ -10863,5 +11627,7 @@ class $AppDatabaseManager {
       $$InvestmentSecuritiesTableTableManager(_db, _db.investmentSecurities);
   $$InvestmentTradesTableTableManager get investmentTrades =>
       $$InvestmentTradesTableTableManager(_db, _db.investmentTrades);
+  $$InvestmentCashTableTableManager get investmentCash =>
+      $$InvestmentCashTableTableManager(_db, _db.investmentCash);
   $$MetaTableTableManager get meta => $$MetaTableTableManager(_db, _db.meta);
 }

@@ -229,11 +229,27 @@ create table if not exists public.investment_trades (
 -- Added with v1.9.5: the fee inside a trade's total.
 alter table public.investment_trades add column if not exists fee_cents bigint;
 
+-- Added with v1.9.6: deposits, dividends, taxes, fees and cash of the broker.
+create table if not exists public.investment_cash (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  kind text not null,
+  isin text not null,
+  date text not null,
+  cents bigint not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
   'accounts', 'category_groups', 'categories', 'payees', 'transactions',
   'transaction_images', 'scheduled_transactions', 'budget_entries',
-  'category_targets', 'investment_securities', 'investment_trades'
+  'category_targets', 'investment_securities', 'investment_trades',
+  'investment_cash'
 ]) as t;
 
 -- Private bucket for the image bytes; each user reaches only the folder
@@ -275,10 +291,11 @@ revoke all on public.accounts, public.category_groups, public.categories,
   public.payees, public.transactions, public.transaction_images,
   public.scheduled_transactions, public.budget_entries,
   public.category_targets, public.investment_securities,
-  public.investment_trades from anon;
+  public.investment_trades, public.investment_cash from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
   public.categories, public.payees, public.transactions,
   public.transaction_images, public.scheduled_transactions,
   public.budget_entries, public.category_targets,
-  public.investment_securities, public.investment_trades to authenticated;
+  public.investment_securities, public.investment_trades,
+  public.investment_cash to authenticated;

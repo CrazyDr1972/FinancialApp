@@ -81,6 +81,7 @@ class SyncEngine {
     'category_targets',
     'investment_securities',
     'investment_trades',
+    'investment_cash',
   ];
 
   /// Tables a server may not have yet: the rest syncs without them, and
@@ -90,6 +91,7 @@ class SyncEngine {
     'category_targets',
     'investment_securities',
     'investment_trades',
+    'investment_cash',
   };
 
   /// The optional tables the last [sync] found missing.

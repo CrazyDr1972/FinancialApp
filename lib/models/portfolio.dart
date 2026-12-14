@@ -61,6 +61,53 @@ class Security {
       Security(isin: isin, name: name, currency: currency, symbol: symbol);
 }
 
+/// What the broker's account statement says beyond the trades.
+enum CashKind {
+  /// Money paid in (positive) or taken out.
+  deposit,
+
+  /// Dividends and other distributions of a security.
+  dividend,
+
+  /// Tax withheld from them.
+  tax,
+
+  /// Fees and interest of the account itself.
+  fee,
+
+  /// The cash in the account on the date (one row).
+  balance,
+}
+
+class CashEntry {
+  const CashEntry({
+    required this.id,
+    required this.kind,
+    required this.date,
+    required this.cents,
+    this.isin = '',
+  });
+
+  final String id;
+  final CashKind kind;
+  final DateTime date;
+
+  /// Euro cents, money into the account positive.
+  final int cents;
+
+  /// Empty for what concerns no security.
+  final String isin;
+}
+
+/// The cents of [entries] of the [kinds], of one security if [isin] is given.
+int cashTotal(
+  Iterable<CashEntry> entries,
+  Set<CashKind> kinds, {
+  String? isin,
+}) => entries
+    .where((e) => kinds.contains(e.kind) && (isin == null || e.isin == isin))
+    .fold(0, (sum, e) => sum + e.cents);
+
 typedef PricePoint = ({DateTime date, double price});
 
 /// Daily closing prices, oldest first; also used for exchange rates.
@@ -129,7 +176,14 @@ class Holding {
   /// Average price paid per unit, in the trading currency.
   double averagePrice = 0;
 
+  /// What sales brought over the cost of the units sold, in euro cents.
+  double realisedCents = 0;
+
+  /// The transaction fees of all the trades (negative).
+  int feeCents = 0;
+
   void add(Trade trade) {
+    feeCents += trade.feeCents ?? 0;
     if (trade.quantityMicro >= 0) {
       final total = quantity + trade.quantity;
       if (total > 0) {
@@ -140,7 +194,11 @@ class Holding {
       costCents -= trade.totalCents - (trade.feeCents ?? 0);
     } else {
       final sold = math.min(quantity, -trade.quantity);
-      if (quantity > 0) costCents -= costCents * sold / quantity;
+      if (quantity > 0) {
+        final cost = costCents * sold / quantity;
+        realisedCents += trade.totalCents - (trade.feeCents ?? 0) - cost;
+        costCents -= cost;
+      }
       quantity -= sold;
     }
     if (quantity < 1e-9) {

@@ -202,6 +202,62 @@ void main() {
     expect(series.previous, 100);
   });
 
+  test('reads deposits, dividends in euros and the cash', () async {
+    String entry(
+      String date,
+      String description,
+      String currency,
+      String amount, {
+      String isin = '',
+      String rate = '',
+      String balance = '0,00',
+    }) =>
+        '$date,09:00,$date,,$isin,$description,"$rate",$currency,"$amount",'
+        'EUR,"$balance",';
+    final account = [
+      'a,b,c,d,e,f,g,h,i,j,k,l',
+      entry(
+        '06-03-2026',
+        'Degiro Cash Sweep Transfer',
+        'EUR',
+        '-1,00',
+        balance: '12,50',
+      ),
+      entry(
+        '05-03-2026',
+        'Ανάληψη Αγοράς Συναλλάγματος',
+        'USD',
+        '-8,50',
+        rate: '1,2500',
+      ),
+      entry('04-03-2026', 'Φόρος Μερίσματος', 'USD', '-1,50', isin: 'X'),
+      entry('04-03-2026', 'Μέρισμα', 'USD', '10,00', isin: 'X'),
+      entry(
+        '02-02-2026',
+        'DEGIRO Exchange Connection Fee 2026',
+        'EUR',
+        '-2,50',
+      ),
+      entry('01-01-2026', 'flatex Deposit', 'EUR', '500,00'),
+      entry('01-01-2026', 'Κατάθεση', 'EUR', '100,00'),
+      entry('01-01-2026', 'Τέλη συναλλαγής και/ή αμοιβές', 'EUR', '-1,00'),
+    ].join('\n');
+    expect(isDegiroAccount(account), isTrue);
+    expect(isDegiroAccount(csv), isFalse);
+    final entries = parseDegiroAccount(account);
+    expect(cashTotal(entries, {CashKind.deposit}), 60000);
+    expect(cashTotal(entries, {CashKind.dividend}, isin: 'X'), 800);
+    expect(cashTotal(entries, {CashKind.tax}), -120);
+    expect(cashTotal(entries, {CashKind.fee}), -250);
+    expect(cashTotal(entries, {CashKind.balance}), 1250);
+
+    final repository = FinanceRepository(AppDatabase(NativeDatabase.memory()));
+    addTearDown(repository.close);
+    await repository.addCash(entries);
+    await repository.addCash(entries);
+    expect(await repository.loadCash(), hasLength(entries.length));
+  });
+
   test('investments are stored once and prices kept', () async {
     final repository = FinanceRepository(AppDatabase(NativeDatabase.memory()));
     addTearDown(repository.close);

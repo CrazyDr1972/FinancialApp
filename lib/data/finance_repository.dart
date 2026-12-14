@@ -65,6 +65,7 @@ class FinanceRepository {
     await _db.delete(_db.categoryTargets).go();
     await _db.delete(_db.investmentSecurities).go();
     await _db.delete(_db.investmentTrades).go();
+    await _db.delete(_db.investmentCash).go();
     await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
@@ -590,6 +591,61 @@ class FinanceRepository {
           ),
           where: (t) => t.id.equals(trade.id) & t.feeCents.isNull(),
         );
+      }
+    });
+  }
+
+  Future<List<CashEntry>> loadCash() async {
+    final rows = await (_db.select(
+      _db.investmentCash,
+    )..where((t) => t.deleted.equals(false))).get();
+    return [
+      for (final row in rows)
+        // A kind from a newer version is left alone.
+        if (CashKind.values.asNameMap()[row.kind] case final kind?)
+          CashEntry(
+            id: row.id,
+            kind: kind,
+            date: DateTime.parse(row.date),
+            cents: row.cents,
+            isin: row.isin,
+          ),
+    ];
+  }
+
+  /// Adds an account statement's rows; the balance is replaced unless the
+  /// stored one is of a later day.
+  Future<void> addCash(List<CashEntry> entries) async {
+    final now = _clock();
+    InvestmentCashCompanion row(CashEntry e) => InvestmentCashCompanion.insert(
+      id: e.id,
+      kind: e.kind.name,
+      isin: e.isin,
+      date: e.date.toIso8601String().substring(0, 10),
+      cents: e.cents,
+      updatedAt: now,
+      deleted: const Value(false),
+      dirty: const Value(true),
+    );
+    final stored = {for (final e in await loadCash()) e.id: e};
+    await _db.batch((batch) {
+      for (final entry in entries) {
+        final old = stored[entry.id];
+        if (old == null) {
+          batch.insert(
+            _db.investmentCash,
+            row(entry),
+            mode: InsertMode.insertOrIgnore,
+          );
+        } else if (entry.kind == CashKind.balance &&
+            !entry.date.isBefore(old.date) &&
+            (entry.date != old.date || entry.cents != old.cents)) {
+          batch.insert(
+            _db.investmentCash,
+            row(entry),
+            mode: InsertMode.insertOrReplace,
+          );
+        }
       }
     });
   }

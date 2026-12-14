@@ -209,6 +209,25 @@ class InvestmentTrades extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A deposit, distribution, tax or fee of the broker's account, and its cash
+/// balance (see `CashEntry`).
+@DataClassName('InvestmentCashRow')
+class InvestmentCash extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()();
+  TextColumn get isin => text()();
+
+  /// `yyyy-MM-dd`.
+  TextColumn get date => text()();
+  IntColumn get cents => integer()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local key/value settings that are not synced (e.g. import timestamps).
 @DataClassName('MetaRow')
 class Meta extends Table {
@@ -232,6 +251,7 @@ class Meta extends Table {
     CategoryTargets,
     InvestmentSecurities,
     InvestmentTrades,
+    InvestmentCash,
     Meta,
   ],
 )
@@ -250,7 +270,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -287,6 +307,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from == 8) {
         await m.addColumn(investmentTrades, investmentTrades.feeCents);
+      }
+      if (from < 10) {
+        await m.createTable(investmentCash);
       }
     },
     beforeOpen: (details) async {

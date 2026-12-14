@@ -1,5 +1,7 @@
-/// Degiro's `Transactions.csv` (Activity → Transactions → Export). The column
-/// names follow the account's language, so columns are read by position.
+/// Degiro's `Transactions.csv` (Activity → Transactions → Export) and
+/// `Account.csv` (Activity → Account statement → Export). The column names and
+/// descriptions follow the account's language (Greek or English here), so
+/// columns are read by position.
 library;
 
 import '../models/ids.dart';
@@ -39,6 +41,136 @@ double? _number(String text) {
     value = value.replaceAll('.', '').replaceAll(',', '.');
   }
   return double.tryParse(value);
+}
+
+const _accountColumns = 12;
+
+/// Whether [text] is the account statement rather than the transactions.
+bool isDegiroAccount(String text) {
+  final first = text.replaceFirst('\uFEFF', '').split(RegExp(r'\r?\n')).first;
+  return _fields(first).length == _accountColumns;
+}
+
+/// What a description of the statement is, or null for what the trades
+/// already hold or what only moves money around.
+CashKind? _kindOf(String description) {
+  final text = description.toLowerCase();
+  bool has(List<String> words) => words.any(text.contains);
+  // Exchanges of currency and of money market units.
+  if (has(['συναλλ', 'ξένο νόμισμα', 'fx ', 'αμοιβαίου', 'money market'])) {
+    return null;
+  }
+  if (has(['φόρο', 'φόρου', 'dividend tax', 'withholding'])) {
+    return CashKind.tax;
+  }
+  if (has([
+    'μέρισμα',
+    'dividend',
+    'interest income distribution',
+    'κεφαλαιακά κέρδη',
+    'capital gain',
+    'capital return',
+    'return of capital',
+    'κόστος μετοχής',
+  ])) {
+    return CashKind.dividend;
+  }
+  if (has(['connection fee', 'τέλη σύνδεσης', 'flatex interest'])) {
+    return CashKind.fee;
+  }
+  if (has(['deposit', 'κατάθεση', 'withdrawal']) || text.trim() == 'ανάληψη') {
+    return CashKind.deposit;
+  }
+  return null;
+}
+
+/// The deposits, distributions, taxes and account fees of an `Account.csv`,
+/// in euros, and its latest cash balance.
+List<CashEntry> parseDegiroAccount(String text) {
+  final lines = text
+      .replaceFirst('\uFEFF', '')
+      .split(RegExp(r'\r?\n'))
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
+  if (lines.isEmpty || !isDegiroAccount(lines.first)) {
+    throw const FormatException('Not a Degiro Account.csv');
+  }
+  final rows = [for (final line in lines.skip(1)) _fields(line)];
+  DateTime dateOf(List<String> row) {
+    final match = RegExp(r'^(\d{2})-(\d{2})-(\d{4})$').firstMatch(row[0]);
+    if (match == null || row.length != _accountColumns) {
+      throw FormatException('Unexpected row', row.join(','));
+    }
+    return DateTime(
+      int.parse(match.group(3)!),
+      int.parse(match.group(2)!),
+      int.parse(match.group(1)!),
+    );
+  }
+
+  // Oldest first; the file is newest first.
+  final ordered = rows.reversed.toList();
+  // Foreign money is exchanged soon after it arrives: the next rate of its
+  // currency is the one it got (else the last one known).
+  final rates = List<double?>.filled(ordered.length, null);
+  final next = <String, double>{};
+  for (var i = ordered.length - 1; i >= 0; i--) {
+    final row = ordered[i];
+    final rate = _number(row[6]);
+    if (rate != null && rate > 0) next[row[7]] = rate;
+    rates[i] = next[row[7]];
+  }
+  final last = <String, double>{};
+  for (var i = 0; i < ordered.length; i++) {
+    final rate = _number(ordered[i][6]);
+    if (rate != null && rate > 0) last[ordered[i][7]] = rate;
+    rates[i] ??= last[ordered[i][7]];
+  }
+
+  final entries = <CashEntry>[];
+  final seen = <String, int>{};
+  CashEntry? balance;
+  for (var i = 0; i < ordered.length; i++) {
+    final row = ordered[i];
+    final date = dateOf(row);
+    final left = _number(row[10]);
+    if (row[9] == 'EUR' && left != null) {
+      balance = CashEntry(
+        id: stableId('degiro-cash'),
+        kind: CashKind.balance,
+        date: date,
+        cents: (left * 100).round(),
+      );
+    }
+    final kind = _kindOf(row[5]);
+    final amount = _number(row[8]);
+    if (kind == null || amount == null || amount == 0) continue;
+    final currency = row[7].trim();
+    final rate = currency == 'EUR' ? 1.0 : rates[i];
+    if (rate == null) {
+      throw FormatException('No exchange rate', row.join(','));
+    }
+    final content = [
+      row[0],
+      row[1],
+      row[4],
+      row[5],
+      currency,
+      row[8],
+      row[10],
+    ].join('\u0000');
+    final occurrence = seen[content] = (seen[content] ?? 0) + 1;
+    entries.add(
+      CashEntry(
+        id: stableId('degiro-account\u0000$content\u0000$occurrence'),
+        kind: kind,
+        date: date,
+        isin: row[4].trim(),
+        cents: (amount / rate * 100).round(),
+      ),
+    );
+  }
+  return [...entries, ?balance];
 }
 
 /// Throws [FormatException] when the file is not a Degiro transactions export.
