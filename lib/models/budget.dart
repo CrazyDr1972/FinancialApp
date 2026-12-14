@@ -1,7 +1,7 @@
 /// Envelope budgeting as YNAB does it, computed from the transactions.
 ///
-/// Accounts with no categorised transaction are tracking accounts, outside
-/// the budget. A category's money left over carries to the next month;
+/// Investments, property, personal loans and unused accounts with nothing
+/// categorised are tracking accounts, outside the budget. A category's money left over carries to the next month;
 /// overspending does not: what was paid in cash comes out of the next
 /// month's Ready to Assign, what was paid by credit card stays as card debt.
 /// Spending on a card moves the money that covers it to the card's payment
@@ -28,6 +28,12 @@ String cardPaymentLabel(String account) => '$cardPaymentGroup: $account';
 String categoryLabel(Transaction t) =>
     t.categoryGroup.isEmpty ? t.category : '${t.categoryGroup}: ${t.category}';
 
+/// What the app writes as the category of a transfer (YNAB leaves it empty).
+const noCategoryName = 'Category not needed';
+
+bool _isCategorised(Transaction t) =>
+    t.category.isNotEmpty && t.category != noCategoryName;
+
 /// The month of [date], at its first day.
 DateTime monthOf(DateTime date) => DateTime(date.year, date.month);
 
@@ -35,10 +41,19 @@ class BudgetAccounts {
   const BudgetAccounts({required this.onBudget, required this.cards});
 
   factory BudgetAccounts.of(Iterable<Transaction> transactions) {
-    final onBudget = {
-      for (final t in transactions)
-        if (t.category.isNotEmpty) t.account,
-    };
+    final onBudget = <String>{};
+    for (final t in transactions) {
+      switch (classifyAccount(t.account)) {
+        case AccountType.liquid || AccountType.creditCard:
+          onBudget.add(t.account);
+        case AccountType.inactive:
+          if (_isCategorised(t)) onBudget.add(t.account);
+        case AccountType.investment ||
+            AccountType.asset ||
+            AccountType.personalDebts:
+          break;
+      }
+    }
     return BudgetAccounts(
       onBudget: onBudget,
       cards: {
@@ -78,7 +93,7 @@ class MonthActivity {
     final isCard = accounts.cards.contains(t.account);
     if (t.categoryGroup == inflowGroup) {
       inflow += t.netCents;
-    } else if (t.category.isNotEmpty) {
+    } else if (_isCategorised(t)) {
       final label = categoryLabel(t);
       categories[label] = (categories[label] ?? 0) + t.netCents;
       if (isCard) {

@@ -43,9 +43,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - Budgeting (roadmap 4): `lib/models/budget.dart` computes YNAB's envelopes
   from the transactions (`computeBudget`), `lib/ui/budget.dart` shows them
   (section 4). Fresh start `budgetStart` = January 2027: the cash then is
-  Ready to Assign; earlier months show activity only. Accounts with no
-  categorised transaction are tracking accounts; cards are
-  `AccountType.creditCard` ones, each with a payment category. Activity and
+  Ready to Assign; earlier months show activity only. Liquid and card
+  accounts are on budget, investment/asset/loan ones never, inactive ones if
+  categorised; cards are `AccountType.creditCard` ones, each with a payment
+  category. The app's transfers carry `Category not needed`
+  (`noCategoryName`), which is no category; YNAB's export leaves it empty, so
+  check budget logic against the app's database too. Activity and
   available of YNAB's `Plan.csv` matched for normal categories (2026); card
   payment categories differed in overspent months (loan category with
   charges and returns on different cards). Amounts are typed in the page

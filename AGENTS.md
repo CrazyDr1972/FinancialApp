@@ -99,7 +99,8 @@ Done and in daily use on all three devices:
   through `budget_entries` (`supabase/schema.sql` must be run once on
   Supabase; ask the user whether they have). Next: quick assign/targets,
   category management, phone. `Δανεικά: Νικούλα` is the user's monthly loan
-  repayment envelope.
+  repayment envelope. The user ran the SQL on 2026-12-14.
+- v1.8.9: fixes Δανεικά counting in the budget (negative Ready to Assign).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

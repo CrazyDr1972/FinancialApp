@@ -169,6 +169,24 @@ void main() {
     expect(parseAssignment('abc', 500), isNull);
   });
 
+  test('a loan account stays outside, whatever its transfers are called', () {
+    final result = budget([
+      income(january, 50000),
+      row(january, -4000000, account: 'Δανεικά', category: ''),
+      row(
+        january,
+        2000,
+        account: 'Δανεικά',
+        category: noCategoryName,
+        group: '',
+        payee: 'Transfer: $cash',
+      ),
+      row(january, -2000, payee: 'Transfer : Δανεικά'),
+    ], january);
+    expect(result.readyToAssign, 50000);
+    expect(result.categories.keys, [food]);
+  });
+
   test('a month before the start shows only its activity', () {
     final result = budget([
       row(DateTime(2025, 11, 3), -1500),

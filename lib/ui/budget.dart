@@ -72,7 +72,8 @@ class _BudgetPageState extends State<_BudgetPage> {
   Map<String, List<String>> _groups() {
     final labels = {
       for (final label in categories)
-        if (_groupOfLabel(label) != inflowGroup) label,
+        if (_groupOfLabel(label) != inflowGroup && label != noCategoryName)
+          label,
       for (final card in snapshot.cards) cardPaymentLabel(card),
       for (final entry in snapshot.categories.entries)
         if (entry.value.activity != 0 ||
