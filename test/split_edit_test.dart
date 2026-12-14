@@ -572,4 +572,28 @@ void main() {
     expect(find.text('Ταβέρνα'), findsNothing);
     expect(find.text('Δεν βρέθηκαν συναλλαγές.'), findsOneWidget);
   });
+
+  desktopTest('the header checkbox clears a partial selection', (tester) async {
+    await pumpDesktop(tester, [
+      tx('ένα', outflowCents: 100),
+      tx('δύο', outflowCents: 200),
+    ]);
+    List<bool?> ticks() => [
+      for (final box in tester.widgetList<Checkbox>(find.byType(Checkbox)))
+        box.value,
+    ];
+    Future<void> tick(int index) async {
+      await tester.tap(find.byType(Checkbox).at(index));
+      await tester.pumpAndSettle();
+    }
+
+    await tick(1);
+    expect(ticks(), [null, true, false]);
+    await tick(0);
+    expect(ticks(), [false, false, false]);
+    await tick(0);
+    expect(ticks(), [true, true, true]);
+    await tick(0);
+    expect(ticks(), [false, false, false]);
+  });
 }

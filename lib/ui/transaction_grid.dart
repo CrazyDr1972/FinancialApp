@@ -488,8 +488,9 @@ class _TransactionTable extends StatelessWidget {
         selectable.isNotEmpty &&
         selectable.every((entry) => entry.row.selected);
     final anySelected = selectable.any((entry) => entry.row.selected);
+    // With some or all selected ("-" or ticked) it clears them.
     void selectAll(bool? _) {
-      final target = !allSelected;
+      final target = !anySelected;
       for (final entry in selectable) {
         if (entry.row.selected != target) entry.row.onSelectChanged!(target);
       }
