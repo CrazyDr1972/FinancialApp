@@ -4292,53 +4292,63 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               ),
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
               children: [
-                FilledButton.icon(
-                  onPressed: _beginAddTransaction,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Προσθήκη συναλλαγής'),
-                ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
-                  OutlinedButton.icon(
-                    onPressed: _importBankFile,
-                    icon: const Icon(Icons.account_balance),
-                    label: const Text('Import Τράπεζας'),
+                // View and search stay at the right edge.
+                Expanded(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _beginAddTransaction,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Προσθήκη συναλλαγής'),
+                      ),
+                      if (!kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.windows)
+                        OutlinedButton.icon(
+                          onPressed: _importBankFile,
+                          icon: const Icon(Icons.account_balance),
+                          label: const Text('Import Τράπεζας'),
+                        ),
+                      TextButton.icon(
+                        onPressed: null,
+                        icon: const Icon(Icons.undo),
+                        label: const Text('Undo'),
+                      ),
+                      TextButton.icon(
+                        onPressed: null,
+                        icon: const Icon(Icons.redo),
+                        label: const Text('Redo'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
+                        icon: Icon(
+                          _splitKeys.isNotEmpty &&
+                                  _splitKeys.every(_collapsedSplits.contains)
+                              ? Icons.unfold_more
+                              : Icons.unfold_less,
+                        ),
+                        label: Text(
+                          _splitKeys.isNotEmpty &&
+                                  _splitKeys.every(_collapsedSplits.contains)
+                              ? 'Expand splits'
+                              : 'Collapse splits',
+                        ),
+                      ),
+                    ],
                   ),
-                TextButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.undo),
-                  label: const Text('Undo'),
                 ),
-                TextButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.redo),
-                  label: const Text('Redo'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
-                  icon: Icon(
-                    _splitKeys.isNotEmpty &&
-                            _splitKeys.every(_collapsedSplits.contains)
-                        ? Icons.unfold_more
-                        : Icons.unfold_less,
-                  ),
-                  label: Text(
-                    _splitKeys.isNotEmpty &&
-                            _splitKeys.every(_collapsedSplits.contains)
-                        ? 'Expand splits'
-                        : 'Collapse splits',
-                  ),
-                ),
+                const SizedBox(width: 10),
                 OutlinedButton.icon(
                   onPressed: () => _openViewOptions(account),
                   icon: const Icon(Icons.arrow_drop_down),
                   iconAlignment: IconAlignment.end,
                   label: Text(_viewButtonLabel(_view)),
                 ),
+                const SizedBox(width: 10),
                 SizedBox(
                   width: 250,
                   child: TextField(
@@ -4346,7 +4356,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Αναζήτηση λογαριασμού...',
+                      hintText: 'Αναζήτηση',
                       isDense: true,
                     ),
                   ),
