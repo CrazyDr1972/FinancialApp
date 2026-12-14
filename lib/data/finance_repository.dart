@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../models/ids.dart';
 import '../models/scheduled_transaction.dart';
 import '../models/split_groups.dart';
+import '../models/targets.dart';
 import '../models/transaction.dart';
 import 'database.dart';
 
@@ -59,6 +60,7 @@ class FinanceRepository {
   /// (e.g. the bundled seed) must not overwrite the server's.
   Future<void> clearForServerCopy() => _db.transaction(() async {
     await _db.delete(_db.budgetEntries).go();
+    await _db.delete(_db.categoryTargets).go();
     await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
@@ -438,6 +440,60 @@ class FinanceRepository {
           ),
       ]);
     });
+  }
+
+  /// The targets by category label.
+  Future<Map<String, CategoryTarget>> loadTargets() async {
+    final rows = await (_db.select(
+      _db.categoryTargets,
+    )..where((t) => t.deleted.equals(false))).get();
+    return {
+      for (final row in rows)
+        // A cadence from a newer version is left alone.
+        if (TargetCadence.values.asNameMap()[row.cadence] case final cadence?)
+          row.category: CategoryTarget(
+            amountCents: row.amountCents,
+            cadence: cadence,
+            refill: row.refill,
+            due: row.due.isEmpty ? null : DateTime.parse('${row.due}-01'),
+          ),
+    };
+  }
+
+  /// Sets or removes (null) the target of [category]. The id follows from the
+  /// category, so devices agree on the row.
+  Future<void> saveTarget(String category, CategoryTarget? target) async {
+    final id = stableId('target\u0000$category');
+    if (target == null) {
+      await (_db.update(
+        _db.categoryTargets,
+      )..where((t) => t.id.equals(id))).write(
+        CategoryTargetsCompanion(
+          deleted: const Value(true),
+          updatedAt: Value(_clock()),
+          dirty: const Value(true),
+        ),
+      );
+      return;
+    }
+    final due = target.due;
+    await _db
+        .into(_db.categoryTargets)
+        .insertOnConflictUpdate(
+          CategoryTargetsCompanion.insert(
+            id: id,
+            category: category,
+            amountCents: target.amountCents,
+            cadence: target.cadence.name,
+            refill: target.refill,
+            due: due == null
+                ? ''
+                : '${due.year}-${due.month.toString().padLeft(2, '0')}',
+            updatedAt: _clock(),
+            deleted: const Value(false),
+            dirty: const Value(true),
+          ),
+        );
   }
 
   /// Loads the live scheduled transactions, soonest first.

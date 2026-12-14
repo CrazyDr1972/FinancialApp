@@ -115,7 +115,7 @@ class SyncService extends ChangeNotifier {
   String? error;
   DateTime? lastSync;
 
-  /// The server still lacks the budget's table.
+  /// The server still lacks one of the budget's tables.
   bool budgetTableMissing = false;
 
   String? get email => _client?.auth.currentUser?.email;
@@ -221,7 +221,7 @@ class SyncService extends ChangeNotifier {
       }
       final engine = SyncEngine(_db, SupabaseRemote(client));
       final result = await engine.sync();
-      budgetTableMissing = engine.missingTables.contains('budget_entries');
+      budgetTableMissing = engine.missingTables.isNotEmpty;
       state = SyncState.idle;
       error = null;
       lastSync = DateTime.now();

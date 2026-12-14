@@ -108,6 +108,11 @@ Done and in daily use on all three devices:
   transactions behind it.
 - v1.9.2: next to the month, the budget page shows assigned, spent and the
   difference (card payment categories stay out of all three).
+- v1.9.3: category targets (monthly, yearly or once by a month) and
+  Auto-Assign, in a panel on the right of the budget page. Needs
+  `category_targets` from `supabase/schema.sql` run once on Supabase (ask the
+  user whether they have). Targets are typed in the app: YNAB's export has
+  none. Next: category management, budgeting on the phone.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

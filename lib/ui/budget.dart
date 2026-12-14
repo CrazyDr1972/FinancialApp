@@ -35,6 +35,11 @@ class _BudgetPage extends StatefulWidget {
     required this.onShow,
     required this.onNewCategory,
     required this.transactions,
+    required this.padding,
+    required this.assigned,
+    required this.targets,
+    required this.onTarget,
+    required this.recompute,
   });
 
   final DateTime month;
@@ -64,6 +69,18 @@ class _BudgetPage extends StatefulWidget {
   /// The transactions behind each category's activity.
   final Map<String, List<Transaction>> transactions;
 
+  final EdgeInsets padding;
+
+  /// The amounts given in every month, per month and label.
+  final Map<DateTime, Map<String, int>> assigned;
+
+  /// The targets by category label.
+  final Map<String, CategoryTarget> targets;
+  final void Function(String label, CategoryTarget? target) onTarget;
+
+  /// The budget with [month]'s amounts changed to these.
+  final BudgetSnapshot Function(Map<String, int> amounts) recompute;
+
   @override
   State<_BudgetPage> createState() => _BudgetPageState();
 }
@@ -71,6 +88,15 @@ class _BudgetPage extends StatefulWidget {
 class _BudgetPageState extends State<_BudgetPage> {
   /// The category whose amount is being typed.
   String? _editing;
+
+  /// The category the side panel is about, or null for the whole month.
+  String? _selected;
+
+  /// Whether the panel sits beside the list (else it opens as a dialog).
+  bool _side = false;
+
+  /// [setState] for the panel's extension, which may not call it itself.
+  void _update(VoidCallback change) => setState(change);
 
   DateTime get month => widget.month;
   DateTime get today => widget.today;
@@ -90,12 +116,15 @@ class _BudgetPageState extends State<_BudgetPage> {
     for (final label in categories)
       if (_groupOfLabel(label) != inflowGroup && label != noCategoryName) label,
     for (final card in snapshot.cards) cardPaymentLabel(card),
+    ...widget.targets.keys,
     for (final entry in snapshot.categories.entries)
       if (_hasMoney(entry.value)) entry.key,
   }.toList()..sort();
 
   bool _isShown(String label) =>
-      widget.shown.contains(label) || _hasMoney(snapshot.categories[label]);
+      widget.shown.contains(label) ||
+      (snapshot.budgeted && widget.targets.containsKey(label)) ||
+      _hasMoney(snapshot.categories[label]);
 
   /// The rows by group: the categories with money or movement and those added
   /// by hand. In a budgeted month a group stays even with no rows, for its
@@ -226,7 +255,8 @@ class _BudgetPageState extends State<_BudgetPage> {
     final width = compact ? _budgetCompactAmountWidth : _budgetAmountWidth;
     final budgeted = snapshot.budgeted;
     const empty = CategoryMonth();
-    return Column(
+    final selected = _selected;
+    Widget page(bool side) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _PageTitle(
@@ -292,6 +322,12 @@ class _BudgetPageState extends State<_BudgetPage> {
                     const Text('Προς ανάθεση'),
                   ],
                 ),
+              ),
+            if (budgeted && !side)
+              OutlinedButton.icon(
+                onPressed: () => _showPanel(null),
+                icon: const Icon(Icons.bolt, size: 18),
+                label: const Text('Auto-Assign'),
               ),
           ],
         ),
@@ -367,6 +403,34 @@ class _BudgetPageState extends State<_BudgetPage> {
           ),
         ],
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = budgeted && constraints.maxWidth >= _budgetPanelFrom;
+        _side = side;
+        final list = SingleChildScrollView(
+          padding: widget.padding,
+          child: page(side),
+        );
+        if (!side) return list;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: list),
+            SizedBox(
+              width: _budgetPanelWidth,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  top: widget.padding.top,
+                  right: 16,
+                  bottom: widget.padding.bottom,
+                ),
+                child: _panel(selected),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -639,17 +703,27 @@ class _BudgetPageState extends State<_BudgetPage> {
         : of.cashOverspent > 0
         ? const Color(0xFFF9D9D4)
         : const Color(0xFFFCEBC3);
-    return Padding(
+    return Container(
       key: ValueKey('budget:$label'),
+      color: _side && _selected == label ? const Color(0xFFE5ECFB) : null,
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: _line(
         width: width,
         compact: compact,
         name: Padding(
           padding: const EdgeInsets.only(left: 24),
-          child: _withTransactions(
-            label,
-            Text(name, overflow: TextOverflow.ellipsis),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: snapshot.budgeted ? () => _select(label) : null,
+                child: _withTransactions(
+                  label,
+                  Text(name, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+              _targetLine(label),
+            ],
           ),
         ),
         assigned: _assignedCell(label, of),

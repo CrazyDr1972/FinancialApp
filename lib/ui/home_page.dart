@@ -45,6 +45,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   DateTime? _budgetMonth;
   final Set<String> _collapsedBudgetGroups = {};
   Map<DateTime, Map<String, int>> _assigned = const {};
+  Map<String, CategoryTarget> _targets = const {};
   int _budgetRevision = 0;
 
   /// Rows added to a month's budget page that have no money yet (this run).
@@ -2793,10 +2794,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         final scheduled = await repository.loadScheduled();
         final categories = await repository.loadCategories();
         final assigned = await repository.loadBudget();
+        final targets = await repository.loadTargets();
         if (!mounted) return;
         _repository = repository;
         setState(() {
           _assigned = assigned;
+          _targets = targets;
           _budgetRevision++;
           _storedCategories = categories;
           _transactions = stored;
@@ -3260,6 +3263,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final scheduled = await repository.loadScheduled();
       final categories = await repository.loadCategories();
       final assigned = await repository.loadBudget();
+      final targets = await repository.loadTargets();
       if (!mounted) return;
       // A local change made meanwhile may be missing from what was read.
       if (revision != _dataRevision || budgetRevision != _budgetRevision) {
@@ -3284,6 +3288,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         // Not a local edit, so not through _mutateTransactions: these rows
         // are already in the database.
         _assigned = assigned;
+        _targets = targets;
         _budgetRevision++;
         _storedCategories = categories;
         _transactions = transactions;
@@ -3625,6 +3630,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     // The ZIP import lives on the overview only.
     final showHeader = !compact && _section == 0;
     final horizontalPadding = wide ? 38.0 : 18.0;
+    if (_section == 4) {
+      return _buildBudget(
+        EdgeInsets.fromLTRB(horizontalPadding, 24, horizontalPadding, 32),
+      );
+    }
     final scrollView = CustomScrollView(
       slivers: [
         if (showHeader)
@@ -3644,7 +3654,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   child: switch (_section) {
                     0 => _buildDashboard(),
                     3 => _buildScheduled(),
-                    4 => _buildBudget(),
                     _ => _buildReports(),
                   },
                 ),
@@ -4568,8 +4577,33 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     }
   }
 
-  Widget _buildBudget() {
-    if (_transactions.isEmpty) return _EmptyState(onImport: _importRegister);
+  /// Sets or removes (null) the target of a category.
+  void _setTarget(String label, CategoryTarget? target) {
+    if (!mounted || _targets[label] == target) return;
+    setState(() {
+      final targets = {..._targets};
+      if (target == null) {
+        targets.remove(label);
+      } else {
+        targets[label] = target;
+      }
+      _targets = targets;
+      _budgetRevision++;
+    });
+    final repository = _repository;
+    if (repository != null) {
+      _enqueueWrite(() => repository.saveTarget(label, target));
+    }
+  }
+
+  /// The budget page scrolls itself, so that its side panel stays in place.
+  Widget _buildBudget(EdgeInsets padding) {
+    if (_transactions.isEmpty) {
+      return SingleChildScrollView(
+        padding: padding,
+        child: _EmptyState(onImport: _importRegister),
+      );
+    }
     final today = DateTime.now();
     final current = monthOf(today);
     final month =
@@ -4590,6 +4624,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       () => budgetTransactions(_transactions, month: month, today: today),
     );
     return _BudgetPage(
+      padding: padding,
+      assigned: _assigned,
+      targets: _targets,
+      onTarget: _setTarget,
+      recompute: (amounts) => computeBudget(
+        _transactions,
+        month: month,
+        today: today,
+        assigned: {
+          ..._assigned,
+          month: {...?_assigned[month], ...amounts},
+        },
+      ),
       transactions: entries,
       onAssign: (amounts) => _assign(month, amounts),
       tableMissing: _syncService?.budgetTableMissing ?? false,

@@ -4084,6 +4084,575 @@ class BudgetEntriesCompanion extends UpdateCompanion<BudgetEntryRow> {
   }
 }
 
+class $CategoryTargetsTable extends CategoryTargets
+    with TableInfo<$CategoryTargetsTable, CategoryTargetRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CategoryTargetsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountCentsMeta = const VerificationMeta(
+    'amountCents',
+  );
+  @override
+  late final GeneratedColumn<int> amountCents = GeneratedColumn<int>(
+    'amount_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cadenceMeta = const VerificationMeta(
+    'cadence',
+  );
+  @override
+  late final GeneratedColumn<String> cadence = GeneratedColumn<String>(
+    'cadence',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _refillMeta = const VerificationMeta('refill');
+  @override
+  late final GeneratedColumn<bool> refill = GeneratedColumn<bool>(
+    'refill',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("refill" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _dueMeta = const VerificationMeta('due');
+  @override
+  late final GeneratedColumn<String> due = GeneratedColumn<String>(
+    'due',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    category,
+    amountCents,
+    cadence,
+    refill,
+    due,
+    updatedAt,
+    deleted,
+    dirty,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'category_targets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CategoryTargetRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryMeta);
+    }
+    if (data.containsKey('amount_cents')) {
+      context.handle(
+        _amountCentsMeta,
+        amountCents.isAcceptableOrUnknown(
+          data['amount_cents']!,
+          _amountCentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountCentsMeta);
+    }
+    if (data.containsKey('cadence')) {
+      context.handle(
+        _cadenceMeta,
+        cadence.isAcceptableOrUnknown(data['cadence']!, _cadenceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cadenceMeta);
+    }
+    if (data.containsKey('refill')) {
+      context.handle(
+        _refillMeta,
+        refill.isAcceptableOrUnknown(data['refill']!, _refillMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_refillMeta);
+    }
+    if (data.containsKey('due')) {
+      context.handle(
+        _dueMeta,
+        due.isAcceptableOrUnknown(data['due']!, _dueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CategoryTargetRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CategoryTargetRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      amountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_cents'],
+      )!,
+      cadence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cadence'],
+      )!,
+      refill: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}refill'],
+      )!,
+      due: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+    );
+  }
+
+  @override
+  $CategoryTargetsTable createAlias(String alias) {
+    return $CategoryTargetsTable(attachedDatabase, alias);
+  }
+}
+
+class CategoryTargetRow extends DataClass
+    implements Insertable<CategoryTargetRow> {
+  final String id;
+  final String category;
+  final int amountCents;
+
+  /// A `TargetCadence` name.
+  final String cadence;
+  final bool refill;
+
+  /// `yyyy-MM`, empty when monthly.
+  final String due;
+  final int updatedAt;
+  final bool deleted;
+  final bool dirty;
+  const CategoryTargetRow({
+    required this.id,
+    required this.category,
+    required this.amountCents,
+    required this.cadence,
+    required this.refill,
+    required this.due,
+    required this.updatedAt,
+    required this.deleted,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['category'] = Variable<String>(category);
+    map['amount_cents'] = Variable<int>(amountCents);
+    map['cadence'] = Variable<String>(cadence);
+    map['refill'] = Variable<bool>(refill);
+    map['due'] = Variable<String>(due);
+    map['updated_at'] = Variable<int>(updatedAt);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  CategoryTargetsCompanion toCompanion(bool nullToAbsent) {
+    return CategoryTargetsCompanion(
+      id: Value(id),
+      category: Value(category),
+      amountCents: Value(amountCents),
+      cadence: Value(cadence),
+      refill: Value(refill),
+      due: Value(due),
+      updatedAt: Value(updatedAt),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory CategoryTargetRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CategoryTargetRow(
+      id: serializer.fromJson<String>(json['id']),
+      category: serializer.fromJson<String>(json['category']),
+      amountCents: serializer.fromJson<int>(json['amountCents']),
+      cadence: serializer.fromJson<String>(json['cadence']),
+      refill: serializer.fromJson<bool>(json['refill']),
+      due: serializer.fromJson<String>(json['due']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'category': serializer.toJson<String>(category),
+      'amountCents': serializer.toJson<int>(amountCents),
+      'cadence': serializer.toJson<String>(cadence),
+      'refill': serializer.toJson<bool>(refill),
+      'due': serializer.toJson<String>(due),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  CategoryTargetRow copyWith({
+    String? id,
+    String? category,
+    int? amountCents,
+    String? cadence,
+    bool? refill,
+    String? due,
+    int? updatedAt,
+    bool? deleted,
+    bool? dirty,
+  }) => CategoryTargetRow(
+    id: id ?? this.id,
+    category: category ?? this.category,
+    amountCents: amountCents ?? this.amountCents,
+    cadence: cadence ?? this.cadence,
+    refill: refill ?? this.refill,
+    due: due ?? this.due,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+  );
+  CategoryTargetRow copyWithCompanion(CategoryTargetsCompanion data) {
+    return CategoryTargetRow(
+      id: data.id.present ? data.id.value : this.id,
+      category: data.category.present ? data.category.value : this.category,
+      amountCents: data.amountCents.present
+          ? data.amountCents.value
+          : this.amountCents,
+      cadence: data.cadence.present ? data.cadence.value : this.cadence,
+      refill: data.refill.present ? data.refill.value : this.refill,
+      due: data.due.present ? data.due.value : this.due,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoryTargetRow(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('amountCents: $amountCents, ')
+          ..write('cadence: $cadence, ')
+          ..write('refill: $refill, ')
+          ..write('due: $due, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    category,
+    amountCents,
+    cadence,
+    refill,
+    due,
+    updatedAt,
+    deleted,
+    dirty,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CategoryTargetRow &&
+          other.id == this.id &&
+          other.category == this.category &&
+          other.amountCents == this.amountCents &&
+          other.cadence == this.cadence &&
+          other.refill == this.refill &&
+          other.due == this.due &&
+          other.updatedAt == this.updatedAt &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty);
+}
+
+class CategoryTargetsCompanion extends UpdateCompanion<CategoryTargetRow> {
+  final Value<String> id;
+  final Value<String> category;
+  final Value<int> amountCents;
+  final Value<String> cadence;
+  final Value<bool> refill;
+  final Value<String> due;
+  final Value<int> updatedAt;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const CategoryTargetsCompanion({
+    this.id = const Value.absent(),
+    this.category = const Value.absent(),
+    this.amountCents = const Value.absent(),
+    this.cadence = const Value.absent(),
+    this.refill = const Value.absent(),
+    this.due = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CategoryTargetsCompanion.insert({
+    required String id,
+    required String category,
+    required int amountCents,
+    required String cadence,
+    required bool refill,
+    required String due,
+    required int updatedAt,
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       category = Value(category),
+       amountCents = Value(amountCents),
+       cadence = Value(cadence),
+       refill = Value(refill),
+       due = Value(due),
+       updatedAt = Value(updatedAt);
+  static Insertable<CategoryTargetRow> custom({
+    Expression<String>? id,
+    Expression<String>? category,
+    Expression<int>? amountCents,
+    Expression<String>? cadence,
+    Expression<bool>? refill,
+    Expression<String>? due,
+    Expression<int>? updatedAt,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (category != null) 'category': category,
+      if (amountCents != null) 'amount_cents': amountCents,
+      if (cadence != null) 'cadence': cadence,
+      if (refill != null) 'refill': refill,
+      if (due != null) 'due': due,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CategoryTargetsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? category,
+    Value<int>? amountCents,
+    Value<String>? cadence,
+    Value<bool>? refill,
+    Value<String>? due,
+    Value<int>? updatedAt,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return CategoryTargetsCompanion(
+      id: id ?? this.id,
+      category: category ?? this.category,
+      amountCents: amountCents ?? this.amountCents,
+      cadence: cadence ?? this.cadence,
+      refill: refill ?? this.refill,
+      due: due ?? this.due,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (amountCents.present) {
+      map['amount_cents'] = Variable<int>(amountCents.value);
+    }
+    if (cadence.present) {
+      map['cadence'] = Variable<String>(cadence.value);
+    }
+    if (refill.present) {
+      map['refill'] = Variable<bool>(refill.value);
+    }
+    if (due.present) {
+      map['due'] = Variable<String>(due.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CategoryTargetsCompanion(')
+          ..write('id: $id, ')
+          ..write('category: $category, ')
+          ..write('amountCents: $amountCents, ')
+          ..write('cadence: $cadence, ')
+          ..write('refill: $refill, ')
+          ..write('due: $due, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MetaTable extends Meta with TableInfo<$MetaTable, MetaRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -4302,6 +4871,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ScheduledTransactionsTable scheduledTransactions =
       $ScheduledTransactionsTable(this);
   late final $BudgetEntriesTable budgetEntries = $BudgetEntriesTable(this);
+  late final $CategoryTargetsTable categoryTargets = $CategoryTargetsTable(
+    this,
+  );
   late final $MetaTable meta = $MetaTable(this);
   late final Index transactionsAccount = Index(
     'transactions_account',
@@ -4324,6 +4896,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactionImages,
     scheduledTransactions,
     budgetEntries,
+    categoryTargets,
     meta,
     transactionsAccount,
     transactionsUpdated,
@@ -8091,6 +8664,290 @@ typedef $$BudgetEntriesTableProcessedTableManager =
       BudgetEntryRow,
       PrefetchHooks Function()
     >;
+typedef $$CategoryTargetsTableCreateCompanionBuilder =
+    CategoryTargetsCompanion Function({
+      required String id,
+      required String category,
+      required int amountCents,
+      required String cadence,
+      required bool refill,
+      required String due,
+      required int updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+typedef $$CategoryTargetsTableUpdateCompanionBuilder =
+    CategoryTargetsCompanion Function({
+      Value<String> id,
+      Value<String> category,
+      Value<int> amountCents,
+      Value<String> cadence,
+      Value<bool> refill,
+      Value<String> due,
+      Value<int> updatedAt,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int> rowid,
+    });
+
+class $$CategoryTargetsTableFilterComposer
+    extends Composer<_$AppDatabase, $CategoryTargetsTable> {
+  $$CategoryTargetsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cadence => $composableBuilder(
+    column: $table.cadence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get refill => $composableBuilder(
+    column: $table.refill,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get due => $composableBuilder(
+    column: $table.due,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CategoryTargetsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CategoryTargetsTable> {
+  $$CategoryTargetsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cadence => $composableBuilder(
+    column: $table.cadence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get refill => $composableBuilder(
+    column: $table.refill,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get due => $composableBuilder(
+    column: $table.due,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CategoryTargetsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CategoryTargetsTable> {
+  $$CategoryTargetsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cadence =>
+      $composableBuilder(column: $table.cadence, builder: (column) => column);
+
+  GeneratedColumn<bool> get refill =>
+      $composableBuilder(column: $table.refill, builder: (column) => column);
+
+  GeneratedColumn<String> get due =>
+      $composableBuilder(column: $table.due, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+}
+
+class $$CategoryTargetsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CategoryTargetsTable,
+          CategoryTargetRow,
+          $$CategoryTargetsTableFilterComposer,
+          $$CategoryTargetsTableOrderingComposer,
+          $$CategoryTargetsTableAnnotationComposer,
+          $$CategoryTargetsTableCreateCompanionBuilder,
+          $$CategoryTargetsTableUpdateCompanionBuilder,
+          (
+            CategoryTargetRow,
+            BaseReferences<
+              _$AppDatabase,
+              $CategoryTargetsTable,
+              CategoryTargetRow
+            >,
+          ),
+          CategoryTargetRow,
+          PrefetchHooks Function()
+        > {
+  $$CategoryTargetsTableTableManager(
+    _$AppDatabase db,
+    $CategoryTargetsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CategoryTargetsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CategoryTargetsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CategoryTargetsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<int> amountCents = const Value.absent(),
+                Value<String> cadence = const Value.absent(),
+                Value<bool> refill = const Value.absent(),
+                Value<String> due = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CategoryTargetsCompanion(
+                id: id,
+                category: category,
+                amountCents: amountCents,
+                cadence: cadence,
+                refill: refill,
+                due: due,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String category,
+                required int amountCents,
+                required String cadence,
+                required bool refill,
+                required String due,
+                required int updatedAt,
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CategoryTargetsCompanion.insert(
+                id: id,
+                category: category,
+                amountCents: amountCents,
+                cadence: cadence,
+                refill: refill,
+                due: due,
+                updatedAt: updatedAt,
+                deleted: deleted,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CategoryTargetsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CategoryTargetsTable,
+      CategoryTargetRow,
+      $$CategoryTargetsTableFilterComposer,
+      $$CategoryTargetsTableOrderingComposer,
+      $$CategoryTargetsTableAnnotationComposer,
+      $$CategoryTargetsTableCreateCompanionBuilder,
+      $$CategoryTargetsTableUpdateCompanionBuilder,
+      (
+        CategoryTargetRow,
+        BaseReferences<_$AppDatabase, $CategoryTargetsTable, CategoryTargetRow>,
+      ),
+      CategoryTargetRow,
+      PrefetchHooks Function()
+    >;
 typedef $$MetaTableCreateCompanionBuilder =
     MetaCompanion Function({
       required String key,
@@ -8238,5 +9095,7 @@ class $AppDatabaseManager {
       $$ScheduledTransactionsTableTableManager(_db, _db.scheduledTransactions);
   $$BudgetEntriesTableTableManager get budgetEntries =>
       $$BudgetEntriesTableTableManager(_db, _db.budgetEntries);
+  $$CategoryTargetsTableTableManager get categoryTargets =>
+      $$CategoryTargetsTableTableManager(_db, _db.categoryTargets);
   $$MetaTableTableManager get meta => $$MetaTableTableManager(_db, _db.meta);
 }

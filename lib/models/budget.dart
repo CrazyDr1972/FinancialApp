@@ -117,6 +117,7 @@ class CategoryMonth {
     this.activity = 0,
     this.available = 0,
     this.cashOverspent = 0,
+    this.cardActivity = 0,
   });
 
   final int assigned;
@@ -126,6 +127,9 @@ class CategoryMonth {
   /// The part of a negative [available] that next month's Ready to Assign
   /// pays; the rest is card debt.
   final int cashOverspent;
+
+  /// The part of [activity] done by card.
+  final int cardActivity;
 }
 
 /// One month of every category that has money or movement. [carried] is what
@@ -156,6 +160,7 @@ Map<String, CategoryMonth> budgetMonth({
       activity: net,
       available: available,
       cashOverspent: math.min(math.max(0, -available), math.max(0, -funds)),
+      cardActivity: cardNet,
     );
 
     // Refunds go back in full; spending moves only what the category holds.
@@ -229,9 +234,18 @@ class BudgetSnapshot {
     required this.uncategorized,
     required this.budgeted,
     required this.cards,
+    this.carried = const {},
+    this.history = const {},
   });
 
   final Map<String, CategoryMonth> categories;
+
+  /// What each category had left over at the start of every budgeted month up
+  /// to this one.
+  final Map<DateTime, Map<String, int>> carried;
+
+  /// The net amount of every category in every month, budgeted or not.
+  final Map<DateTime, Map<String, int>> history;
   final int readyToAssign;
   final int uncategorized;
 
@@ -306,6 +320,9 @@ BudgetSnapshot computeBudget(
     activity.putIfAbsent(monthOf(t.date), MonthActivity.new).add(t, accounts);
   }
 
+  final history = {
+    for (final entry in activity.entries) entry.key: entry.value.categories,
+  };
   if (target.isBefore(first)) {
     final of = activity[target] ?? MonthActivity();
     return BudgetSnapshot(
@@ -314,10 +331,12 @@ BudgetSnapshot computeBudget(
       uncategorized: of.uncategorized,
       cards: accounts.cards,
       budgeted: false,
+      history: history,
     );
   }
 
   var carried = <String, int>{};
+  final carriedIn = <DateTime, Map<String, int>>{};
   var result = <String, CategoryMonth>{};
   var overspent = 0;
   for (
@@ -327,6 +346,7 @@ BudgetSnapshot computeBudget(
   ) {
     final of = activity[current] ?? MonthActivity();
     ready += of.inflow - overspent;
+    carriedIn[current] = carried;
     result = budgetMonth(
       activity: of,
       carried: carried,
@@ -351,5 +371,7 @@ BudgetSnapshot computeBudget(
     uncategorized: activity[target]?.uncategorized ?? 0,
     cards: accounts.cards,
     budgeted: true,
+    carried: carriedIn,
+    history: history,
   );
 }

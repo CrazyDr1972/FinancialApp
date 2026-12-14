@@ -148,6 +148,28 @@ class BudgetEntries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// What a category should get (see `CategoryTarget`), one row per category
+/// label.
+@DataClassName('CategoryTargetRow')
+class CategoryTargets extends Table {
+  TextColumn get id => text()();
+  TextColumn get category => text()();
+  IntColumn get amountCents => integer()();
+
+  /// A `TargetCadence` name.
+  TextColumn get cadence => text()();
+  BoolColumn get refill => boolean()();
+
+  /// `yyyy-MM`, empty when monthly.
+  TextColumn get due => text()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local key/value settings that are not synced (e.g. import timestamps).
 @DataClassName('MetaRow')
 class Meta extends Table {
@@ -168,6 +190,7 @@ class Meta extends Table {
     TransactionImages,
     ScheduledTransactions,
     BudgetEntries,
+    CategoryTargets,
     Meta,
   ],
 )
@@ -186,7 +209,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -213,6 +236,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await m.createTable(budgetEntries);
+      }
+      if (from < 7) {
+        await m.createTable(categoryTargets);
       }
     },
     beforeOpen: (details) async {

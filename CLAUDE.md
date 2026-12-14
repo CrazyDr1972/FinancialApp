@@ -58,6 +58,15 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   table `budget_entries`, keyed by month and `Group: Name` label (renaming a
   category must move its rows). A server without that table is skipped
   (`MissingTableException`). A YNAB import never touches the budget.
+- Targets and Auto-Assign: `lib/models/targets.dart` (rules checked against
+  YNAB: underfunded is the larger of overspending and what the target asks;
+  dated targets are shared over the months left; averages cover up to 12
+  earlier months from the first with an amount, rounded half up, without
+  card payments for spending), `lib/ui/budget_panel.dart` (side panel from
+  1000px of page width, else a dialog). One target per category label, table
+  `category_targets` (optional in sync, like `budget_entries`). Covering a
+  card purchase funds the payment category, so Underfunded recomputes the
+  budget before covering the cards. Changes to many categories are confirmed.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank

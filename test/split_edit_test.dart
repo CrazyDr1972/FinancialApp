@@ -659,6 +659,47 @@ void main() {
     });
   });
 
+  desktopTest('a target is set from the panel and covered', (tester) async {
+    await pumpDesktop(tester, [tx('ένα', outflowCents: 100)]);
+    await tester.tap(find.text('Προϋπολογισμός'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add:Καθημερινά')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Τρόφιμα'));
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Τρόφιμα'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Νέος στόχος'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '300');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Αποθήκευση'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Στόχος: λείπουν 300,00'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Ανάθεση 300,00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Στόχος: καλύφθηκε'), findsOneWidget);
+
+    // For the whole month, a change is confirmed first.
+    await tester.tap(find.byTooltip('Κλείσιμο'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('auto:resetAssigned')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Εφαρμογή'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Στόχος: λείπουν 300,00'), findsOneWidget);
+
+    await stored(tester);
+    final targets = await tester.runAsync(
+      () => FinanceRepository(db).loadTargets(),
+    );
+    expect(targets!['Καθημερινά: Τρόφιμα']!.amountCents, 30000);
+  });
+
   desktopTest('hovering a budget category lists its transactions', (
     tester,
   ) async {
