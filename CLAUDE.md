@@ -51,7 +51,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   check budget logic against the app's database too. Activity and
   available of YNAB's `Plan.csv` matched for normal categories (2026); card
   payment categories differed in overspent months (loan category with
-  charges and returns on different cards). Amounts are typed in the page
+  charges and returns on different cards). Rows: only categories with assigned, activity or available; the
+  "+" of a group header adds others (`_shownBudgetRows`, not stored) or a new
+  one. Amounts are typed in the page
   (`parseAssignment`, Enter goes down) or moved from the Available chip;
   table `budget_entries`, keyed by month and `Group: Name` label (renaming a
   category must move its rows). A server without that table is skipped

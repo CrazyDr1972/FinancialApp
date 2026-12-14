@@ -101,6 +101,9 @@ Done and in daily use on all three devices:
   category management, phone. `Δανεικά: Νικούλα` is the user's monthly loan
   repayment envelope. The user ran the SQL on 2026-12-14.
 - v1.8.9: fixes Δανεικά counting in the budget (negative Ready to Assign).
+- v1.9.0: the budget page lists only categories with money or movement; a
+  "+" on each group header brings in another one of the group, or a new one
+  (refused when the group already has the name).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

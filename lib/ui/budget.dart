@@ -31,6 +31,9 @@ class _BudgetPage extends StatefulWidget {
     required this.onToggleGroup,
     required this.onAssign,
     required this.tableMissing,
+    required this.shown,
+    required this.onShow,
+    required this.onNewCategory,
   });
 
   final DateTime month;
@@ -50,6 +53,13 @@ class _BudgetPage extends StatefulWidget {
   /// The budget cannot be synced yet.
   final bool tableMissing;
 
+  /// Categories with nothing in them yet that were added to [month]'s page.
+  final Set<String> shown;
+  final ValueChanged<String> onShow;
+
+  /// Stores a category that did not exist.
+  final ValueChanged<String> onNewCategory;
+
   @override
   State<_BudgetPage> createState() => _BudgetPageState();
 }
@@ -67,30 +77,86 @@ class _BudgetPageState extends State<_BudgetPage> {
   ValueChanged<DateTime> get onMonth => widget.onMonth;
   ValueChanged<String> get onToggleGroup => widget.onToggleGroup;
 
-  /// The rows by group. A category that no list offers (hidden) appears only
-  /// while it has money or movement.
+  bool _hasMoney(CategoryMonth? of) =>
+      of != null && (of.activity != 0 || of.assigned != 0 || of.available != 0);
+
+  /// Every category there is to budget, by name: the offered ones, the cards'
+  /// payment ones and any other with money or movement (hidden ones).
+  List<String> _allLabels() => {
+    for (final label in categories)
+      if (_groupOfLabel(label) != inflowGroup && label != noCategoryName) label,
+    for (final card in snapshot.cards) cardPaymentLabel(card),
+    for (final entry in snapshot.categories.entries)
+      if (_hasMoney(entry.value)) entry.key,
+  }.toList()..sort();
+
+  bool _isShown(String label) =>
+      widget.shown.contains(label) || _hasMoney(snapshot.categories[label]);
+
+  /// The rows by group: the categories with money or movement and those added
+  /// by hand. In a budgeted month a group stays even with no rows, for its
+  /// add button.
   Map<String, List<String>> _groups() {
-    final labels = {
-      for (final label in categories)
-        if (_groupOfLabel(label) != inflowGroup && label != noCategoryName)
-          label,
-      for (final card in snapshot.cards) cardPaymentLabel(card),
-      for (final entry in snapshot.categories.entries)
-        if (entry.value.activity != 0 ||
-            entry.value.assigned != 0 ||
-            entry.value.available != 0)
-          entry.key,
-    }.toList()..sort();
     final groups = <String, List<String>>{};
-    for (final label in labels) {
-      groups.putIfAbsent(_groupOfLabel(label), () => []).add(label);
+    for (final label in _allLabels()) {
+      final shown = _isShown(label);
+      if (!shown && !snapshot.budgeted) continue;
+      final rows = groups.putIfAbsent(_groupOfLabel(label), () => []);
+      if (shown) rows.add(label);
     }
-    final names = groups.keys.toList()
-      ..sort((a, b) {
-        final rank = _budgetGroupRank(a) - _budgetGroupRank(b);
-        return rank != 0 ? rank : a.compareTo(b);
-      });
+    groups.removeWhere((name, rows) => rows.isEmpty && !_canAddTo(name));
+    final names = groups.keys.toList()..sort(_compareGroups);
     return {for (final name in names) name: groups[name]!};
+  }
+
+  static int _compareGroups(String a, String b) {
+    final rank = _budgetGroupRank(a) - _budgetGroupRank(b);
+    return rank != 0 ? rank : a.compareTo(b);
+  }
+
+  static bool _canAddTo(String group) =>
+      group.isNotEmpty && group != _hiddenCategoryGroup;
+
+  /// Brings a category of [group] to the page, a new one if asked, and starts
+  /// typing what it is given.
+  Future<void> _add(String group) async {
+    final all = _allLabels();
+    final inGroup = [
+      for (final label in all)
+        if (_groupOfLabel(label) == group) label,
+    ];
+    final choice = await showDialog<({String name, bool isNew})>(
+      context: context,
+      builder: (context) => _AddCategoryDialog(
+        group: _budgetGroupTitle(group),
+        available: [
+          for (final label in inGroup)
+            if (!_isShown(label)) _nameOf(label),
+        ],
+        shown: [
+          for (final label in inGroup)
+            if (_isShown(label)) _nameOf(label),
+        ],
+        elsewhere: {
+          for (final label in all)
+            if (_groupOfLabel(label) != group)
+              _foldName(_nameOf(label)): _budgetGroupTitle(
+                _groupOfLabel(label),
+              ),
+        },
+        // The payment categories follow the card accounts.
+        canCreate: group != cardPaymentGroup,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final label = '$group: ${choice.name}';
+    if (choice.isNew) widget.onNewCategory(label);
+    if (collapsed.contains(group)) onToggleGroup(group);
+    widget.onShow(label);
+    // A phone has no assigned column to type in.
+    if (MediaQuery.sizeOf(context).width >= _compactWidth) {
+      setState(() => _editing = label);
+    }
   }
 
   String _money(int cents) => currency.format(fromCents(cents));
@@ -129,11 +195,14 @@ class _BudgetPageState extends State<_BudgetPage> {
         // Ready to Assign is the empty label.
         options: {
           '': 'Προς ανάθεση (${_money(snapshot.readyToAssign)})',
-          for (final labels in _groups().values)
-            for (final item in labels)
-              item:
-                  '${_nameOf(item)} '
-                  '(${_money(snapshot.categories[item]?.available ?? 0)})',
+          // Money can go to a category that has no row yet.
+          for (final item
+              in _allLabels()..sort(
+                (a, b) => _compareGroups(_groupOfLabel(a), _groupOfLabel(b)),
+              ))
+            item:
+                '${_nameOf(item)} '
+                '(${_money(snapshot.categories[item]?.available ?? 0)})',
         },
         from: available > 0 ? label : '',
         to: available > 0 ? '' : label,
@@ -361,6 +430,18 @@ class _BudgetPageState extends State<_BudgetPage> {
                   style: style,
                 ),
               ),
+              if (snapshot.budgeted && _canAddTo(group))
+                IconButton(
+                  key: ValueKey('add:$group'),
+                  tooltip: 'Προσθήκη κατηγορίας',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28),
+                  iconSize: 18,
+                  color: Theme.of(context).colorScheme.primary,
+                  onPressed: () => _add(group),
+                  icon: const Icon(Icons.add_circle_outline),
+                ),
             ],
           ),
           assigned: Text(
@@ -484,6 +565,10 @@ class _AssignFieldState extends State<_AssignField> {
       baseOffset: 0,
       extentOffset: _controller.text.length,
     );
+    // Autofocus alone is not enough right after a dialog closes.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_done) _focus.requestFocus();
+    });
   }
 
   void _onFocus() {
@@ -617,4 +702,164 @@ class _MoveMoneyDialogState extends State<_MoveMoneyDialog> {
       ),
     ],
   );
+}
+
+/// [name] as compared with other names: no case, accents or extra spaces.
+String _foldName(String name) {
+  const accented = 'άέήίόύώϊϋΐΰς';
+  const plain = 'αεηιουωιυιυσ';
+  final lower = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return lower.split('').map((letter) {
+    final index = accented.indexOf(letter);
+    return index < 0 ? letter : plain[index];
+  }).join();
+}
+
+/// Picks one of a group's categories that have no row yet, or names a new one.
+class _AddCategoryDialog extends StatefulWidget {
+  const _AddCategoryDialog({
+    required this.group,
+    required this.available,
+    required this.shown,
+    required this.elsewhere,
+    required this.canCreate,
+  });
+
+  final String group;
+
+  /// The names to pick from, and those already on the page.
+  final List<String> available;
+  final List<String> shown;
+
+  /// Folded name → the other group that has it.
+  final Map<String, String> elsewhere;
+  final bool canCreate;
+
+  @override
+  State<_AddCategoryDialog> createState() => _AddCategoryDialogState();
+}
+
+class _AddCategoryDialogState extends State<_AddCategoryDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  String get _name => _text.text.trim();
+
+  List<String> get _matches {
+    final typed = _foldName(_name);
+    return [
+      for (final name in widget.available)
+        if (_foldName(name).contains(typed)) name,
+    ];
+  }
+
+  bool _isIn(List<String> names) =>
+      names.any((name) => _foldName(name) == _foldName(_name));
+
+  /// A colon separates the group from the name in labels.
+  bool get _isNew =>
+      widget.canCreate &&
+      _name.isNotEmpty &&
+      !_name.contains(':') &&
+      !_isIn(widget.available) &&
+      !_isIn(widget.shown);
+
+  String? get _error {
+    if (_name.contains(':')) return 'Χωρίς τον χαρακτήρα «:»';
+    if (_isIn(widget.shown)) return 'Υπάρχει ήδη στον προϋπολογισμό';
+    return null;
+  }
+
+  void _pick(String name, {bool isNew = false}) =>
+      Navigator.pop(context, (name: name, isNew: isNew));
+
+  /// Enter takes the matching category, else makes the new one.
+  void _submit() {
+    if (_name.isEmpty || _error != null) return;
+    final matches = _matches;
+    final exact = matches.where((n) => _foldName(n) == _foldName(_name));
+    if (exact.isNotEmpty) {
+      _pick(exact.first);
+    } else if (matches.isNotEmpty) {
+      _pick(matches.first);
+    } else if (_isNew) {
+      _pick(_name, isNew: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final other = _isNew ? widget.elsewhere[_foldName(_name)] : null;
+    final primary = Theme.of(context).colorScheme.primary;
+    return AlertDialog(
+      title: Text('Προσθήκη κατηγορίας · ${widget.group}'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _text,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: widget.canCreate
+                    ? 'Κατηγορία ή νέο όνομα'
+                    : 'Κατηγορία',
+                errorText: _error,
+                helperText: other == null
+                    ? null
+                    : 'Υπάρχει και στην ομάδα $other',
+              ),
+              onChanged: (_) => setState(() {}),
+              onEditingComplete: _submit,
+            ),
+            const SizedBox(height: 8),
+            if (_isNew)
+              ListTile(
+                dense: true,
+                leading: Icon(Icons.add_circle, color: primary),
+                title: Text(
+                  '$_newCategoryLabel «$_name»',
+                  style: TextStyle(color: primary, fontWeight: FontWeight.w700),
+                ),
+                onTap: () => _pick(_name, isNew: true),
+              ),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      for (final name in _matches)
+                        ListTile(
+                          dense: true,
+                          title: Text(name),
+                          onTap: () => _pick(name),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (widget.available.isEmpty && _name.isEmpty)
+              Text(
+                'Όλες οι κατηγορίες της ομάδας φαίνονται ήδη.',
+                style: TextStyle(color: Colors.blueGrey.shade600),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Άκυρο'),
+        ),
+      ],
+    );
+  }
 }

@@ -608,9 +608,21 @@ void main() {
     Finder inRow(String name, String text) =>
         find.descendant(of: row(name), matching: find.textContaining(text));
 
-    // Rows are in order of name: Enter goes on to the one below.
-    await tester.tap(inRow('Τρόφιμα', '0,00').first);
+    // Nothing happened in January yet: the rows are added from their group.
+    expect(row('Τρόφιμα'), findsNothing);
+    Future<void> add(String name) async {
+      await tester.tap(find.byKey(const ValueKey('add:Καθημερινά')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, name));
+      await tester.pumpAndSettle();
+    }
+
+    await add('Φως');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
+    // The added category is ready to be typed in.
+    await add('Τρόφιμα');
+    // Rows are in order of name: Enter goes on to the one below.
     await tester.enterText(find.byType(TextField), '100');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
@@ -638,16 +650,43 @@ void main() {
     });
   });
 
-  desktopTest('the budget page lists the categories and their money', (
-    tester,
-  ) async {
+  desktopTest('the budget page adds rows from a group', (tester) async {
     await pumpDesktop(tester, [tx('ένα', outflowCents: 100)]);
     await tester.tap(find.text('Προϋπολογισμός'));
     await tester.pumpAndSettle();
+    // The group is there, without the category that has nothing.
     expect(find.text('Καθημερινά'), findsOneWidget);
-    expect(find.text('Τρόφιμα'), findsOneWidget);
-    await tester.tap(find.text('Καθημερινά'));
-    await tester.pumpAndSettle();
     expect(find.text('Τρόφιμα'), findsNothing);
+    Future<void> open() async {
+      await tester.tap(find.byKey(const ValueKey('add:Καθημερινά')));
+      await tester.pumpAndSettle();
+    }
+
+    final name = find.widgetWithText(TextField, 'Κατηγορία ή νέο όνομα');
+    await open();
+    // An existing name, however typed, is not a new category.
+    await tester.enterText(name, 'τροφιμα');
+    await tester.pump();
+    expect(find.textContaining('Νέα κατηγορία'), findsNothing);
+    await tester.enterText(name, 'Καφέδες');
+    await tester.pump();
+    await tester.tap(find.text('Νέα κατηγορία «Καφέδες»'));
+    await tester.pumpAndSettle();
+    expect(find.text('Καφέδες'), findsOneWidget);
+    await stored(tester);
+    expect(await storedCategories(tester), contains('Καθημερινά: Καφέδες'));
+
+    await open();
+    await tester.enterText(name, 'καφεδες');
+    await tester.pump();
+    expect(find.text('Υπάρχει ήδη στον προϋπολογισμό'), findsOneWidget);
+    expect(find.textContaining('Νέα κατηγορία'), findsNothing);
+    await tester.tap(find.text('Άκυρο'));
+    await tester.pumpAndSettle();
+
+    // Only months with a budget offer it.
+    await tester.tap(find.byTooltip('Προηγούμενος μήνας'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('add:Καθημερινά')), findsNothing);
   });
 }

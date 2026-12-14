@@ -46,6 +46,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   final Set<String> _collapsedBudgetGroups = {};
   Map<DateTime, Map<String, int>> _assigned = const {};
   int _budgetRevision = 0;
+
+  /// Rows added to a month's budget page that have no money yet (this run).
+  final Map<DateTime, Set<String>> _shownBudgetRows = {};
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
@@ -509,23 +512,27 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       ),
     );
     if (label == null || !mounted) return null;
-    if (!_categories.contains(label)) {
-      setState(() {
-        _storedCategories = [..._storedCategories, label];
-        _dataRevision++;
-      });
-      final repository = _repository;
-      if (repository != null) {
-        final separator = label.indexOf(':');
-        _enqueueWrite(
-          () => repository.addCategory(
-            label.substring(0, separator),
-            label.substring(separator + 1).trim(),
-          ),
-        );
-      }
-    }
+    _storeCategory(label);
     return label;
+  }
+
+  /// Keeps the category of a `Group: Name` label, if it is a new one.
+  void _storeCategory(String label) {
+    if (_categories.contains(label)) return;
+    setState(() {
+      _storedCategories = [..._storedCategories, label];
+      _dataRevision++;
+    });
+    final repository = _repository;
+    if (repository != null) {
+      final separator = label.indexOf(':');
+      _enqueueWrite(
+        () => repository.addCategory(
+          label.substring(0, separator),
+          label.substring(separator + 1).trim(),
+        ),
+      );
+    }
   }
 
   List<String> _computePayees() =>
@@ -4588,6 +4595,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       currency: _currency,
       onMonth: (value) => setState(() => _budgetMonth = value),
       onToggleGroup: _toggleBudgetGroup,
+      shown: _shownBudgetRows[month] ?? const {},
+      onShow: (label) =>
+          setState(() => (_shownBudgetRows[month] ??= {}).add(label)),
+      onNewCategory: _storeCategory,
     );
   }
 
