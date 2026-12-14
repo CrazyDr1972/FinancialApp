@@ -306,15 +306,20 @@ void main() {
       original?.call(details);
     };
     await tester.runAsync(
-      () => FinanceRepository(
-        db,
-      ).replaceAll([byHand('παλιό', 100, date: DateTime(2026, 9, 1))]),
+      () => FinanceRepository(db).replaceAll([
+        byHand('παλιό', 100, date: DateTime(2026, 9, 1)),
+        // Entered before these rows had a flag.
+        plan([visit('2')]).added.single.copyWith(flag: ''),
+      ]),
     );
     await tester.pumpWidget(
-      FinancialApp(openDatabase: () => db, kyzSource: _Source([visit('1')])),
+      FinancialApp(
+        openDatabase: () => db,
+        kyzSource: _Source([visit('1'), visit('2')]),
+      ),
     );
     List<Transaction> stored = const [];
-    for (var i = 0; i < 40 && stored.length < 2; i++) {
+    for (var i = 0; i < 40 && stored.length < 3; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
@@ -324,7 +329,10 @@ void main() {
       ))!;
     }
     FlutterError.onError = original;
-    expect(stored, hasLength(2));
-    expect(stored.any((t) => t.bankRef?.startsWith('kyz:') ?? false), isTrue);
+    expect(stored, hasLength(3));
+    final generated = stored.where(
+      (t) => t.bankRef?.startsWith('kyz:') ?? false,
+    );
+    expect(generated.map((t) => t.flag), ['Green', 'Green']);
   });
 }

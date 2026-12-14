@@ -20,6 +20,9 @@ final kyzStartDate = DateTime(2026, 12, 13);
 const _payee = 'Ασθενείς';
 const _loanAccount = 'Δανεικά';
 
+/// The flag of the rows entered by themselves.
+const kyzFlag = 'Green';
+
 /// The pharmacy whose money always goes on to the loans account.
 const _loanPharmacy = 'ΛΥΚΟΥΡΓΙΑ';
 
@@ -333,7 +336,7 @@ KyzEntry _entry({
   }) => Transaction(
     id: id,
     account: account,
-    flag: '',
+    flag: kyzFlag,
     date: date,
     payee: payee,
     categoryGroup: group,

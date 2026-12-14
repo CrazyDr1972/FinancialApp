@@ -20,7 +20,8 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   deleted here is not brought back. KYZ deletes visits for good: they are
   read from its `SyncChanges` log. A row removed for that reason is marked
   `kyz-removed`, so it can return. Run by the page every 2 minutes where
-  `KyzSqlSource.forThisComputer()` is not null.
+  `KyzSqlSource.forThisComputer()` is not null. Its rows get a green flag
+  (rows from before that were flagged once, meta `kyz-flagged`).
 - `lib/data/sync.dart` — `SyncEngine` and the `SyncRemote` interface;
   `lib/data/supabase_sync.dart` — Supabase remote and `SyncService`
   (sign-in, status). `supabase/schema.sql` — server tables, run once.

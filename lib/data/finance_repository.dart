@@ -30,6 +30,13 @@ class FinanceRepository {
   /// Set by the first sync. Before it no other device has seen the data, so
   /// an import deletes missing rows instead of keeping tombstones to sync.
   static const syncStartedKey = 'sync-started';
+  static const _kyzFlaggedKey = 'kyz-flagged';
+
+  /// Whether the patient program's rows entered before they had a flag have
+  /// been given one (done once, so that a flag removed later stays removed).
+  Future<bool> kyzRowsFlagged() async => await getMeta(_kyzFlaggedKey) != null;
+
+  Future<void> markKyzRowsFlagged() => _setMeta(_kyzFlaggedKey, 'yes');
 
   // Name <-> id caches, filled by [loadTransactions] and on first use.
   final _accountIds = <String, String>{};

@@ -2867,6 +2867,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     try {
       // First take in what the other computer has entered or deleted.
       await _runSync();
+      await _flagOldKyzRows(repository);
       final visits = await source.read(kyzStartDate);
       await _pendingWrite;
       final deleted = await repository.deletedTransactionIds();
@@ -2889,6 +2890,23 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     } finally {
       _kyzRunning = false;
     }
+  }
+
+  Future<void> _flagOldKyzRows(FinanceRepository repository) async {
+    if (await repository.kyzRowsFlagged()) return;
+    if (!mounted || _loading || _isEditing) return;
+    setState(() {
+      _mutateTransactions((list) {
+        for (var index = 0; index < list.length; index++) {
+          final item = list[index];
+          if (item.flag.isEmpty && (item.bankRef ?? '').startsWith('kyz:')) {
+            list[index] = item.copyWith(flag: kyzFlag);
+          }
+        }
+      });
+    });
+    await _pendingWrite;
+    await repository.markKyzRowsFlagged();
   }
 
   void _applyKyzPlan(KyzPlan plan) {
