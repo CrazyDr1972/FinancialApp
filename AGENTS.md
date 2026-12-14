@@ -92,6 +92,7 @@ Done and in daily use on all three devices:
 - v1.7.9: a category can be added while changing a transaction's category
   (v1.8.0: also in the bank import and scheduled editors).
 - v1.8.0: hidden categories are offered in no list.
+- v1.8.1: the account pages have a View button like YNAB's (desktop only).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

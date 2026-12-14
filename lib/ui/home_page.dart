@@ -43,7 +43,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   int? _hoveredNetWorthIndex;
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
-  List<double> _columnWidths = [34, 34, 120, 220, 180, 220, 110, 110, 90];
+  static const _defaultColumnWidths = <double>[
+    34, 34, 120, 220, 180, 220, 110, 110, 90, //
+  ];
+  List<double> _columnWidths = _defaultColumnWidths;
+
+  /// What the account pages show (the View button).
+  ViewOptions _view = const ViewOptions();
   final Set<Transaction> _selectedTransactions = {};
   final Map<Transaction, Uint8List> _transactionImages = {};
   Transaction? _editingOriginal;
@@ -89,6 +95,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _loadSidebarWidth();
     _loadColumnWidths();
     _loadTransactionSort();
+    _loadViewOptions();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -151,6 +158,83 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _transactionSortAscending = ascending;
       });
     } catch (_) {}
+  }
+
+  Future<void> _loadViewOptions() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getString('account-view-options');
+      if (!mounted || saved == null) return;
+      final view = ViewOptions.fromJson(
+        (jsonDecode(saved) as Map).cast<String, Object?>(),
+      );
+      setState(() => _view = view);
+    } catch (_) {}
+  }
+
+  Future<void> _openViewOptions(String account) async {
+    if (_editingDraft != null) {
+      // The new options could take the edited row off the screen.
+      if (_isEditDirty) {
+        _showMessage('Υπάρχουν αλλαγές που δεν αποθηκεύτηκαν: Save ή Cancel.');
+        return;
+      }
+      _cancelInlineEdit();
+    }
+    final years = [
+      DateTime.now().year,
+      for (final item in _transactions)
+        if (item.account == account) item.date.year,
+    ];
+    final view = await showDialog<ViewOptions>(
+      context: context,
+      builder: (context) => _ViewOptionsDialog(
+        initial: _view,
+        firstYear: years.reduce(math.min),
+        lastYear: years.reduce(math.max),
+        onResetColumnWidths: _resetColumnWidths,
+      ),
+    );
+    if (view == null || !mounted) return;
+    setState(() {
+      _view = view;
+      // Rows that are no longer shown must not stay selected.
+      _selectedTransactions.clear();
+    });
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      'account-view-options',
+      jsonEncode(view.toJson()),
+    );
+  }
+
+  Future<void> _resetColumnWidths() async {
+    setState(() => _columnWidths = _defaultColumnWidths);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('transaction-column-widths');
+  }
+
+  /// The grid columns the account pages leave out.
+  Set<int> get _hiddenColumns => _selectedAccount == null
+      ? const {}
+      : {
+          if (!_view.showFlags) 0,
+          if (!_view.showImages) 1,
+          if (!_view.showMemo) 5,
+        };
+
+  /// The balance after each row of the open account, when View asks for it.
+  Map<String, int>? get _runningBalances {
+    final account = _selectedAccount;
+    if (account == null || !_view.showBalance) return null;
+    return _memo(
+      '_runningBalances',
+      [..._dataDeps, account],
+      () => runningBalances([
+        for (final item in _transactions)
+          if (item.account == account) item,
+      ]),
+    );
   }
 
   Future<void> _pickTransactionImage(Transaction transaction) async {
@@ -471,12 +555,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       return matchesSearch && matchesAccount && matchesCategory;
     }).toList();
     _addMissingSplitParts(filtered);
+    // Rows of one date keep a fixed order (the running balance follows it).
+    final position = {
+      for (final (index, item) in _transactions.indexed) item.id: index,
+    };
     filtered.sort((first, second) {
-      final comparison = _compareTransactions(
+      var comparison = _compareTransactions(
         first,
         second,
         _transactionSortColumn,
       );
+      if (comparison == 0 && _transactionSortColumn == 2) {
+        comparison = position[second.id]!.compareTo(position[first.id]!);
+      }
       return _transactionSortAscending ? comparison : -comparison;
     });
     return filtered;
@@ -1527,6 +1618,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _setFutureTransactionsCollapsed(false);
     }
     setState(() {
+      // A row the View options leave out would not be on screen.
+      if (_view.apply([target], DateTime.now()).isEmpty) {
+        _view = _view.copyWith(preset: DatePreset.all, showReconciled: true);
+      }
       _section = 1;
       _selectedAccount = target.account;
       _selectedCategory = null;
@@ -3512,7 +3607,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (_section != 1) return scrollView;
     // The transaction grid has fixed column widths; on narrow windows the
     // whole page scrolls sideways so the vertical list can stay lazy.
-    final minWidth = _gridWidth(_columnWidths) + horizontalPadding * 2;
+    final minWidth =
+        _gridWidth(
+          _columnWidths,
+          hidden: _hiddenColumns,
+          balance: _runningBalances != null,
+        ) +
+        horizontalPadding * 2;
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth >= minWidth) return scrollView;
@@ -4077,28 +4178,35 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   List<Widget> _buildAccountSlivers() {
     final account = _selectedAccount!;
-    final transactions = _filteredTransactions;
+    final now = DateTime.now();
+    final transactions = _view.apply(_filteredTransactions, now);
     final current = transactions
-        .where((transaction) => !transaction.date.isAfter(DateTime.now()))
+        .where((transaction) => !transaction.date.isAfter(now))
         .toList();
     final upcoming = _upcomingScheduledRows();
     final future = _withUpcomingRows(
       transactions
-          .where((transaction) => transaction.date.isAfter(DateTime.now()))
+          .where((transaction) => transaction.date.isAfter(now))
           .toList(),
-      upcoming.rows,
+      _view.apply(upcoming.rows, now),
     );
-    final clearedCents = current
+    // The balances are the account's, whatever the list shows.
+    final posted = _transactions.where(
+      (item) => item.account == account && !item.date.isAfter(now),
+    );
+    final clearedCents = posted
         .where(
           (transaction) =>
               transaction.cleared.toLowerCase() == 'cleared' ||
               transaction.cleared.toLowerCase() == 'reconciled',
         )
         .fold<int>(0, (sum, transaction) => sum + transaction.netCents);
-    final workingCents = current.fold<int>(
+    final workingCents = posted.fold<int>(
       0,
       (sum, transaction) => sum + transaction.netCents,
     );
+    final hidden = _hiddenColumns;
+    final balances = _runningBalances;
     final uncleared = fromCents(workingCents - clearedCents);
     final cleared = fromCents(clearedCents);
     final working = fromCents(workingCents);
@@ -4225,6 +4333,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                         : 'Collapse splits',
                   ),
                 ),
+                OutlinedButton.icon(
+                  onPressed: () => _openViewOptions(account),
+                  icon: const Icon(Icons.arrow_drop_down),
+                  iconAlignment: IconAlignment.end,
+                  label: Text(_viewButtonLabel(_view)),
+                ),
                 SizedBox(
                   width: 250,
                   child: TextField(
@@ -4260,6 +4374,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             listKey: _futureListKey,
             revealId: _revealId,
             repeatLabels: upcoming.labels,
+            hiddenColumns: hidden,
+            balances: balances,
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
@@ -4312,6 +4428,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           transactions: current,
           listKey: _pastListKey,
           revealId: _revealId,
+          hiddenColumns: hidden,
+          balances: balances,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,

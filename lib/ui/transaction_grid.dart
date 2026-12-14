@@ -58,6 +58,8 @@ class _TransactionTable extends StatelessWidget {
     this.availablePayees = const [],
     this.editVersion = 0,
     this.editingDirty = false,
+    this.hiddenColumns = const {},
+    this.balances,
   });
   final List<Transaction> transactions;
   final NumberFormat currency;
@@ -113,6 +115,12 @@ class _TransactionTable extends StatelessWidget {
 
   /// The edited row has unsaved changes: show its Save/Cancel footer.
   final bool editingDirty;
+
+  /// Columns left out (flags, images, memo).
+  final Set<int> hiddenColumns;
+
+  /// The running balance after each row, by id; null shows no such column.
+  final Map<String, int>? balances;
 
   // Click state shared by the grid: the anchor row for Shift+click ranges and
   // the last plain click, used to detect double clicks without a gesture
@@ -293,6 +301,11 @@ class _TransactionTable extends StatelessWidget {
           source: displayRow,
           editTarget: displayRow,
           stripe: stripe,
+          // A split's parts have it after all of them, shown on its own row.
+          balance:
+              balances?[displayRow.isSplit
+                  ? displayRow.children!.first.id
+                  : displayRow.transaction.id],
         ),
       );
       if (!displayRow.isSplit || displayRow.collapsed) {
@@ -494,6 +507,8 @@ class _TransactionTable extends StatelessWidget {
               color: scheduled ? const Color(0xFFF3F0E7) : null,
               selectAllValue: allSelected ? true : (anySelected ? null : false),
               onSelectAll: selectable.isEmpty ? null : selectAll,
+              hidden: hiddenColumns,
+              balanceHeader: balances == null ? null : _balanceHeader(),
               columns: [
                 _iconColumnHeader(0, Icons.flag_outlined),
                 _iconColumnHeader(1, Icons.image_outlined),
@@ -518,6 +533,8 @@ class _TransactionTable extends StatelessWidget {
                 row: entry.row,
                 spans: entry.spans,
                 columnWidths: columnWidths,
+                hidden: hiddenColumns,
+                balance: balances == null ? null : _balanceCell(entry.balance),
                 defaultColor: _stripeColor(entry.stripe, scheduled),
                 onClick: () => _handleRowClick(entries, index),
                 onCheckboxChanged: (value) {
@@ -583,7 +600,8 @@ class _TransactionTable extends StatelessWidget {
         label: const Text('Add another split'),
       ),
     );
-    amountsRow[5] = const DataCell(
+    // Next to the amounts, also when the memo column is left out.
+    amountsRow[hiddenColumns.contains(5) ? 4 : 5] = const DataCell(
       Align(
         alignment: Alignment.centerRight,
         child: Text(
@@ -694,6 +712,28 @@ class _TransactionTable extends StatelessWidget {
     ),
   );
 
+  Widget _balanceHeader() => const SizedBox(
+    width: _kBalanceWidth,
+    child: Text(
+      'Υπόλοιπο',
+      textAlign: TextAlign.right,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontWeight: FontWeight.w700),
+    ),
+  );
+
+  Widget _balanceCell(int? cents) => cents == null
+      ? const SizedBox.shrink()
+      : Text(
+          currency.format(fromCents(cents)),
+          textAlign: TextAlign.right,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            color: Color(cents < 0 ? 0xFFD45D4C : 0xFF102A43),
+          ),
+        );
+
   Widget _iconColumnHeader(int index, IconData icon) => MouseRegion(
     cursor: SystemMouseCursors.resizeColumn,
     child: GestureDetector(
@@ -723,13 +763,25 @@ const double _kGridRowHeight = 34;
 const double _kGridEdgeMargin = 8;
 const double _kGridCheckboxWidth = 40;
 const double _kGridColumnSpacing = 12;
+const double _kBalanceWidth = 110;
+
+/// The running balance goes before this column (Κατάσταση).
+const int _kBalanceBefore = 8;
 
 /// Total width of a grid row for the given column widths.
-double _gridWidth(List<double> columnWidths) =>
-    _kGridEdgeMargin * 2 +
-    _kGridCheckboxWidth +
-    columnWidths.fold<double>(0, (sum, width) => sum + width) +
-    _kGridColumnSpacing * columnWidths.length;
+double _gridWidth(
+  List<double> columnWidths, {
+  Set<int> hidden = const {},
+  bool balance = false,
+}) {
+  var width = _kGridEdgeMargin * 2 + _kGridCheckboxWidth;
+  for (var index = 0; index < columnWidths.length; index++) {
+    if (!hidden.contains(index)) {
+      width += columnWidths[index] + _kGridColumnSpacing;
+    }
+  }
+  return balance ? width + _kBalanceWidth + _kGridColumnSpacing : width;
+}
 
 /// One grid row: its cells plus the transaction row it came from (null for
 /// editor footers, which have no context menu or double-tap edit).
@@ -740,8 +792,12 @@ class _GridEntry {
     this.editTarget,
     this.spans = const {},
     this.stripe = 0,
+    this.balance,
   });
   final DataRow row;
+
+  /// The account's balance after this row, in cents.
+  final int? balance;
 
   /// Position of the transaction in the list (a split's parts, children and
   /// footers share it), for the alternating background.
@@ -761,8 +817,12 @@ class _GridHeader extends StatelessWidget {
     required this.color,
     required this.selectAllValue,
     required this.onSelectAll,
+    this.hidden = const {},
+    this.balanceHeader,
   });
 
+  final Set<int> hidden;
+  final Widget? balanceHeader;
   final List<Widget> columns;
   final Color? color;
   final bool? selectAllValue;
@@ -790,9 +850,15 @@ class _GridHeader extends StatelessWidget {
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ),
-          for (final column in columns) ...[
-            const SizedBox(width: _kGridColumnSpacing),
-            column,
+          for (final (index, column) in columns.indexed) ...[
+            if (index == _kBalanceBefore && balanceHeader != null) ...[
+              const SizedBox(width: _kGridColumnSpacing),
+              balanceHeader!,
+            ],
+            if (!hidden.contains(index)) ...[
+              const SizedBox(width: _kGridColumnSpacing),
+              column,
+            ],
           ],
         ],
       ),
@@ -811,8 +877,14 @@ class _GridRow extends StatelessWidget {
     required this.onClick,
     required this.onCheckboxChanged,
     required this.onSecondaryTap,
+    this.hidden = const {},
+    this.balance,
   });
 
+  final Set<int> hidden;
+
+  /// The running balance cell, when that column is shown.
+  final Widget? balance;
   final DataRow row;
   final Map<int, int> spans;
   final List<double> columnWidths;
@@ -827,11 +899,26 @@ class _GridRow extends StatelessWidget {
     final cells = <Widget>[];
     for (var index = 0; index < row.cells.length;) {
       final span = spans[index] ?? 1;
+      if (index == _kBalanceBefore && balance != null) {
+        cells
+          ..add(const SizedBox(width: _kGridColumnSpacing))
+          ..add(SizedBox(width: _kBalanceWidth, child: balance));
+      }
+      if (hidden.contains(index)) {
+        index += span;
+        continue;
+      }
       var width = 0.0;
       for (var column = index; column < index + span; column++) {
         width += columnWidths[column];
       }
       width += _kGridColumnSpacing * (span - 1);
+      // Save/Cancel may extend over the balance column too.
+      if (balance != null &&
+          index < _kBalanceBefore &&
+          index + span > _kBalanceBefore) {
+        width += _kBalanceWidth + _kGridColumnSpacing;
+      }
       cells
         ..add(const SizedBox(width: _kGridColumnSpacing))
         ..add(

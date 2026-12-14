@@ -35,6 +35,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - Windows close button: hides the window (`onWindowClose`), the app keeps
   syncing; "Έξοδος" in the sidebar ends it. `windows/runner/single_instance.cpp`
   makes a second start show the running window (debug builds are kept apart).
+- `lib/ui/view_options.dart` + `lib/models/view_options.dart` — the View
+  button of the account pages (period, reconciled, running balance, flags,
+  images, memo; stored per computer as `account-view-options`). It filters
+  only what the list shows: balances always count the whole account.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank

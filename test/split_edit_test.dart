@@ -9,6 +9,7 @@ import 'package:financial_app/models/transaction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Synthetic data only.
@@ -518,5 +519,57 @@ void main() {
     final saved = await stored(tester);
     expect(saved.firstWhere((item) => item.memo == 'παλιό').category, 'Κρυφή');
     expect(find.text('Save'), findsNothing);
+  });
+
+  desktopTest('View hides columns and reconciled rows, shows balances', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, [
+      tx('παλιό', inflowCents: 10000).copyWith(cleared: 'Reconciled'),
+      tx('ψώνια', outflowCents: 2500),
+    ]);
+    expect(find.text('Memo'), findsOneWidget);
+    expect(find.text('Υπόλοιπο'), findsNothing);
+
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Εμφάνιση συμφωνημένων συναλλαγών',
+      'Εμφάνιση τρέχοντος υπολοίπου',
+      'Εμφάνιση στήλης Memo',
+    ]) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+    await tester.tap(find.text('Εφαρμογή'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('View · χωρίς συμφωνημένες'), findsOneWidget);
+    expect(find.text('Memo'), findsNothing);
+    expect(find.text('παλιό'), findsNothing);
+    expect(find.text('ψώνια'), findsNothing);
+    expect(find.text('Ταβέρνα'), findsOneWidget);
+    expect(find.text('Υπόλοιπο'), findsOneWidget);
+    // The hidden row still counts: side menu, working balance and the row.
+    final currency = NumberFormat.currency(locale: 'el_GR', symbol: '€');
+    expect(find.text(currency.format(75)), findsNWidgets(3));
+
+    // The editor's Save/Cancel footer fits the changed columns.
+    await openRow(tester, 'Ταβέρνα');
+    expect(find.text('Save'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  desktopTest('View limits the list to a period', (tester) async {
+    await pumpDesktop(tester, [tx('', outflowCents: 2500)]);
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Πέρσι'));
+    await tester.pump();
+    await tester.tap(find.text('Εφαρμογή'));
+    await tester.pumpAndSettle();
+    expect(find.text('View · Πέρσι'), findsOneWidget);
+    expect(find.text('Ταβέρνα'), findsNothing);
+    expect(find.text('Δεν βρέθηκαν συναλλαγές.'), findsOneWidget);
   });
 }
