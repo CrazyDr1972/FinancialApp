@@ -90,6 +90,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       windowManager.addListener(this);
+      // The close button only hides the window (see onWindowClose).
+      unawaited(windowManager.setPreventClose(true).catchError((_) {}));
     }
     _startUpdateChecks();
   }
@@ -216,7 +218,29 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void onWindowMoved() => _scheduleWindowSave();
 
   @override
-  void onWindowClose() => _saveWindowGeometry();
+  void onWindowClose() => _hideWindow();
+
+  /// The app goes on running (and syncing) out of sight; starting it again
+  /// brings the window back (windows/runner/single_instance.cpp).
+  Future<void> _hideWindow() async {
+    await _saveWindowGeometry();
+    await windowManager.hide();
+  }
+
+  Future<void> _quitApp() async {
+    await _pendingWrite;
+    await _saveWindowGeometry();
+    await _closeAndExit();
+  }
+
+  Future<void> _closeAndExit() async {
+    final repository = _repository;
+    _repository = null;
+    try {
+      await repository?.close();
+    } catch (_) {}
+    exit(0);
+  }
 
   Future<void> _loadCollapsedGroups() async {
     try {
@@ -3193,6 +3217,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 onWidthChanged: _setSidebarWidth,
                 sync: _syncService,
                 onSyncTap: _openSyncDialog,
+                onQuit:
+                    !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+                    ? _quitApp
+                    : null,
                 scheduledDue: _scheduledDueCount,
               ),
             ),
@@ -3213,6 +3241,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               onWidthChanged: _setSidebarWidth,
               sync: _syncService,
               onSyncTap: _openSyncDialog,
+              onQuit: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+                  ? _quitApp
+                  : null,
               scheduledDue: _scheduledDueCount,
             ),
           Expanded(

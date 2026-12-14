@@ -84,6 +84,11 @@ Done and in daily use on all three devices:
 - v1.7.6: deletions in KYZ_Patients arrive too (it removes visits for good;
   they are found in its `SyncChanges` log), and a pharmacy's sum follows
   the visits that are deleted, unmarked or moved. Reconciled rows stay.
+  The user confirmed on 2026-12-14 that it all works. The KYZ_Patients side
+  (Business bank accounts, settling all of a patient's unpaid pharmacy
+  visits) is installed as its v19.7.3; its source changes are not committed.
+- v1.7.7: on Windows the close button leaves the app running in the
+  background; starting it again shows that window, and "Έξοδος" ends it.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -14,6 +14,7 @@ class _Navigation extends StatelessWidget {
     required this.onWidthChanged,
     this.sync,
     this.onSyncTap,
+    this.onQuit,
     this.scheduledDue = 0,
   });
   final int selected;
@@ -29,6 +30,9 @@ class _Navigation extends StatelessWidget {
   final ValueChanged<double> onWidthChanged;
   final SyncService? sync;
   final VoidCallback? onSyncTap;
+
+  /// Ends the program (Windows, where closing the window only hides it).
+  final VoidCallback? onQuit;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +123,15 @@ class _Navigation extends StatelessWidget {
                   const Divider(color: Color(0x335E7792), height: 18),
                   _SyncStatusTile(sync: sync!, onTap: onSyncTap),
                 ],
+                if (onQuit != null)
+                  TextButton.icon(
+                    onPressed: onQuit,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFB8C7D8),
+                    ),
+                    icon: const Icon(Icons.power_settings_new, size: 20),
+                    label: const Text('Έξοδος'),
+                  ),
               ],
             ),
           ),

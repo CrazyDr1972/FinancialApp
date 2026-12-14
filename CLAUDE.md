@@ -32,6 +32,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
 - `lib/ui/transaction_grid.dart` / `transaction_row.dart` — the lazy
   transaction grid (`_TransactionTable`, `_GridRow`) and row cells/editors.
 - `lib/ui/navigation.dart`, `reports.dart`, `common_widgets.dart`.
+- Windows close button: hides the window (`onWindowClose`), the app keeps
+  syncing; "Έξοδος" in the sidebar ends it. `windows/runner/single_instance.cpp`
+  makes a second start show the running window (debug builds are kept apart).
 - `lib/ui/scheduled.dart` + `lib/models/scheduled_transaction.dart` — scheduled
   / recurring transactions (section 3). Entering one creates the real
   transaction(s) with ids derived from the schedule id and date

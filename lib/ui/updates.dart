@@ -130,12 +130,7 @@ extension _AppUpdates on _FinanceHomePageState {
       return;
     }
     // The installer waits for this process to end before copying.
-    final repository = _repository;
-    _repository = null;
-    try {
-      await repository?.close();
-    } catch (_) {}
-    exit(0);
+    await _closeAndExit();
   }
 
   Future<void> _installAndroidUpdate(File apk) async {

@@ -64,9 +64,18 @@ function Update-App {
 }
 
 try {
-  if (Get-Process financial_app -ErrorAction SilentlyContinue) {
-    # Already open: a second copy would share the same database.
-    Show-Message 'Το Financial App είναι ήδη ανοιχτό.'
+  $running = Get-Process financial_app -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($running) {
+    # Already open, perhaps in the background. Since v1.7.7 starting it again
+    # only brings that window back (it holds this mutex); an older one would
+    # open a second copy on the same database.
+    $mutex = $null
+    if ([System.Threading.Mutex]::TryOpenExisting('Local\FinancialApp.SingleInstance', [ref]$mutex)) {
+      $mutex.Dispose()
+      Start-Process -FilePath $running.Path
+    } else {
+      Show-Message 'Το Financial App είναι ήδη ανοιχτό.'
+    }
     exit
   }
   Update-App
