@@ -484,4 +484,39 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     expect((await stored(tester)).single.category, 'Τρόφιμα');
   });
+
+  desktopTest('hidden categories are not offered', (tester) async {
+    await pumpDesktop(tester, [
+      tx('καφές', outflowCents: 240),
+      tx(
+        'παλιό',
+        outflowCents: 100,
+      ).copyWith(categoryGroup: 'Hidden Categories', category: 'Κρυφή'),
+    ]);
+    await openRow(tester, 'καφές');
+    await tester.tap(field('Καθημερινά: Τρόφιμα'));
+    await tester.enterText(field('Καθημερινά: Τρόφιμα'), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Νέα κατηγορία'), findsOneWidget);
+    // Only the row that has it, not the list.
+    expect(find.text('Hidden Categories: Κρυφή'), findsOneWidget);
+  });
+
+  desktopTest('Enter keeps a hidden category', (tester) async {
+    await pumpDesktop(tester, [
+      tx('άλλο', outflowCents: 100),
+      tx(
+        'παλιό',
+        outflowCents: 240,
+      ).copyWith(categoryGroup: 'Hidden Categories', category: 'Κρυφή'),
+    ]);
+    await openRow(tester, 'παλιό');
+    await tester.tap(field('Hidden Categories: Κρυφή'));
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final saved = await stored(tester);
+    expect(saved.firstWhere((item) => item.memo == 'παλιό').category, 'Κρυφή');
+    expect(find.text('Save'), findsNothing);
+  });
 }

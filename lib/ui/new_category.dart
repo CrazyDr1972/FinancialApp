@@ -5,6 +5,16 @@ const _newCategoryOption = '\u0000new-category';
 
 const _newCategoryLabel = 'Νέα κατηγορία';
 
+/// YNAB's group of hidden categories; no list offers them.
+const _hiddenCategoryGroup = 'Hidden Categories';
+
+bool _isHiddenCategory(String label) =>
+    label.startsWith('$_hiddenCategoryGroup:');
+
+/// The group of a `Group: Name` label (empty without one).
+String _groupOfLabel(String label) =>
+    label.contains(':') ? label.substring(0, label.indexOf(':')).trim() : '';
+
 /// Stores a new category after asking for it, and returns its `Group: Name`
 /// label (null when cancelled). [name] and [group] are offered in the dialog.
 typedef _CreateCategory = Future<String?> Function(String name, String group);

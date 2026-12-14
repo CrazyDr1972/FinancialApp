@@ -167,7 +167,8 @@ class _TransactionDisplayRow {
             option == _newCategoryOption ? typed : option,
         optionsBuilder: (value) {
           typed = value.text;
-          final query = typed.toLowerCase();
+          // A hidden one in the field does not filter the list.
+          final query = _isHiddenCategory(typed) ? '' : typed.toLowerCase();
           return [
             ...availableCategories.where(
               (item) => item.toLowerCase().contains(query),
@@ -202,7 +203,7 @@ class _TransactionDisplayRow {
               // Enter picks the highlighted suggestion, then saves; not
               // when it opened the new category dialog.
               adding = false;
-              onFieldSubmitted();
+              if (!_isHiddenCategory(controller.text)) onFieldSubmitted();
               if (!adding) onEditSave();
             },
             style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),

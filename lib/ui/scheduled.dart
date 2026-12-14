@@ -210,6 +210,7 @@ class _ScheduledEditorDialog extends StatefulWidget {
     required this.accounts,
     required this.payees,
     required this.categories,
+    required this.onCreateCategory,
   });
 
   final ScheduledTransaction? initial;
@@ -217,7 +218,8 @@ class _ScheduledEditorDialog extends StatefulWidget {
   final List<String> payees;
 
   /// `Group: Name` labels.
-  final List<String> categories;
+  final List<String> Function() categories;
+  final _CreateCategory onCreateCategory;
 
   @override
   State<_ScheduledEditorDialog> createState() => _ScheduledEditorDialogState();
@@ -234,6 +236,10 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
   late DateTime _date =
       widget.initial?.nextDate ?? DateUtils.dateOnly(DateTime.now());
   final _payeeFocus = FocusNode();
+  final _categoryFocus = FocusNode();
+
+  /// The category it had, kept even when hidden.
+  late final String _initialCategory;
   String? _error;
 
   bool get _isTransfer => _transferPayee.hasMatch(_payee.text.trim());
@@ -257,6 +263,7 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
           ? initial.category
           : '${initial.categoryGroup}: ${initial.category}',
     );
+    _initialCategory = _category.text;
   }
 
   @override
@@ -266,6 +273,7 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
     _payee.dispose();
     _category.dispose();
     _payeeFocus.dispose();
+    _categoryFocus.dispose();
     super.dispose();
   }
 
@@ -314,7 +322,7 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
         group = before.categoryGroup;
       }
     } else if (label.isNotEmpty) {
-      if (!widget.categories.contains(label)) {
+      if (label != _initialCategory && !widget.categories().contains(label)) {
         setState(() => _error = 'Επιλέξτε κατηγορία από τη λίστα.');
         return;
       }
@@ -475,29 +483,20 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
                   ),
                 )
               else
-                Autocomplete<String>(
-                  initialValue: _category.value,
-                  optionsBuilder: (value) {
-                    final query = value.text.trim().toLowerCase();
-                    return widget.categories
-                        .where(
-                          (option) =>
-                              query.isEmpty ||
-                              option.toLowerCase().contains(query),
-                        )
-                        .take(50);
+                _SuggestField(
+                  controller: _category,
+                  focusNode: _categoryFocus,
+                  options: widget.categories(),
+                  label: 'Κατηγορία',
+                  dense: false,
+                  onNew: (typed) async {
+                    final label = await widget.onCreateCategory(
+                      typed,
+                      _groupOfLabel(_category.text),
+                    );
+                    if (mounted) setState(() {});
+                    return label;
                   },
-                  onSelected: (value) => _category.text = value,
-                  fieldViewBuilder:
-                      (context, controller, focusNode, onFieldSubmitted) =>
-                          TextField(
-                            controller: controller,
-                            focusNode: focusNode,
-                            onChanged: (value) => _category.text = value,
-                            decoration: const InputDecoration(
-                              labelText: 'Κατηγορία',
-                            ),
-                          ),
                 ),
               const SizedBox(height: 12),
               DropdownButtonFormField<Frequency>(

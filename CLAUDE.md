@@ -36,7 +36,9 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   syncing; "Έξοδος" in the sidebar ends it. `windows/runner/single_instance.cpp`
   makes a second start show the running window (debug builds are kept apart).
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
-  (grid, new transaction, Categorize menu, phone). It is stored at once
+  (grid, new transaction, Categorize menu, phone, bank import, scheduled).
+  Categories of YNAB's `Hidden Categories` group are in no list, and the bank
+  import does not suggest them. A new category is stored at once
   (`addCategory`); `loadCategories` lists it before any transaction uses it,
   and hides one left only on deleted rows (renamed in YNAB).
 - `lib/ui/scheduled.dart` + `lib/models/scheduled_transaction.dart` — scheduled

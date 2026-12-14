@@ -388,14 +388,20 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         account,
   ];
 
-  List<String> _computeCategories() => {
-    ..._storedCategories,
-    ..._transactions.map(
-      (t) => t.categoryGroup.isEmpty
-          ? t.category
-          : '${t.categoryGroup}: ${t.category}',
-    ),
-  }.where((value) => value.trim().isNotEmpty).toList()..sort();
+  List<String> _computeCategories() =>
+      {
+            ..._storedCategories,
+            ..._transactions.map(
+              (t) => t.categoryGroup.isEmpty
+                  ? t.category
+                  : '${t.categoryGroup}: ${t.category}',
+            ),
+          }
+          .where(
+            (value) => value.trim().isNotEmpty && !_isHiddenCategory(value),
+          )
+          .toList()
+        ..sort();
 
   /// See [_CreateCategory].
   Future<String?> _createCategory(String name, String group) async {
@@ -1741,7 +1747,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         initial: initial,
         accounts: _activeAccounts(initial?.account),
         payees: _payees,
-        categories: _categories,
+        categories: () => _categories,
+        onCreateCategory: _createCategory,
       ),
     );
     if (result == null || !mounted) return;
@@ -2490,7 +2497,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         currency: _currency,
         dateFormat: _dateFormat,
         payees: _payees,
-        categories: _categories,
+        categories: () => _categories,
+        onCreateCategory: _createCategory,
         aliases: aliases,
       ),
     );

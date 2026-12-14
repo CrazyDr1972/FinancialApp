@@ -77,6 +77,8 @@ class _SuggestField extends StatelessWidget {
     required this.label,
     this.onSelected,
     this.onBrowse,
+    this.onNew,
+    this.dense = true,
   });
 
   /// Opens the full list (the suggestions only show what matches the text).
@@ -88,17 +90,48 @@ class _SuggestField extends StatelessWidget {
   final String label;
   final VoidCallback? onSelected;
 
+  /// For a category field: adds a "new category" entry, which calls this
+  /// with what was typed and puts the returned label in the field.
+  final Future<String?> Function(String typed)? onNew;
+  final bool dense;
+
   @override
-  Widget build(BuildContext context) => RawAutocomplete<String>(
+  Widget build(BuildContext context) {
+    var typed = controller.text;
+    return _autocomplete(() => typed, (value) => typed = value);
+  }
+
+  Widget _autocomplete(
+    String Function() typed,
+    ValueChanged<String> setTyped,
+  ) => RawAutocomplete<String>(
     textEditingController: controller,
     focusNode: focusNode,
+    displayStringForOption: (option) =>
+        option == _newCategoryOption ? typed() : option,
     optionsBuilder: (value) {
+      setTyped(value.text);
       final query = value.text.trim().toLowerCase();
-      return options
-          .where((option) => option.toLowerCase().contains(query))
-          .take(50);
+      return [
+        ...options
+            .where((option) => option.toLowerCase().contains(query))
+            .take(50),
+        if (onNew != null) _newCategoryOption,
+      ];
     },
-    onSelected: (_) => onSelected?.call(),
+    onSelected: (value) async {
+      if (value != _newCategoryOption) {
+        onSelected?.call();
+        return;
+      }
+      final text = typed();
+      final label = await onNew!(
+        options.contains(text)
+            ? ''
+            : text.substring(text.indexOf(':') + 1).trim(),
+      );
+      if (label != null) controller.text = label;
+    },
     fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
         TextField(
           controller: controller,
@@ -106,7 +139,7 @@ class _SuggestField extends StatelessWidget {
           onSubmitted: (_) => onFieldSubmitted(),
           decoration: InputDecoration(
             labelText: label,
-            isDense: true,
+            isDense: dense,
             suffixIcon: onBrowse == null
                 ? null
                 : IconButton(
@@ -116,27 +149,32 @@ class _SuggestField extends StatelessWidget {
                   ),
           ),
         ),
-    optionsViewBuilder: (context, onSelected, options) => Align(
-      alignment: Alignment.topLeft,
-      child: Material(
-        elevation: 4,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 220, maxWidth: 360),
-          child: ListView(
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            children: [
-              for (final option in options)
-                ListTile(
-                  dense: true,
-                  title: Text(option),
-                  onTap: () => onSelected(option),
+    optionsViewBuilder: (context, onSelected, options) => onNew != null
+        ? _CategoryOptions(options: options.toList(), onSelected: onSelected)
+        : Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 4,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: 220,
+                  maxWidth: 360,
                 ),
-            ],
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  shrinkWrap: true,
+                  children: [
+                    for (final option in options)
+                      ListTile(
+                        dense: true,
+                        title: Text(option),
+                        onTap: () => onSelected(option),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
-    ),
   );
 }
 
@@ -148,6 +186,7 @@ class _BankLineDialog extends StatefulWidget {
     required this.suggest,
     required this.payees,
     required this.categories,
+    required this.onCreateCategory,
     required this.currency,
     required this.dateFormat,
     required this.totalCents,
@@ -164,7 +203,8 @@ class _BankLineDialog extends StatefulWidget {
   final List<BankPart> Function(BankLine line, String payee, {bool? split})
   suggest;
   final List<String> payees;
-  final List<String> categories;
+  final List<String> Function() categories;
+  final _CreateCategory onCreateCategory;
   final NumberFormat currency;
   final DateFormat dateFormat;
 
@@ -372,7 +412,7 @@ class _BankLineDialogState extends State<_BankLineDialog> {
     final parts = <BankPart>[];
     for (final fields in _parts) {
       final label = fields.category.text.trim();
-      if (label.isNotEmpty && !widget.categories.contains(label)) {
+      if (label.isNotEmpty && !widget.categories().contains(label)) {
         setState(() => _error = 'Επιλέξτε κατηγορία από τη λίστα: «$label».');
         return;
       }
@@ -437,8 +477,17 @@ class _BankLineDialogState extends State<_BankLineDialog> {
           child: _SuggestField(
             controller: part.category,
             focusNode: part.categoryFocus,
-            options: widget.categories,
+            options: widget.categories(),
             label: 'Κατηγορία',
+            onNew: (typed) async {
+              final label = await widget.onCreateCategory(
+                typed,
+                _groupOfLabel(part.category.text),
+              );
+              // So that the other parts offer it too.
+              if (mounted) setState(() {});
+              return label;
+            },
           ),
         ),
         const SizedBox(width: 8),

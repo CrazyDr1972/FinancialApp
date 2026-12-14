@@ -37,6 +37,7 @@ class _BankImportDialog extends StatefulWidget {
     required this.dateFormat,
     required this.payees,
     required this.categories,
+    required this.onCreateCategory,
     required this.aliases,
   });
 
@@ -45,8 +46,9 @@ class _BankImportDialog extends StatefulWidget {
 
   final List<String> payees;
 
-  /// `Group: Name` labels.
-  final List<String> categories;
+  /// `Group: Name` labels, as they are now.
+  final List<String> Function() categories;
+  final _CreateCategory onCreateCategory;
 
   final BankStatement statement;
   final List<String> accounts;
@@ -113,7 +115,23 @@ class _BankImportDialogState extends State<_BankImportDialog> {
 
   /// The parts suggested for [line] paid to [payee], as a plain or split one
   /// when [split] says so (there may be nothing to make a split of).
-  List<BankPart> _suggest(BankLine line, String payee, {bool? split}) {
+  List<BankPart> _suggest(BankLine line, String payee, {bool? split}) =>
+      _withoutHidden(_suggestFromHistory(line, payee, split: split));
+
+  /// A hidden category is not suggested again.
+  List<BankPart> _withoutHidden(List<BankPart> parts) => [
+    for (final part in parts)
+      if (part.categoryGroup == _hiddenCategoryGroup)
+        BankPart(payee: part.payee, cents: part.cents, memo: part.memo)
+      else
+        part,
+  ];
+
+  List<BankPart> _suggestFromHistory(
+    BankLine line,
+    String payee, {
+    bool? split,
+  }) {
     final set = split == null ? _lastSet[payee] : _templates[(payee, split)];
     if (set != null) return reshapeBankParts(line, set);
     var parts = _plan.suggest(line, payee);
@@ -131,6 +149,11 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   _BankDraft _draftOf(PlannedBankLine item) {
     final edited = _edited[item.line.reference];
     if (edited != null) return edited;
+    final draft = _draftFromHistory(item);
+    return _BankDraft(draft.payee, _withoutHidden(draft.parts));
+  }
+
+  _BankDraft _draftFromHistory(PlannedBankLine item) {
     final key = bankMerchantKey(item.line.description);
     final chosen = _chosenPayees[key];
     final payee = chosen ?? item.rows.first.payee;
@@ -202,6 +225,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
         suggest: _suggest,
         payees: _payeeChoices,
         categories: widget.categories,
+        onCreateCategory: widget.onCreateCategory,
         currency: widget.currency,
         dateFormat: widget.dateFormat,
         totalCents: _totalOf(item) ?? item.line.estimatedTotalCents,
