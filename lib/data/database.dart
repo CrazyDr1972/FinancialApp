@@ -198,6 +198,9 @@ class InvestmentTrades extends Table {
   IntColumn get priceMicro => integer()();
   TextColumn get currency => text()();
   IntColumn get totalCents => integer()();
+
+  /// Nullable, so that a server without the column can still be read.
+  IntColumn get feeCents => integer().nullable()();
   IntColumn get updatedAt => integer()();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
   BoolColumn get dirty => boolean().withDefault(const Constant(true))();
@@ -247,7 +250,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -281,6 +284,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 8) {
         await m.createTable(investmentSecurities);
         await m.createTable(investmentTrades);
+      }
+      if (from == 8) {
+        await m.addColumn(investmentTrades, investmentTrades.feeCents);
       }
     },
     beforeOpen: (details) async {

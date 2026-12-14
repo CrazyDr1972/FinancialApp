@@ -219,11 +219,15 @@ create table if not exists public.investment_trades (
   price_micro bigint not null,
   currency text not null,
   total_cents bigint not null,
+  fee_cents bigint,
   updated_at bigint not null,
   deleted boolean not null default false,
   seq bigint not null default 0,
   primary key (user_id, id)
 );
+
+-- Added with v1.9.5: the fee inside a trade's total.
+alter table public.investment_trades add column if not exists fee_cents bigint;
 
 select public.sync_setup(t)
 from unnest(array[

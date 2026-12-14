@@ -549,11 +549,13 @@ class FinanceRepository {
           priceMicro: row.priceMicro,
           currency: row.currency,
           totalCents: row.totalCents,
+          feeCents: row.feeCents,
         ),
     ];
   }
 
-  /// Adds what a broker's file holds; rows already here stay as they are.
+  /// Adds what a broker's file holds; rows already here stay as they are,
+  /// but for a fee they were stored without.
   Future<void> addInvestments(
     List<Trade> trades,
     List<Security> securities,
@@ -573,9 +575,22 @@ class FinanceRepository {
             priceMicro: trade.priceMicro,
             currency: trade.currency,
             totalCents: trade.totalCents,
+            feeCents: Value(trade.feeCents),
             updatedAt: now,
           ),
       ], mode: InsertMode.insertOrIgnore);
+      for (final trade in trades) {
+        if (trade.feeCents == null) continue;
+        batch.update(
+          _db.investmentTrades,
+          InvestmentTradesCompanion(
+            feeCents: Value(trade.feeCents),
+            updatedAt: Value(now),
+            dirty: const Value(true),
+          ),
+          where: (t) => t.id.equals(trade.id) & t.feeCents.isNull(),
+        );
+      }
     });
   }
 

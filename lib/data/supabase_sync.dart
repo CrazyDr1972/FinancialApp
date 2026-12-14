@@ -52,8 +52,9 @@ class SupabaseRemote implements SyncRemote {
     try {
       return await request();
     } on PostgrestException catch (e) {
-      // PostgREST's and Postgres' codes for a table that does not exist.
-      if (e.code == 'PGRST205' || e.code == '42P01') {
+      // PostgREST's and Postgres' codes for a table or a column that does
+      // not exist. Only optional tables are then skipped.
+      if (const {'PGRST205', '42P01', 'PGRST204', '42703'}.contains(e.code)) {
         throw MissingTableException(table);
       }
       rethrow;

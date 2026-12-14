@@ -56,6 +56,16 @@ PriceSeries? parseChart(String reply) {
     );
     byDay[DateTime(at.year, at.month, at.day)] = close.toDouble();
   }
+  // The latest trade: the daily row of the current day can still be empty.
+  final latest = meta['regularMarketPrice'] as num?;
+  final latestAt = (meta['regularMarketTime'] as num?)?.toInt();
+  if (latest != null && latestAt != null) {
+    final at = DateTime.fromMillisecondsSinceEpoch(
+      (latestAt + offset) * 1000,
+      isUtc: true,
+    );
+    byDay[DateTime(at.year, at.month, at.day)] = latest.toDouble();
+  }
   if (byDay.isEmpty) return null;
   final days = byDay.keys.toList()..sort();
   return PriceSeries(

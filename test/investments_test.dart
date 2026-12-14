@@ -66,6 +66,7 @@ void main() {
     expect(result.trades, hasLength(4));
     expect(result.trades.map((t) => t.id).toSet(), hasLength(4));
     expect(result.trades[1].totalCents, -22100);
+    expect(result.trades[1].feeCents, -100);
     expect(result.trades[1].priceMicro, 110 * microUnit);
     expect(result.trades[1].date, DateTime(2026, 2, 2));
     expect(result.securities.single.name, 'TEST FUND, ACC');
@@ -83,7 +84,33 @@ void main() {
     )['XX0000000001']!;
     expect(holding.quantity, 5);
     expect(holding.averagePrice, closeTo(103.333, 0.001));
-    expect(holding.costCents, closeTo(62300 * 5 / 6, 0.001));
+    // 620 paid for 6 units, the fees left out.
+    expect(holding.costCents, closeTo(62000 * 5 / 6, 0.001));
+  });
+
+  test('a change of listing does not average the old and new cost', () {
+    Trade trade(String id, int day, int units, int price) => Trade(
+      id: id,
+      isin: 'X',
+      date: DateTime(2026, 1, day),
+      quantityMicro: units * microUnit,
+      priceMicro: price * microUnit,
+      currency: 'EUR',
+      totalCents: -units * price * 100,
+    );
+    final holding = holdingsOf([
+      trade('a', 1, 3, 100),
+      trade('b', 2, 3, 80),
+      trade('c', 2, -3, 80),
+    ])['X']!;
+    expect(holding.quantity, 3);
+    expect(holding.averagePrice, 80);
+    expect(holding.costCents, 24000);
+    // Bought and sold on the same day with nothing held before.
+    expect(
+      holdingsOf([trade('d', 1, -2, 90), trade('e', 1, 2, 80)])['X']!.quantity,
+      0,
+    );
   });
 
   test('the history converts to euros with the day\'s rate', () {
@@ -162,6 +189,17 @@ void main() {
     );
     expect(symbol, 'TSTA.AS');
     expect(asked, ['TST.DE', 'TSTA.AS']);
+  });
+
+  test('the latest trade stands for a day without a close', () {
+    final reply = jsonDecode(chart('EUR', {DateTime(2026, 1, 5): 100})) as Map;
+    final meta = ((reply['chart'] as Map)['result'] as List).first['meta'];
+    meta['regularMarketPrice'] = 90;
+    meta['regularMarketTime'] =
+        DateTime.utc(2026, 1, 6, 12).millisecondsSinceEpoch ~/ 1000;
+    final series = parseChart(jsonEncode(reply))!;
+    expect(series.last, 90);
+    expect(series.previous, 100);
   });
 
   test('investments are stored once and prices kept', () async {

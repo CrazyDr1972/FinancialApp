@@ -175,20 +175,35 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
       say('Το αρχείο δεν είναι το Transactions.csv της Degiro.');
       return;
     }
-    final known = {for (final trade in _trades) trade.id};
+    final known = {for (final trade in _trades) trade.id: trade};
     final added = [
       for (final trade in imported.trades)
-        if (!known.contains(trade.id)) trade,
+        if (!known.containsKey(trade.id)) trade,
     ];
+    // Rows stored before the fee was kept get it now.
+    final completed = [
+      for (final trade in imported.trades)
+        if (known[trade.id] case final old? when old.feeCents == null) trade,
+    ];
+    final completedIds = {for (final trade in completed) trade.id};
     final securities = [
       for (final security in imported.securities)
         if (!_securities.containsKey(security.isin)) security,
     ];
-    widget.write(() => widget.repository.addInvestments(added, securities));
+    widget.write(
+      () => widget.repository.addInvestments([
+        ...added,
+        ...completed,
+      ], securities),
+    );
     if (!mounted) return;
     setState(() {
-      _trades = [...added, ..._trades]
-        ..sort((a, b) => b.date.compareTo(a.date));
+      _trades = [
+        ...added,
+        ...completed,
+        for (final trade in _trades)
+          if (!completedIds.contains(trade.id)) trade,
+      ]..sort((a, b) => b.date.compareTo(a.date));
       _securities = {
         ..._securities,
         for (final security in securities) security.isin: security,
@@ -196,7 +211,9 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     });
     say(
       added.isEmpty
-          ? 'Δεν υπάρχουν νέες συναλλαγές στο αρχείο.'
+          ? (completed.isEmpty
+                ? 'Δεν υπάρχουν νέες συναλλαγές στο αρχείο.'
+                : 'Συμπληρώθηκαν τα τέλη των συναλλαγών.')
           : 'Προστέθηκαν ${added.length} συναλλαγές.',
     );
     await _refresh();
@@ -401,6 +418,17 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
             ),
             total('Τελευταία ημέρα', _signed(day), color: _tone(day)),
           ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            _trades.any((t) => t.feeCents == null)
+                ? 'Εισαγάγετε ξανά το CSV, για να βγουν τα τέλη από το κόστος.'
+                : 'Όπως στην Degiro: το κόστος δεν έχει τα τέλη συναλλαγής '
+                      '(${_money(-_trades.fold<int>(0, (sum, t) => sum + t.feeCents!) / 100)}). '
+                      'Το κέρδος είναι το μη πραγματοποιημένο, χωρίς μερίσματα.',
+            style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
+          ),
         ),
         if (unpriced > 0)
           Padding(

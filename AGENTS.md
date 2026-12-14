@@ -114,8 +114,9 @@ Done and in daily use on all three devices:
   none. Next: category management, budgeting on the phone.
 - v1.9.4: an investments page (desktop): the Degiro export is imported, with
   live prices and charts. Needs `investment_securities` and
-  `investment_trades` from `supabase/schema.sql` run once on Supabase (ask the
-  user whether they have). Next, as proposed to the user: adding ETFs to
+  `investment_trades` from `supabase/schema.sql` (run by the user).
+  v1.9.5 adds `investment_trades.fee_cents` (ask whether the user ran the SQL
+  again) and matches Degiro's cost and unrealised gain. Next, as proposed to the user: adding ETFs to
   follow, the phone, dividends, updating the Degiro account's balance (only
   after cutover, or an import would remove it).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.

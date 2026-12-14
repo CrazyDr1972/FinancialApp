@@ -16,6 +16,7 @@ class Trade {
     required this.priceMicro,
     required this.currency,
     required this.totalCents,
+    this.feeCents,
   });
 
   final String id;
@@ -29,6 +30,10 @@ class Trade {
 
   /// What it cost in euro cents, fees included: negative for a purchase.
   final int totalCents;
+
+  /// The transaction fee inside [totalCents] (negative); null for rows
+  /// imported before it was kept.
+  final int? feeCents;
 
   double get quantity => quantityMicro / microUnit;
   double get price => priceMicro / microUnit;
@@ -117,7 +122,8 @@ class Holding {
 
   double quantity = 0;
 
-  /// What the units held cost, in euro cents (average cost).
+  /// What the units held cost, in euro cents (average cost). Transaction
+  /// fees are left out, as Degiro does.
   double costCents = 0;
 
   /// Average price paid per unit, in the trading currency.
@@ -131,7 +137,7 @@ class Holding {
             (averagePrice * quantity + trade.price * trade.quantity) / total;
       }
       quantity = total;
-      costCents -= trade.totalCents;
+      costCents -= trade.totalCents - (trade.feeCents ?? 0);
     } else {
       final sold = math.min(quantity, -trade.quantity);
       if (quantity > 0) costCents -= costCents * sold / quantity;
@@ -145,8 +151,45 @@ class Holding {
   }
 }
 
-List<Trade> _inOrder(Iterable<Trade> trades) =>
-    trades.toList()..sort((a, b) => a.date.compareTo(b.date));
+/// By date. Within a day sales come first when enough was held before it (a
+/// change of listing is a sale and a purchase of the same units, and must not
+/// average the two), else purchases.
+List<Trade> _inOrder(Iterable<Trade> trades) {
+  final sorted = trades.toList()..sort((a, b) => a.date.compareTo(b.date));
+  final held = <String, int>{};
+  final result = <Trade>[];
+  var start = 0;
+  while (start < sorted.length) {
+    var end = start;
+    while (end < sorted.length && sorted[end].date == sorted[start].date) {
+      end++;
+    }
+    final day = sorted.sublist(start, end);
+    final sold = <String, int>{};
+    for (final t in day) {
+      if (t.quantityMicro < 0) {
+        sold[t.isin] = (sold[t.isin] ?? 0) - t.quantityMicro;
+      }
+    }
+    int rank(Trade t) {
+      final salesFirst = (held[t.isin] ?? 0) >= (sold[t.isin] ?? 0);
+      return (t.quantityMicro < 0) == salesFirst ? 0 : 1;
+    }
+
+    final ordered = [
+      for (final t in day)
+        if (rank(t) == 0) t,
+      for (final t in day)
+        if (rank(t) == 1) t,
+    ];
+    for (final t in ordered) {
+      held[t.isin] = (held[t.isin] ?? 0) + t.quantityMicro;
+    }
+    result.addAll(ordered);
+    start = end;
+  }
+  return result;
+}
 
 /// The holdings by ISIN after all [trades].
 Map<String, Holding> holdingsOf(Iterable<Trade> trades) {

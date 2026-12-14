@@ -71,7 +71,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   trades come from Degiro's `Transactions.csv`
   (`lib/data/degiro_import.dart`, read by column position; ids from the row
   content, so importing again only adds). `lib/models/portfolio.dart`:
-  average-cost holdings and the value history in euros. `lib/data/quotes.dart`:
+  average-cost holdings and the value history in euros. As Degiro does, the
+  cost leaves out transaction fees (`fee_cents`), and a same-day sale and
+  purchase (change of listing) applies the sale first. Degiro's total P/L
+  also counts dividends (only in its `Account.csv`, not imported). `lib/data/quotes.dart`:
   daily prices from Yahoo Finance's chart service (unofficial) and the ticker
   from the ISIN via OpenFIGI, accepted only if its currency and price match
   the latest trade; the user can type another. Price histories are cached in

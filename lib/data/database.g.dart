@@ -5228,6 +5228,17 @@ class $InvestmentTradesTable extends InvestmentTrades
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _feeCentsMeta = const VerificationMeta(
+    'feeCents',
+  );
+  @override
+  late final GeneratedColumn<int> feeCents = GeneratedColumn<int>(
+    'fee_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -5276,6 +5287,7 @@ class $InvestmentTradesTable extends InvestmentTrades
     priceMicro,
     currency,
     totalCents,
+    feeCents,
     updatedAt,
     deleted,
     dirty,
@@ -5348,6 +5360,12 @@ class $InvestmentTradesTable extends InvestmentTrades
     } else if (isInserting) {
       context.missing(_totalCentsMeta);
     }
+    if (data.containsKey('fee_cents')) {
+      context.handle(
+        _feeCentsMeta,
+        feeCents.isAcceptableOrUnknown(data['fee_cents']!, _feeCentsMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -5405,6 +5423,10 @@ class $InvestmentTradesTable extends InvestmentTrades
         DriftSqlType.int,
         data['${effectivePrefix}total_cents'],
       )!,
+      feeCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fee_cents'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
@@ -5436,6 +5458,9 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
   final int priceMicro;
   final String currency;
   final int totalCents;
+
+  /// Nullable, so that a server without the column can still be read.
+  final int? feeCents;
   final int updatedAt;
   final bool deleted;
   final bool dirty;
@@ -5447,6 +5472,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
     required this.priceMicro,
     required this.currency,
     required this.totalCents,
+    this.feeCents,
     required this.updatedAt,
     required this.deleted,
     required this.dirty,
@@ -5461,6 +5487,9 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
     map['price_micro'] = Variable<int>(priceMicro);
     map['currency'] = Variable<String>(currency);
     map['total_cents'] = Variable<int>(totalCents);
+    if (!nullToAbsent || feeCents != null) {
+      map['fee_cents'] = Variable<int>(feeCents);
+    }
     map['updated_at'] = Variable<int>(updatedAt);
     map['deleted'] = Variable<bool>(deleted);
     map['dirty'] = Variable<bool>(dirty);
@@ -5476,6 +5505,9 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
       priceMicro: Value(priceMicro),
       currency: Value(currency),
       totalCents: Value(totalCents),
+      feeCents: feeCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feeCents),
       updatedAt: Value(updatedAt),
       deleted: Value(deleted),
       dirty: Value(dirty),
@@ -5495,6 +5527,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
       priceMicro: serializer.fromJson<int>(json['priceMicro']),
       currency: serializer.fromJson<String>(json['currency']),
       totalCents: serializer.fromJson<int>(json['totalCents']),
+      feeCents: serializer.fromJson<int?>(json['feeCents']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       deleted: serializer.fromJson<bool>(json['deleted']),
       dirty: serializer.fromJson<bool>(json['dirty']),
@@ -5511,6 +5544,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
       'priceMicro': serializer.toJson<int>(priceMicro),
       'currency': serializer.toJson<String>(currency),
       'totalCents': serializer.toJson<int>(totalCents),
+      'feeCents': serializer.toJson<int?>(feeCents),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'deleted': serializer.toJson<bool>(deleted),
       'dirty': serializer.toJson<bool>(dirty),
@@ -5525,6 +5559,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
     int? priceMicro,
     String? currency,
     int? totalCents,
+    Value<int?> feeCents = const Value.absent(),
     int? updatedAt,
     bool? deleted,
     bool? dirty,
@@ -5536,6 +5571,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
     priceMicro: priceMicro ?? this.priceMicro,
     currency: currency ?? this.currency,
     totalCents: totalCents ?? this.totalCents,
+    feeCents: feeCents.present ? feeCents.value : this.feeCents,
     updatedAt: updatedAt ?? this.updatedAt,
     deleted: deleted ?? this.deleted,
     dirty: dirty ?? this.dirty,
@@ -5555,6 +5591,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
       totalCents: data.totalCents.present
           ? data.totalCents.value
           : this.totalCents,
+      feeCents: data.feeCents.present ? data.feeCents.value : this.feeCents,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
       dirty: data.dirty.present ? data.dirty.value : this.dirty,
@@ -5571,6 +5608,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
           ..write('priceMicro: $priceMicro, ')
           ..write('currency: $currency, ')
           ..write('totalCents: $totalCents, ')
+          ..write('feeCents: $feeCents, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted, ')
           ..write('dirty: $dirty')
@@ -5587,6 +5625,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
     priceMicro,
     currency,
     totalCents,
+    feeCents,
     updatedAt,
     deleted,
     dirty,
@@ -5602,6 +5641,7 @@ class TradeRow extends DataClass implements Insertable<TradeRow> {
           other.priceMicro == this.priceMicro &&
           other.currency == this.currency &&
           other.totalCents == this.totalCents &&
+          other.feeCents == this.feeCents &&
           other.updatedAt == this.updatedAt &&
           other.deleted == this.deleted &&
           other.dirty == this.dirty);
@@ -5615,6 +5655,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
   final Value<int> priceMicro;
   final Value<String> currency;
   final Value<int> totalCents;
+  final Value<int?> feeCents;
   final Value<int> updatedAt;
   final Value<bool> deleted;
   final Value<bool> dirty;
@@ -5627,6 +5668,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
     this.priceMicro = const Value.absent(),
     this.currency = const Value.absent(),
     this.totalCents = const Value.absent(),
+    this.feeCents = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deleted = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -5640,6 +5682,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
     required int priceMicro,
     required String currency,
     required int totalCents,
+    this.feeCents = const Value.absent(),
     required int updatedAt,
     this.deleted = const Value.absent(),
     this.dirty = const Value.absent(),
@@ -5660,6 +5703,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
     Expression<int>? priceMicro,
     Expression<String>? currency,
     Expression<int>? totalCents,
+    Expression<int>? feeCents,
     Expression<int>? updatedAt,
     Expression<bool>? deleted,
     Expression<bool>? dirty,
@@ -5673,6 +5717,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
       if (priceMicro != null) 'price_micro': priceMicro,
       if (currency != null) 'currency': currency,
       if (totalCents != null) 'total_cents': totalCents,
+      if (feeCents != null) 'fee_cents': feeCents,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deleted != null) 'deleted': deleted,
       if (dirty != null) 'dirty': dirty,
@@ -5688,6 +5733,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
     Value<int>? priceMicro,
     Value<String>? currency,
     Value<int>? totalCents,
+    Value<int?>? feeCents,
     Value<int>? updatedAt,
     Value<bool>? deleted,
     Value<bool>? dirty,
@@ -5701,6 +5747,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
       priceMicro: priceMicro ?? this.priceMicro,
       currency: currency ?? this.currency,
       totalCents: totalCents ?? this.totalCents,
+      feeCents: feeCents ?? this.feeCents,
       updatedAt: updatedAt ?? this.updatedAt,
       deleted: deleted ?? this.deleted,
       dirty: dirty ?? this.dirty,
@@ -5732,6 +5779,9 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
     if (totalCents.present) {
       map['total_cents'] = Variable<int>(totalCents.value);
     }
+    if (feeCents.present) {
+      map['fee_cents'] = Variable<int>(feeCents.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
@@ -5757,6 +5807,7 @@ class InvestmentTradesCompanion extends UpdateCompanion<TradeRow> {
           ..write('priceMicro: $priceMicro, ')
           ..write('currency: $currency, ')
           ..write('totalCents: $totalCents, ')
+          ..write('feeCents: $feeCents, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deleted: $deleted, ')
           ..write('dirty: $dirty, ')
@@ -10346,6 +10397,7 @@ typedef $$InvestmentTradesTableCreateCompanionBuilder =
       required int priceMicro,
       required String currency,
       required int totalCents,
+      Value<int?> feeCents,
       required int updatedAt,
       Value<bool> deleted,
       Value<bool> dirty,
@@ -10360,6 +10412,7 @@ typedef $$InvestmentTradesTableUpdateCompanionBuilder =
       Value<int> priceMicro,
       Value<String> currency,
       Value<int> totalCents,
+      Value<int?> feeCents,
       Value<int> updatedAt,
       Value<bool> deleted,
       Value<bool> dirty,
@@ -10407,6 +10460,11 @@ class $$InvestmentTradesTableFilterComposer
 
   ColumnFilters<int> get totalCents => $composableBuilder(
     column: $table.totalCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get feeCents => $composableBuilder(
+    column: $table.feeCents,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10470,6 +10528,11 @@ class $$InvestmentTradesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get feeCents => $composableBuilder(
+    column: $table.feeCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -10522,6 +10585,9 @@ class $$InvestmentTradesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get feeCents =>
+      $composableBuilder(column: $table.feeCents, builder: (column) => column);
+
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
@@ -10572,6 +10638,7 @@ class $$InvestmentTradesTableTableManager
                 Value<int> priceMicro = const Value.absent(),
                 Value<String> currency = const Value.absent(),
                 Value<int> totalCents = const Value.absent(),
+                Value<int?> feeCents = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -10584,6 +10651,7 @@ class $$InvestmentTradesTableTableManager
                 priceMicro: priceMicro,
                 currency: currency,
                 totalCents: totalCents,
+                feeCents: feeCents,
                 updatedAt: updatedAt,
                 deleted: deleted,
                 dirty: dirty,
@@ -10598,6 +10666,7 @@ class $$InvestmentTradesTableTableManager
                 required int priceMicro,
                 required String currency,
                 required int totalCents,
+                Value<int?> feeCents = const Value.absent(),
                 required int updatedAt,
                 Value<bool> deleted = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
@@ -10610,6 +10679,7 @@ class $$InvestmentTradesTableTableManager
                 priceMicro: priceMicro,
                 currency: currency,
                 totalCents: totalCents,
+                feeCents: feeCents,
                 updatedAt: updatedAt,
                 deleted: deleted,
                 dirty: dirty,

@@ -95,6 +95,7 @@ DegiroImport parseDegiroTransactions(String text) {
         priceMicro: (price * microUnit).round(),
         currency: currency,
         totalCents: (total * 100).round(),
+        feeCents: ((_number(row[14]) ?? 0) * 100).round(),
       ),
     );
     securities.putIfAbsent(
