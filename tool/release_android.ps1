@@ -6,7 +6,7 @@
 # an update only over an app signed with the same key: keep a backup of it.
 param(
   [string]$Version = '1.8.1',
-  [int]$BuildNumber = 158,
+  [int]$BuildNumber = 159,
   # Skip the GitHub release the installed apps update themselves from.
   [switch]$NoGitHub,
   # Do not install over USB (the phone then updates itself from GitHub).
