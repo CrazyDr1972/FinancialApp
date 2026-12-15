@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v2.0.2)
+## Current status (2026-12-15, v2.0.3)
 
 Done and in daily use on all three devices:
 
@@ -141,6 +141,10 @@ Done and in daily use on all three devices:
   as it was then in the chart, with a line saying whether the value is ahead
   or behind it. Without it the horizon stays "years from today". Stored in
   the plan setting (synced), no schema change.
+- v2.0.3: "Η επόμενη αγορά" in the investments plan card says how many units
+  of which funds to buy with a given amount (default the monthly one) to get
+  nearest the target mix without selling; the user buys only UCITS funds, so
+  funds with a US ISIN are off by default. No schema change.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

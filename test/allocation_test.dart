@@ -114,4 +114,93 @@ void main() {
       );
     });
   });
+  group('purchase plan', () {
+    BuyCandidate fund(
+      String isin,
+      double value,
+      double? price, {
+      AssetClass kind = AssetClass.stocks,
+      bool allowed = true,
+    }) => BuyCandidate(
+      isin: isin,
+      name: isin,
+      assetClass: kind,
+      value: value,
+      price: price,
+      allowed: allowed,
+    );
+
+    test('everything goes to stocks when the mix is on target', () {
+      final plan = planPurchase(
+        amount: 500,
+        targetStockShare: 90,
+        candidates: [
+          fund('A', 9000, 100),
+          fund('B', 1000, 50, kind: AssetClass.bonds),
+        ],
+      );
+      expect(plan.bondBudget, closeTo(50, 1e-9));
+      expect(plan.stockBudget, closeTo(450, 1e-9));
+    });
+
+    test('a missing class is filled first and nothing is sold', () {
+      final plan = planPurchase(
+        amount: 500,
+        targetStockShare: 50,
+        candidates: [
+          fund('A', 3000, 100),
+          fund('B', 1000, 100, kind: AssetClass.bonds),
+        ],
+      );
+      expect(plan.bondBudget, 500);
+      expect(plan.stockBudget, 0);
+      expect(plan.lines.single.isin, 'B');
+      expect(plan.lines.single.shares, 5);
+      expect(plan.leftover, closeTo(0, 1e-9));
+    });
+
+    test('only whole units are bought, spread over the lowest fund', () {
+      final plan = planPurchase(
+        amount: 500,
+        targetStockShare: 100,
+        candidates: [fund('A', 1000, 100), fund('B', 800, 100)],
+      );
+      expect({for (final l in plan.lines) l.isin: l.shares}, {'A': 2, 'B': 3});
+      expect(plan.spent, 500);
+      final odd = planPurchase(
+        amount: 250,
+        targetStockShare: 100,
+        candidates: [fund('A', 1000, 120)],
+      );
+      expect(odd.lines.single.shares, 2);
+      expect(odd.leftover, closeTo(10, 1e-9));
+    });
+
+    test('funds that are not bought or have no price are skipped', () {
+      final plan = planPurchase(
+        amount: 300,
+        targetStockShare: 100,
+        candidates: [
+          fund('US', 100, 50, allowed: false),
+          fund('NOPRICE', 100, null),
+          fund('OK', 5000, 100),
+        ],
+      );
+      expect(plan.lines.map((l) => l.isin), ['OK']);
+    });
+
+    test('money for a class without a fund is reported, not moved', () {
+      final plan = planPurchase(
+        amount: 500,
+        targetStockShare: 80,
+        candidates: [
+          fund('A', 1000, 100),
+          fund('BOND', 0, 100, kind: AssetClass.bonds, allowed: false),
+        ],
+      );
+      expect(plan.unplaced, closeTo(plan.bondBudget, 1e-9));
+      expect(plan.unplaced, greaterThan(0));
+      expect(plan.lines.every((l) => l.isin == 'A'), isTrue);
+    });
+  });
 }

@@ -756,6 +756,10 @@ void main() {
     await tester.ensureVisible(find.text('Στόχος κατανομής και προσομοίωση'));
     await tester.pumpAndSettle();
     expect(find.text('Βασικό'), findsOneWidget);
+    // 500 euros a month at the default 65/35 target: 350 would go to bonds,
+    // which this portfolio has no fund for, and 150 buys one unit at 125.
+    await tester.ensureVisible(find.byKey(const ValueKey('plan:purchase')));
+    expect(find.textContaining('1 τεμ. Test Fund'), findsOneWidget);
     // Fixing the path starts from today's value, so it is exactly on it.
     await tester.ensureVisible(find.byKey(const ValueKey('plan:fix-baseline')));
     await tester.tap(find.byKey(const ValueKey('plan:fix-baseline')));
@@ -766,9 +770,9 @@ void main() {
           .data,
       contains('ακριβώς στην πορεία'),
     );
-    await tester.ensureVisible(find.text('Test Fund'));
+    await tester.ensureVisible(find.text('Test Fund').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Test Fund'));
+    await tester.tap(find.text('Test Fund').first);
     await tester.pumpAndSettle();
     expect(find.text('Όλο το χαρτοφυλάκιο'), findsOneWidget);
     await tester.ensureVisible(find.text('Βοήθεια'));

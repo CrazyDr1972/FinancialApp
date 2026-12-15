@@ -293,3 +293,145 @@ class AllocationGap {
     return (needed / monthly).ceil();
   }
 }
+
+/// A fund held, as the purchase plan sees it.
+class BuyCandidate {
+  const BuyCandidate({
+    required this.isin,
+    required this.name,
+    required this.assetClass,
+    required this.value,
+    required this.price,
+    required this.allowed,
+  });
+
+  final String isin;
+  final String name;
+  final AssetClass assetClass;
+
+  /// What is held now, in euros.
+  final double value;
+
+  /// The price of one unit in euros; null when it has none.
+  final double? price;
+
+  /// Whether the user buys this fund (a fund with no price cannot be).
+  final bool allowed;
+
+  bool get buyable => allowed && (price ?? 0) > 0;
+}
+
+class PurchaseLine {
+  const PurchaseLine({
+    required this.isin,
+    required this.name,
+    required this.shares,
+    required this.cost,
+  });
+
+  final String isin;
+  final String name;
+  final int shares;
+  final double cost;
+}
+
+/// Where an amount to be invested should go.
+class PurchasePlan {
+  const PurchasePlan({
+    required this.lines,
+    required this.stockBudget,
+    required this.bondBudget,
+    required this.leftover,
+    required this.unplaced,
+  });
+
+  final List<PurchaseLine> lines;
+
+  /// What the target gives to each class, in euros.
+  final double stockBudget;
+  final double bondBudget;
+
+  /// Not spent because a whole unit costs more than what was left.
+  final double leftover;
+
+  /// Given to a class that has no fund to buy.
+  final double unplaced;
+
+  double get spent => lines.fold(0, (sum, line) => sum + line.cost);
+}
+
+/// Splits [amount] between stocks and bonds so that the mix after the
+/// purchase is as close to the target as possible without selling, then buys
+/// whole units of the funds the user buys, always the one furthest below the
+/// others of its class.
+PurchasePlan planPurchase({
+  required double amount,
+  required double targetStockShare,
+  required List<BuyCandidate> candidates,
+}) {
+  var stocks = 0.0;
+  var bonds = 0.0;
+  for (final candidate in candidates) {
+    if (candidate.assetClass == AssetClass.bonds) {
+      bonds += candidate.value;
+    } else {
+      stocks += candidate.value;
+    }
+  }
+  final wantBonds = (1 - targetStockShare / 100) * (stocks + bonds + amount);
+  final bondBudget = (wantBonds - bonds).clamp(0, amount).toDouble();
+  final stockBudget = amount - bondBudget;
+
+  final lines = <PurchaseLine>[];
+  var leftover = 0.0;
+  var unplaced = 0.0;
+  void spend(AssetClass assetClass, double budget) {
+    final funds = [
+      for (final candidate in candidates)
+        if (candidate.assetClass == assetClass && candidate.buyable) candidate,
+    ];
+    if (budget <= 0) return;
+    if (funds.isEmpty) {
+      unplaced += budget;
+      return;
+    }
+    final bought = {for (final fund in funds) fund.isin: 0};
+    var remaining = budget;
+    for (var round = 0; round < 10000; round++) {
+      final affordable = [
+        for (final fund in funds)
+          if (fund.price! <= remaining + 1e-9) fund,
+      ];
+      if (affordable.isEmpty) break;
+      double after(BuyCandidate fund) =>
+          fund.value + bought[fund.isin]! * fund.price!;
+      final pick = affordable.reduce((a, b) => after(b) < after(a) ? b : a);
+      bought[pick.isin] = bought[pick.isin]! + 1;
+      remaining -= pick.price!;
+    }
+    for (final fund in funds) {
+      final shares = bought[fund.isin]!;
+      if (shares > 0) {
+        lines.add(
+          PurchaseLine(
+            isin: fund.isin,
+            name: fund.name,
+            shares: shares,
+            cost: shares * fund.price!,
+          ),
+        );
+      }
+    }
+    leftover += remaining;
+  }
+
+  spend(AssetClass.bonds, bondBudget);
+  spend(AssetClass.stocks, stockBudget);
+  return PurchasePlan(
+    lines: lines,
+    stockBudget: stockBudget,
+    bondBudget: bondBudget,
+    leftover: leftover,
+    unplaced: unplaced,
+  );
+}

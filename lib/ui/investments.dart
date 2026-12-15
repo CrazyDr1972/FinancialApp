@@ -502,6 +502,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     );
   }
 
+  /// One unit's latest price in euros; null without a quote.
+  double? _unitPrice(Security security) {
+    final series = _seriesOf(security);
+    return series?.last == null
+        ? null
+        : inEuro(series!.last!, series.currency, _prices);
+  }
+
   /// What each security held is worth in euros; at its cost without a price.
   List<_PlanHolding> _planHoldings(
     List<Security> held,
@@ -513,14 +521,12 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
         name: security.name,
         value: () {
           final holding = holdings[security.isin]!;
-          final series = _seriesOf(security);
-          final euro = series?.last == null
-              ? null
-              : inEuro(series!.last!, series.currency, _prices);
+          final euro = _unitPrice(security);
           return euro == null
               ? holding.costCents / 100
               : euro * holding.quantity;
         }(),
+        price: _unitPrice(security),
       ),
   ];
 

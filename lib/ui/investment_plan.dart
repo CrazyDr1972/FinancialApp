@@ -6,15 +6,23 @@ class _PlanHolding {
     required this.isin,
     required this.name,
     required this.value,
+    this.price,
   });
 
   final String isin;
   final String name;
   final double value;
+
+  /// One unit in euros; null without a quote.
+  final double? price;
 }
 
 const _planKey = 'investment-plan';
 const _classesKey = 'investment-classes';
+
+/// Which funds the user buys: ISIN -> true/false. Without an entry, a fund is
+/// bought unless it is American (ISIN starting with US: not a UCITS fund).
+const _buyKey = 'investment-buy';
 
 /// How far the scenarios are from the mix's own return, in percentage points.
 const _worstOffset = -2.0;
@@ -43,6 +51,9 @@ class _InvestmentPlanCard extends StatefulWidget {
 
 class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
   ProjectionPlan _plan = const ProjectionPlan();
+
+  /// The amount typed for the next purchase; the monthly one until then.
+  double? _buyAmount;
 
   /// What the user set per ISIN, over the guess from the name.
   Map<String, AssetClass> _classes = {};
@@ -150,6 +161,8 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
             ),
             const SizedBox(height: 14),
             _allocation(gap),
+            const SizedBox(height: 14),
+            _purchase(),
             const SizedBox(height: 18),
             _inputs(),
             const SizedBox(height: 18),
@@ -269,6 +282,141 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
                 onPressed: () => _toggle(holding),
               ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Map<String, bool> _buyChoices() {
+    try {
+      final text = widget.settings[_buyKey];
+      if (text == null) return const {};
+      return {
+        for (final entry in (jsonDecode(text) as Map<String, dynamic>).entries)
+          entry.key: entry.value == true,
+      };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  bool _isBought(_PlanHolding holding, Map<String, bool> choices) =>
+      choices[holding.isin] ?? !holding.isin.toUpperCase().startsWith('US');
+
+  void _setBought(_PlanHolding holding, bool value) {
+    final choices = {..._buyChoices(), holding.isin: value};
+    widget.onChanged(_buyKey, jsonEncode(choices));
+  }
+
+  /// Where the next purchase should go, to come closest to the target mix
+  /// without selling anything.
+  Widget _purchase() {
+    final grey = TextStyle(color: Colors.blueGrey.shade600, fontSize: 12);
+    final choices = _buyChoices();
+    final amount = _buyAmount ?? _plan.monthly;
+    final candidates = [
+      for (final holding in widget.holdings)
+        BuyCandidate(
+          isin: holding.isin,
+          name: holding.name,
+          assetClass: _classOf(holding),
+          value: holding.value,
+          price: holding.price,
+          allowed: _isBought(holding, choices),
+        ),
+    ];
+    final plan = planPurchase(
+      amount: amount,
+      targetStockShare: _plan.stockShare,
+      candidates: candidates,
+    );
+    var stocks = 0.0;
+    var bonds = 0.0;
+    for (final candidate in candidates) {
+      if (candidate.assetClass == AssetClass.bonds) {
+        bonds += candidate.value;
+      } else {
+        stocks += candidate.value;
+      }
+    }
+    for (final line in plan.lines) {
+      final bondLine = candidates
+          .firstWhere((c) => c.isin == line.isin)
+          .assetClass;
+      if (bondLine == AssetClass.bonds) {
+        bonds += line.cost;
+      } else {
+        stocks += line.cost;
+      }
+    }
+    final total = stocks + bonds;
+    return ExpansionTile(
+      key: const ValueKey('plan:purchase'),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: EdgeInsets.zero,
+      initiallyExpanded: true,
+      title: const Text(
+        'Η επόμενη αγορά',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _field(
+              'Ποσό αγοράς',
+              amount,
+              (v) => setState(() => _buyAmount = v.clamp(0, 1e7).toDouble()),
+              suffix: '€',
+              width: 140,
+            ),
+            Text('Αγοράζεις από:', style: grey),
+            for (final holding in widget.holdings)
+              FilterChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(holding.name, style: const TextStyle(fontSize: 12)),
+                selected: _isBought(holding, choices),
+                onSelected: (value) => _setBought(holding, value),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (plan.lines.isEmpty)
+          Text(
+            amount <= 0
+                ? 'Βάλε ένα ποσό.'
+                : 'Δεν βγαίνει αγορά: κανένα από τα επιλεγμένα ETF δεν έχει '
+                      'τιμή ή το ποσό δεν φτάνει για ένα τεμάχιο.',
+            key: const ValueKey('plan:purchase-empty'),
+          )
+        else
+          for (final line in plan.lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                '${line.shares} τεμ. ${line.name} ≈ ${_money(line.cost)}',
+                key: ValueKey('plan:buy:${line.isin}'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+        const SizedBox(height: 6),
+        Text(
+          'Με τον στόχο, από τα ${_money(amount)} στις μετοχές πάνε '
+          '${_money(plan.stockBudget)} και στα ομόλογα '
+          '${_money(plan.bondBudget)}. '
+          '${plan.unplaced >= 1 ? 'Δεν έχεις επιλεγμένο ETF για ${_money(plan.unplaced)}: πρόσθεσε ένα ή άφησέ τα. ' : ''}'
+          'Περισσεύουν ${_money(plan.leftover)}, γιατί αγοράζονται ολόκληρα '
+          'τεμάχια. '
+          '${total > 0 ? 'Μετά την αγορά: ${_percentFormat.format(stocks / total * 100)}% μετοχές, ${_percentFormat.format(bonds / total * 100)}% ομόλογα.' : ''}',
+          style: grey,
+        ),
+        Text(
+          'Δεν πουλάει τίποτα και δεν υπολογίζει προμήθειες. Οι τιμές είναι οι '
+          'τελευταίες που ανανεώθηκαν, και η αγορά γίνεται στην Degiro.',
+          style: grey,
         ),
       ],
     );
