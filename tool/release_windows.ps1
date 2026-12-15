@@ -1,5 +1,5 @@
 param(
-  [string]$Version = '1.9.7',
+  [string]$Version = '1.9.8',
   [int]$BuildNumber = 175,
   # Skip copying the build to Dropbox for the other Windows machines.
   [switch]$NoPublish,

@@ -753,9 +753,16 @@ void main() {
     );
     expect(total('Αξία', '500,00'), findsOneWidget);
     expect(total('Κέρδος', '+25,00%'), findsOneWidget);
+    await tester.ensureVisible(find.text('Στόχος κατανομής και προσομοίωση'));
+    await tester.pumpAndSettle();
+    expect(find.text('Βασικό'), findsOneWidget);
+    await tester.ensureVisible(find.text('Test Fund'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Test Fund'));
     await tester.pumpAndSettle();
     expect(find.text('Όλο το χαρτοφυλάκιο'), findsOneWidget);
+    await tester.ensureVisible(find.text('Βοήθεια'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Βοήθεια'));
     await tester.pumpAndSettle();
     expect(find.text('Μετά από κατάθεση ή αγορά'), findsOneWidget);

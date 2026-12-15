@@ -383,10 +383,37 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
           _chartCard(),
           const SizedBox(height: 16),
           _table(held, holdings),
+          const SizedBox(height: 16),
+          _InvestmentPlanCard(
+            holdings: _planHoldings(held, holdings),
+            currency: widget.currency,
+          ),
         ],
       ],
     );
   }
+
+  /// What each security held is worth in euros; at its cost without a price.
+  List<_PlanHolding> _planHoldings(
+    List<Security> held,
+    Map<String, Holding> holdings,
+  ) => [
+    for (final security in held)
+      _PlanHolding(
+        isin: security.isin,
+        name: security.name,
+        value: () {
+          final holding = holdings[security.isin]!;
+          final series = _seriesOf(security);
+          final euro = series?.last == null
+              ? null
+              : inEuro(series!.last!, series.currency, _prices);
+          return euro == null
+              ? holding.costCents / 100
+              : euro * holding.quantity;
+        }(),
+      ),
+  ];
 
   Widget _totals(List<Security> held, Map<String, Holding> holdings) {
     var value = 0.0;

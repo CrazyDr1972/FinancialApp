@@ -88,6 +88,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (optional in sync). A YNAB import never touches them. Split-adjusted
   prices with unadjusted quantities would be wrong (not handled). Holdings are
   personal data: never put them in tests or docs.
+  Target allocation and projection (v1.9.8): `lib/models/allocation.dart`
+  (stocks/bonds guessed from the fund's name, `AllocationGap`, `project`),
+  `lib/ui/investment_plan.dart` (card under the table). Settings and the
+  per-ETF class override live in SharedPreferences (`investment-plan`,
+  `investment-classes`), per computer, not synced. Scenarios are the mix's
+  return -2 / +1.5 points; every figure is an assumption, the help says so.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).
   Categories of YNAB's `Hidden Categories` group are in no list, and the bank

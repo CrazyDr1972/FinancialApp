@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-14, v1.7.6)
+## Current status (2026-12-15, v1.9.8)
 
 Done and in daily use on all three devices:
 
@@ -121,6 +121,10 @@ Done and in daily use on all three devices:
   2026-12-15). v1.9.7 adds a help page there. Next, as proposed to the user: adding ETFs to
   follow, the phone, dividends, updating the Degiro account's balance (only
   after cutover, or an import would remove it).
+- v1.9.8: the investments page has a target allocation (stocks/bonds,
+  default 65/35) and a growth projection (default 500 EUR a month, 15 years;
+  worst/base/good scenarios). The user's horizon is 15 years and they accept
+  a 30% drop. Settings are per computer (SharedPreferences).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

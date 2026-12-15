@@ -28,6 +28,7 @@ import 'data/sync.dart';
 import 'data/updater.dart';
 import 'data/ynab_import.dart';
 import 'models/account_type.dart';
+import 'models/allocation.dart';
 import 'models/budget.dart';
 import 'models/ids.dart';
 import 'models/installments.dart';
@@ -51,6 +52,7 @@ part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
 part 'ui/installments.dart';
+part 'ui/investment_plan.dart';
 part 'ui/investments.dart';
 part 'ui/investments_help.dart';
 part 'ui/mobile.dart';
@@ -64,7 +66,7 @@ part 'ui/transaction_row.dart';
 part 'ui/updates.dart';
 part 'ui/view_options.dart';
 
-const appVersion = 'v1.9.7';
+const appVersion = 'v1.9.8';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
