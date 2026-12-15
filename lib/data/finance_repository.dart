@@ -66,6 +66,7 @@ class FinanceRepository {
     await _db.delete(_db.investmentSecurities).go();
     await _db.delete(_db.investmentTrades).go();
     await _db.delete(_db.investmentCash).go();
+    await _db.delete(_db.investmentSettings).go();
     await _db.delete(_db.scheduledTransactions).go();
     await _db.delete(_db.transactionImages).go();
     await _db.delete(_db.transactions).go();
@@ -649,6 +650,27 @@ class FinanceRepository {
       }
     });
   }
+
+  /// The investments page's settings shared by all devices, by key.
+  Future<Map<String, String>> loadInvestmentSettings() async {
+    final rows = await (_db.select(
+      _db.investmentSettings,
+    )..where((t) => t.deleted.equals(false))).get();
+    return {for (final row in rows) row.key: row.value};
+  }
+
+  Future<void> saveInvestmentSetting(String key, String value) => _db
+      .into(_db.investmentSettings)
+      .insertOnConflictUpdate(
+        InvestmentSettingsCompanion.insert(
+          id: stableId('investment-setting\u0000$key'),
+          key: key,
+          value: value,
+          updatedAt: _clock(),
+          deleted: const Value(false),
+          dirty: const Value(true),
+        ),
+      );
 
   static const _pricePrefix = 'prices:';
   static const _pricesFetchedKey = 'prices-fetched';

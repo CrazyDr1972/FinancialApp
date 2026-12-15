@@ -244,12 +244,25 @@ create table if not exists public.investment_cash (
   primary key (user_id, id)
 );
 
+-- Added with v2.0.1: the investments page's settings, shared by the devices.
+create table if not exists public.investment_settings (
+  user_id uuid not null default auth.uid()
+    references auth.users (id) on delete cascade,
+  id text not null,
+  key text not null,
+  value text not null,
+  updated_at bigint not null,
+  deleted boolean not null default false,
+  seq bigint not null default 0,
+  primary key (user_id, id)
+);
+
 select public.sync_setup(t)
 from unnest(array[
   'accounts', 'category_groups', 'categories', 'payees', 'transactions',
   'transaction_images', 'scheduled_transactions', 'budget_entries',
   'category_targets', 'investment_securities', 'investment_trades',
-  'investment_cash'
+  'investment_cash', 'investment_settings'
 ]) as t;
 
 -- Private bucket for the image bytes; each user reaches only the folder
@@ -291,11 +304,12 @@ revoke all on public.accounts, public.category_groups, public.categories,
   public.payees, public.transactions, public.transaction_images,
   public.scheduled_transactions, public.budget_entries,
   public.category_targets, public.investment_securities,
-  public.investment_trades, public.investment_cash from anon;
+  public.investment_trades, public.investment_cash,
+  public.investment_settings from anon;
 grant usage on sequence public.sync_seq to authenticated;
 grant select, insert, update on public.accounts, public.category_groups,
   public.categories, public.payees, public.transactions,
   public.transaction_images, public.scheduled_transactions,
   public.budget_entries, public.category_targets,
   public.investment_securities, public.investment_trades,
-  public.investment_cash to authenticated;
+  public.investment_cash, public.investment_settings to authenticated;

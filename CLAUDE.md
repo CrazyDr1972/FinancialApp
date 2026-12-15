@@ -88,8 +88,8 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (optional in sync). A YNAB import never touches them. Split-adjusted
   prices with unadjusted quantities would be wrong (not handled).
   Value into the account (v1.9.9, `lib/models/value_adjustment.dart`): when
-  the switch is on (SharedPreferences `investment-value-on` /
-  `investment-value-account`, per computer) each price refresh adds or
+  the switch is on (setting `investment-value-on` / `investment-value-account`,
+  see below) each price refresh adds or
   replaces one transaction a day (id from account + day, payee
   `Αναπροσαρμογή αξίας`, no category) so the account equals value + cash; it
   does nothing without every price and the cash, and asks first when the
@@ -97,9 +97,12 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   personal data: never put them in tests or docs.
   Target allocation and projection (v1.9.8): `lib/models/allocation.dart`
   (stocks/bonds guessed from the fund's name, `AllocationGap`, `project`),
-  `lib/ui/investment_plan.dart` (card under the table). Settings and the
-  per-ETF class override live in SharedPreferences (`investment-plan`,
-  `investment-classes`), per computer, not synced. Scenarios are the mix's
+  `lib/ui/investment_plan.dart` (card under the table). The page's settings
+  (`investment-value-on`, `investment-value-account`, `investment-plan`, the
+  per-ETF class override `investment-classes`) are rows of the synced table
+  `investment_settings` (v2.0.1; optional in sync, key -> JSON/text, last
+  writer wins); values a computer kept in SharedPreferences are handed to the
+  table once, when it has none. Scenarios are the mix's
   return -2 / +1.5 points; every figure is an assumption, the help says so.
 - `lib/ui/new_category.dart` — "Νέα κατηγορία" in the category pickers
   (grid, new transaction, Categorize menu, phone, bank import, scheduled).

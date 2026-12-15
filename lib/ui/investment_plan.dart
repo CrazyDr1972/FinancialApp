@@ -21,12 +21,21 @@ const _worstOffset = -2.0;
 const _goodOffset = 1.5;
 
 /// The target split between stocks and bonds, and what the portfolio could
-/// become with regular purchases. Settings are kept per computer.
+/// become with regular purchases. Settings are shared by the devices.
 class _InvestmentPlanCard extends StatefulWidget {
-  const _InvestmentPlanCard({required this.holdings, required this.currency});
+  const _InvestmentPlanCard({
+    required this.holdings,
+    required this.currency,
+    required this.settings,
+    required this.onChanged,
+  });
 
   final List<_PlanHolding> holdings;
   final NumberFormat currency;
+
+  /// The shared settings (see `investment_settings`) and how to store one.
+  final Map<String, String> settings;
+  final void Function(String key, String value) onChanged;
 
   @override
   State<_InvestmentPlanCard> createState() => _InvestmentPlanCardState();
@@ -44,11 +53,19 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
     _restore();
   }
 
-  Future<void> _restore() async {
-    final preferences = await SharedPreferences.getInstance();
-    final plan = preferences.getString(_planKey);
-    final classes = preferences.getString(_classesKey);
-    if (!mounted) return;
+  @override
+  void didUpdateWidget(_InvestmentPlanCard old) {
+    super.didUpdateWidget(old);
+    if (old.settings[_planKey] != widget.settings[_planKey] ||
+        old.settings[_classesKey] != widget.settings[_classesKey]) {
+      _restore();
+    }
+  }
+
+  /// Takes the plan and the classes from the shared settings.
+  void _restore() {
+    final plan = widget.settings[_planKey];
+    final classes = widget.settings[_classesKey];
     setState(() {
       try {
         if (plan != null) {
@@ -71,14 +88,9 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
     });
   }
 
-  Future<void> _saveMap(String key, String value) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(key, value);
-  }
-
   void _change(ProjectionPlan plan) {
     setState(() => _plan = plan);
-    _saveMap(_planKey, jsonEncode(plan.toJson()));
+    widget.onChanged(_planKey, jsonEncode(plan.toJson()));
   }
 
   AssetClass _classOf(_PlanHolding holding) =>
@@ -89,7 +101,7 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
         ? AssetClass.stocks
         : AssetClass.bonds;
     setState(() => _classes = {..._classes, holding.isin: next});
-    _saveMap(
+    widget.onChanged(
       _classesKey,
       jsonEncode({
         for (final entry in _classes.entries)

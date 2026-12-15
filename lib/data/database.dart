@@ -228,6 +228,23 @@ class InvestmentCash extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// A setting of the investments page that all devices share (the account
+/// kept at the portfolio's value, the target allocation, the classes of the
+/// ETFs), one row per key.
+@DataClassName('InvestmentSettingRow')
+class InvestmentSettings extends Table {
+  /// From the key, so devices agree on it.
+  TextColumn get id => text()();
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  IntColumn get updatedAt => integer()();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local key/value settings that are not synced (e.g. import timestamps).
 @DataClassName('MetaRow')
 class Meta extends Table {
@@ -252,6 +269,7 @@ class Meta extends Table {
     InvestmentSecurities,
     InvestmentTrades,
     InvestmentCash,
+    InvestmentSettings,
     Meta,
   ],
 )
@@ -270,7 +288,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -310,6 +328,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await m.createTable(investmentCash);
+      }
+      if (from < 11) {
+        await m.createTable(investmentSettings);
       }
     },
     beforeOpen: (details) async {

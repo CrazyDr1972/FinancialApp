@@ -75,9 +75,12 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
 
   late final _client = QuoteClient(widget.fetch);
 
-  /// Keeps an account's balance at the value computed here (per computer).
-  bool _valueOn = false;
-  String _valueAccount = '';
+  /// The settings every device shares (see `investment_settings`).
+  Map<String, String> _settings = const {};
+
+  /// Keeps an account's balance at the value computed here.
+  bool get _valueOn => _settings[_valueOnKey] == '1';
+  String get _valueAccount => _settings[_valueAccountKey] ?? '';
 
   /// The target the user refused, so it is not asked again.
   int? _declined;
@@ -88,18 +91,35 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
   @override
   void initState() {
     super.initState();
-    _restoreValueSettings();
     _load();
   }
 
-  Future<void> _restoreValueSettings() async {
+  /// Stores a shared setting; it syncs to the other devices.
+  void _saveSetting(String key, String value) {
+    setState(() => _settings = {..._settings, key: value});
+    widget.write(() => widget.repository.saveInvestmentSetting(key, value));
+  }
+
+  /// The settings, with those this computer kept before they were shared
+  /// (SharedPreferences) handed over once, when the server has none.
+  Future<Map<String, String>> _loadSettings() async {
+    final stored = await widget.repository.loadInvestmentSettings();
     final preferences = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _valueOn = preferences.getBool(_valueOnKey) ?? false;
-      _valueAccount = preferences.getString(_valueAccountKey) ?? '';
-    });
-    await _pushValue();
+    final merged = {...stored};
+    for (final key in [_valueOnKey, _valueAccountKey, _planKey, _classesKey]) {
+      if (stored.containsKey(key)) continue;
+      final old = preferences.get(key);
+      final value = switch (old) {
+        true => '1',
+        false => '0',
+        final String text => text,
+        _ => null,
+      };
+      if (value == null) continue;
+      merged[key] = value;
+      widget.write(() => widget.repository.saveInvestmentSetting(key, value));
+    }
+    return merged;
   }
 
   /// The account the value goes to: the chosen one, else a Degiro-like one.
@@ -112,24 +132,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
   }
 
   Future<void> _setValueOn(bool on) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setBool(_valueOnKey, on);
-    if (!mounted) return;
-    setState(() {
-      _valueOn = on;
-      _declined = null;
-    });
+    _saveSetting(_valueOnKey, on ? '1' : '0');
+    _declined = null;
     await _pushValue();
   }
 
   Future<void> _setValueAccount(String account) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setString(_valueAccountKey, account);
-    if (!mounted) return;
-    setState(() {
-      _valueAccount = account;
-      _declined = null;
-    });
+    _saveSetting(_valueAccountKey, account);
+    _declined = null;
     await _pushValue();
   }
 
@@ -174,8 +184,10 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     final securities = await repository.loadSecurities();
     final money = await repository.loadCash();
     final cache = await repository.loadPrices();
+    final settings = await _loadSettings();
     if (!mounted) return;
     setState(() {
+      _settings = settings;
       _trades = trades;
       _securities = securities;
       _cash = money;
@@ -482,6 +494,8 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
           _InvestmentPlanCard(
             holdings: _planHoldings(held, holdings),
             currency: widget.currency,
+            settings: _settings,
+            onChanged: _saveSetting,
           ),
         ],
       ],

@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v2.0.0)
+## Current status (2026-12-15, v2.0.1)
 
 Done and in daily use on all three devices:
 
@@ -124,14 +124,19 @@ Done and in daily use on all three devices:
 - v1.9.8: the investments page has a target allocation (stocks/bonds,
   default 65/35) and a growth projection (default 500 EUR a month, 15 years;
   worst/base/good scenarios). The user's horizon is 15 years and they accept
-  a 30% drop. Settings are per computer (SharedPreferences).
+  a 30% drop.
 - v1.9.9: a switch on the investments page ("Ενημέρωση λογαριασμού με την
-  αξία", per computer) keeps the Degiro account's balance at holdings value +
+  αξία") keeps the Degiro account's balance at holdings value +
   Account.csv cash, with one `Αναπροσαρμογή αξίας` transaction per day
   (`lib/models/value_adjustment.dart`); the user asked for it assuming the app
   is master. A YNAB import still replaces these rows.
 - v2.0.0: the investments page warns when the latest Account.csv is more
   than 35 days old (the user imports both CSVs once a month).
+- v2.0.1: the investments page's settings (value switch and account, target
+  allocation, ETF classes) sync between the devices through the new table
+  `investment_settings`. The user asked for this ("the account is one").
+  Run `supabase/schema.sql` once on Supabase (the new table), or the settings
+  stay on each computer until it exists; ask the user whether they have.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -258,6 +258,24 @@ void main() {
     expect(await repository.loadCash(), hasLength(entries.length));
   });
 
+  test(
+    'the investments settings are stored by key, the last value wins',
+    () async {
+      final repository = FinanceRepository(
+        AppDatabase(NativeDatabase.memory()),
+      );
+      addTearDown(repository.close);
+      expect(await repository.loadInvestmentSettings(), isEmpty);
+      await repository.saveInvestmentSetting('investment-value-on', '0');
+      await repository.saveInvestmentSetting('investment-value-on', '1');
+      await repository.saveInvestmentSetting('investment-plan', '{}');
+      expect(await repository.loadInvestmentSettings(), {
+        'investment-value-on': '1',
+        'investment-plan': '{}',
+      });
+    },
+  );
+
   test('investments are stored once and prices kept', () async {
     final repository = FinanceRepository(AppDatabase(NativeDatabase.memory()));
     addTearDown(repository.close);
