@@ -30,6 +30,7 @@ import 'data/ynab_import.dart';
 import 'models/account_type.dart';
 import 'models/allocation.dart';
 import 'models/budget.dart';
+import 'models/comparison.dart';
 import 'models/ids.dart';
 import 'models/installments.dart';
 import 'models/memo_total.dart';
@@ -69,7 +70,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.0.4';
+const appVersion = 'v2.0.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

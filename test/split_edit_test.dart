@@ -873,6 +873,10 @@ void main() {
     // At the default 65/35 target 350 of the 500 go to bonds: seven at 50.
     await tester.ensureVisible(find.byKey(const ValueKey('plan:purchase')));
     expect(find.textContaining('7 τεμ. Bond UCITS'), findsOneWidget);
+    // The followed fund is compared with the one held.
+    await tester.ensureVisible(find.byKey(const ValueKey('watch:comparison')));
+    expect(find.text('Χειρότερη πτώση'), findsOneWidget);
+    expect(find.textContaining('Test Fund (το έχεις)'), findsOneWidget);
     // A fund whose price cannot be read is not added.
     await tester.tap(find.byKey(const ValueKey('watch:add')));
     await tester.pumpAndSettle();

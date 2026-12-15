@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-16, v2.0.4)
+## Current status (2026-12-16, v2.0.5)
 
 Done and in daily use on all three devices:
 
@@ -150,6 +150,10 @@ Done and in daily use on all three devices:
   αγορά" so a new UCITS fund (e.g. a bond ETF) can be offered before the
   first purchase. Next, as proposed: a price check against wrong quotes, the
   phone view, dividends.
+- v2.0.5: "Σύγκριση πορείας" under the funds to follow: they and the held
+  funds in euros from the same day, with the change and the worst fall from a
+  high, per period. Next, as proposed: a price check against wrong quotes,
+  the phone view, dividends.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

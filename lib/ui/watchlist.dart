@@ -9,6 +9,10 @@ class _WatchlistCard extends StatelessWidget {
     required this.money,
     required this.onAdd,
     required this.onRemove,
+    required this.comparison,
+    required this.heldNames,
+    required this.period,
+    required this.onPeriod,
   });
 
   final List<WatchItem> items;
@@ -16,6 +20,26 @@ class _WatchlistCard extends StatelessWidget {
   final String Function(double) money;
   final VoidCallback onAdd;
   final void Function(WatchItem) onRemove;
+
+  /// The path of the followed funds and the held ones; null when there are
+  /// fewer than two with prices over the period.
+  final FundComparison? comparison;
+
+  /// Names of the funds held, marked in the comparison.
+  final Set<String> heldNames;
+  final _Period period;
+  final void Function(_Period) onPeriod;
+
+  static const _colors = [
+    Color(0xFF00696D),
+    Color(0xFFC0392B),
+    Color(0xFF7C3AED),
+    Color(0xFFB45309),
+    Color(0xFF1D4ED8),
+    Color(0xFF1B7F3B),
+    Color(0xFFDB2777),
+    Color(0xFF52606D),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -57,11 +81,133 @@ class _WatchlistCard extends StatelessWidget {
               )
             else
               for (final item in items) _row(item, grey),
+            if (items.isNotEmpty) _comparisonView(grey),
           ],
         ),
       ),
     );
   }
+
+  /// The funds' paths from the same day, with their gain and worst fall.
+  Widget _comparisonView(TextStyle grey) {
+    final result = comparison;
+    final percent = NumberFormat('0.0', 'el_GR');
+    String signed(double ratio) =>
+        '${ratio > 0 ? '+' : ''}${percent.format(ratio * 100)}%';
+    return Column(
+      key: const ValueKey('watch:comparison'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Σύγκριση πορείας',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final option in _Period.values)
+                  ChoiceChip(
+                    label: Text(option.label),
+                    selected: period == option,
+                    onSelected: (_) => onPeriod(option),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (result == null)
+          Text(
+            'Χρειάζονται τουλάχιστον δύο ταμεία με τιμές στο διάστημα.',
+            style: grey,
+          )
+        else ...[
+          SizedBox(
+            height: 220,
+            child: _LineChart(
+              level: 100,
+              lines: [
+                for (var i = 0; i < result.funds.length; i++)
+                  _ChartLine(
+                    result.funds[i].name,
+                    _colors[i % _colors.length],
+                    [
+                      for (var j = 0; j < result.dates.length; j++)
+                        (
+                          date: result.dates[j],
+                          price: result.funds[i].values[j],
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Table(
+            columnWidths: const {
+              1: IntrinsicColumnWidth(),
+              2: IntrinsicColumnWidth(),
+            },
+            children: [
+              TableRow(
+                children: [
+                  const SizedBox.shrink(),
+                  _cell('Μεταβολή', grey, header: true),
+                  _cell('Χειρότερη πτώση', grey, header: true),
+                ],
+              ),
+              for (var i = 0; i < result.funds.length; i++)
+                TableRow(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        '${result.funds[i].name}'
+                        '${heldNames.contains(result.funds[i].name) ? ' (το έχεις)' : ''}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: _colors[i % _colors.length],
+                        ),
+                      ),
+                    ),
+                    _cell(signed(result.funds[i].change), grey),
+                    _cell(
+                      result.funds[i].worstFall == 0
+                          ? '0%'
+                          : signed(result.funds[i].worstFall),
+                      grey,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Από ${DateFormat('dd/MM/yyyy').format(result.dates.first)} έως '
+            '${DateFormat('dd/MM/yyyy').format(result.dates.last)}, σε ευρώ, '
+            'με αφετηρία 100. Η «χειρότερη πτώση» είναι η μεγαλύτερη '
+            'πτώση από προηγούμενη κορυφή. Το παρελθόν δεν εγγυάται το '
+            'μέλλον, και ένα νεότερο ταμείο δείχνει μικρότερο διάστημα.',
+            style: grey,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cell(String text, TextStyle grey, {bool header = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+    child: Text(
+      text,
+      textAlign: TextAlign.right,
+      style: header ? grey.copyWith(fontWeight: FontWeight.w800) : null,
+    ),
+  );
 
   Widget _row(WatchItem item, TextStyle grey) {
     final q = quote(item);

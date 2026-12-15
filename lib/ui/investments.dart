@@ -70,6 +70,9 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
   String? _error;
   _Period _period = _Period.year;
 
+  /// The period of the followed funds' comparison.
+  _Period _comparePeriod = _Period.fiveYears;
+
   /// The ISIN the chart is about, or null for the whole portfolio.
   String? _selected;
 
@@ -503,6 +506,10 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
             money: _money,
             onAdd: _addWatch,
             onRemove: _removeWatch,
+            comparison: _comparison(held),
+            heldNames: {for (final security in held) security.name},
+            period: _comparePeriod,
+            onPeriod: (value) => setState(() => _comparePeriod = value),
           ),
           const SizedBox(height: 16),
           _InvestmentPlanCard(
@@ -531,6 +538,23 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     for (final item in parseWatchlist(_settings[_watchKey]))
       if (!_securities.containsKey(item.isin)) item,
   ];
+
+  /// The held and the followed funds over the chosen period.
+  FundComparison? _comparison(List<Security> held) {
+    final funds = <({String name, PriceSeries series})>[
+      for (final security in held)
+        if (_prices[security.symbol] case final series?)
+          (name: security.name, series: series),
+      for (final item in _watch)
+        if (_prices[item.symbol] case final series?)
+          (name: item.name, series: series),
+    ];
+    return compareFunds(
+      funds: funds,
+      rates: _prices,
+      from: _comparePeriod.from(DateTime.now()),
+    );
+  }
 
   /// A followed fund's price in euros and its change over the last day.
   ({double? price, double? day}) _watchQuote(WatchItem item) {
