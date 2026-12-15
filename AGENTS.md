@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v1.9.9)
+## Current status (2026-12-15, v2.0.0)
 
 Done and in daily use on all three devices:
 
@@ -130,6 +130,8 @@ Done and in daily use on all three devices:
   Account.csv cash, with one `Αναπροσαρμογή αξίας` transaction per day
   (`lib/models/value_adjustment.dart`); the user asked for it assuming the app
   is master. A YNAB import still replaces these rows.
+- v2.0.0: the investments page warns when the latest Account.csv is more
+  than 35 days old (the user imports both CSVs once a month).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -633,6 +633,18 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
             '${DateFormat('dd/MM/yyyy').format(balance.date)}.',
             style: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
           ),
+          if (DateTime.now().difference(balance.date).inDays > 35)
+            Padding(
+              key: const ValueKey('investment:stale-account'),
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Το Account.csv είναι από '
+                '${DateFormat('dd/MM/yyyy').format(balance.date)}: τα μετρητά, '
+                'οι καταθέσεις και τα μερίσματα μπορεί να έχουν αλλάξει. '
+                'Εισαγάγετε νέο.',
+                style: const TextStyle(color: Color(0xFFB45309), fontSize: 12),
+              ),
+            ),
           const SizedBox(height: 12),
         ],
         Wrap(
