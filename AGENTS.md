@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v2.0.3)
+## Current status (2026-12-16, v2.0.4)
 
 Done and in daily use on all three devices:
 
@@ -145,6 +145,11 @@ Done and in daily use on all three devices:
   of which funds to buy with a given amount (default the monthly one) to get
   nearest the target mix without selling; the user buys only UCITS funds, so
   funds with a US ISIN are off by default. No schema change.
+- v2.0.4: funds to follow without owning them (card under the investments
+  table, setting `investment-watch`, synced). They also appear in "Η επόμενη
+  αγορά" so a new UCITS fund (e.g. a bond ETF) can be offered before the
+  first purchase. Next, as proposed: a price check against wrong quotes, the
+  phone view, dividends.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
+import 'package:financial_app/data/quotes.dart' show QuoteFetch;
 import 'package:financial_app/main.dart';
 import 'package:financial_app/models/portfolio.dart';
 import 'package:financial_app/models/scheduled_transaction.dart';
@@ -42,12 +43,20 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
   });
 
-  Future<void> pumpDesktop(WidgetTester tester, List<Transaction> data) async {
+  Future<void> pumpDesktop(
+    WidgetTester tester,
+    List<Transaction> data, {
+    QuoteFetch? fetch,
+  }) async {
     tester.view.physicalSize = const Size(1900, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() => FinanceRepository(db).replaceAll(data));
-    await tester.pumpWidget(FinancialApp(openDatabase: () => db));
+    await tester.pumpWidget(
+      fetch == null
+          ? FinancialApp(openDatabase: () => db)
+          : FinancialApp(openDatabase: () => db, fetchQuotes: fetch),
+    );
     for (var i = 0; i < 50 && find.text('Ταβέρνα').evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -782,6 +791,95 @@ void main() {
     expect(find.text('Μετά από κατάθεση ή αγορά'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  desktopTest('a followed fund is added and offered in the next purchase', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final repository = FinanceRepository(db);
+      await repository.addInvestments(
+        [
+          Trade(
+            id: 't1',
+            isin: 'XX0000000001',
+            date: DateTime(2026, 1, 5),
+            quantityMicro: 4 * microUnit,
+            priceMicro: 100 * microUnit,
+            currency: 'EUR',
+            totalCents: -40000,
+          ),
+        ],
+        [
+          const Security(
+            isin: 'XX0000000001',
+            name: 'Test Fund',
+            currency: 'EUR',
+            symbol: 'TST.DE',
+          ),
+        ],
+      );
+      await repository.savePrices(
+        'TST.DE',
+        PriceSeries(
+          currency: 'EUR',
+          points: [
+            (date: DateTime(2026, 1, 5), price: 100),
+            (date: DateTime(2026, 1, 6), price: 125),
+          ],
+        ),
+      );
+    });
+    Future<String> fetch(Uri uri, {String? body}) async {
+      if (!uri.path.endsWith('/VWCB.DE')) throw const FormatException('none');
+      return '{"chart":{"result":[{"meta":{"currency":"EUR","gmtoffset":3600},'
+          '"timestamp":[1764576000,1764662400],'
+          '"indicators":{"quote":[{"close":[49.0,50.0]}]}}]}}';
+    }
+
+    await pumpDesktop(tester, [tx('ένα', outflowCents: 100)], fetch: fetch);
+    await tester.tap(find.text('Επενδύσεις'));
+    for (var i = 0; i < 20 && find.text('Test Fund').evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('watch:add')));
+    await tester.tap(find.byKey(const ValueKey('watch:add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('watch:symbol')),
+      'vwcb.de',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('watch:name')),
+      'Bond UCITS',
+    );
+    await tester.tap(find.text('Ομόλογα'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Προσθήκη'));
+    final row = find.byKey(const ValueKey('watch:W:VWCB.DE'));
+    for (var i = 0; i < 20 && row.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    // At the default 65/35 target 350 of the 500 go to bonds: seven at 50.
+    await tester.ensureVisible(find.byKey(const ValueKey('plan:purchase')));
+    expect(find.textContaining('7 τεμ. Bond UCITS'), findsOneWidget);
+    // A fund whose price cannot be read is not added.
+    await tester.tap(find.byKey(const ValueKey('watch:add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('watch:symbol')), 'nope');
+    await tester.tap(find.widgetWithText(FilledButton, 'Προσθήκη'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('watch:W:NOPE')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

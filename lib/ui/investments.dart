@@ -85,6 +85,7 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
   /// The target the user refused, so it is not asked again.
   int? _declined;
 
+  static const _watchKey = 'investment-watch';
   static const _valueOnKey = 'investment-value-on';
   static const _valueAccountKey = 'investment-value-account';
 
@@ -243,9 +244,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
         await get(security.symbol, security.name);
       }
     }
+    for (final item in _watch) {
+      await get(item.symbol, item.name);
+    }
     final rates = {
       for (final security in _securities.values)
         ?fxSymbol(prices[security.symbol]?.currency ?? security.currency),
+      for (final item in _watch)
+        ?fxSymbol(prices[item.symbol]?.currency ?? 'EUR'),
     };
     for (final symbol in rates) {
       await get(symbol, symbol);
@@ -491,6 +497,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
           const SizedBox(height: 16),
           _table(held, holdings),
           const SizedBox(height: 16),
+          _WatchlistCard(
+            items: _watch,
+            quote: _watchQuote,
+            money: _money,
+            onAdd: _addWatch,
+            onRemove: _removeWatch,
+          ),
+          const SizedBox(height: 16),
           _InvestmentPlanCard(
             holdings: _planHoldings(held, holdings),
             currency: widget.currency,
@@ -503,11 +517,77 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
   }
 
   /// One unit's latest price in euros; null without a quote.
-  double? _unitPrice(Security security) {
-    final series = _seriesOf(security);
+  double? _unitPrice(Security security) => _symbolPrice(security.symbol);
+
+  double? _symbolPrice(String symbol) {
+    final series = _prices[symbol];
     return series?.last == null
         ? null
         : inEuro(series!.last!, series.currency, _prices);
+  }
+
+  /// The funds followed and not held (one that was bought drops out).
+  List<WatchItem> get _watch => [
+    for (final item in parseWatchlist(_settings[_watchKey]))
+      if (!_securities.containsKey(item.isin)) item,
+  ];
+
+  /// A followed fund's price in euros and its change over the last day.
+  ({double? price, double? day}) _watchQuote(WatchItem item) {
+    final series = _prices[item.symbol];
+    final price = _symbolPrice(item.symbol);
+    final last = series?.last;
+    final before = series?.previous;
+    return (
+      price: price,
+      day: last == null || before == null || before == 0
+          ? null
+          : last / before - 1,
+    );
+  }
+
+  Future<void> _addWatch() async {
+    final item = await showDialog<WatchItem>(
+      context: context,
+      builder: (context) => const _WatchDialog(),
+    );
+    if (item == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+    final current = parseWatchlist(_settings[_watchKey]);
+    if (current.any((e) => e.id == item.id || e.symbol == item.symbol) ||
+        _securities.containsKey(item.isin)) {
+      say('Το ${item.symbol} υπάρχει ήδη.');
+      return;
+    }
+    // A fund whose price cannot be read is not added.
+    PriceSeries? series;
+    try {
+      series = await _client.series(item.symbol);
+    } catch (_) {}
+    if (series == null || series.last == null) {
+      say('Δεν βρέθηκε τιμή για το ${item.symbol} στο Yahoo Finance.');
+      return;
+    }
+    await widget.repository.savePrices(item.symbol, series);
+    if (!mounted) return;
+    setState(() => _prices = {..._prices, item.symbol: series!});
+    _saveSetting(_watchKey, encodeWatchlist([...current, item]));
+    // The exchange rate of a foreign fund comes with the next refresh.
+    await _refresh();
+  }
+
+  void _removeWatch(WatchItem item) {
+    final current = parseWatchlist(_settings[_watchKey]);
+    _saveSetting(
+      _watchKey,
+      encodeWatchlist([
+        for (final e in current)
+          if (e.id != item.id) e,
+      ]),
+    );
   }
 
   /// What each security held is worth in euros; at its cost without a price.
@@ -527,6 +607,14 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
               : euro * holding.quantity;
         }(),
         price: _unitPrice(security),
+      ),
+    for (final item in _watch)
+      _PlanHolding(
+        isin: item.id,
+        name: item.name,
+        value: 0,
+        price: _symbolPrice(item.symbol),
+        assetClass: item.bonds ? AssetClass.bonds : AssetClass.stocks,
       ),
   ];
 

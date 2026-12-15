@@ -7,6 +7,7 @@ class _PlanHolding {
     required this.name,
     required this.value,
     this.price,
+    this.assetClass,
   });
 
   final String isin;
@@ -15,6 +16,9 @@ class _PlanHolding {
 
   /// One unit in euros; null without a quote.
   final double? price;
+
+  /// Set for a fund that is only followed: its class is the user's choice.
+  final AssetClass? assetClass;
 }
 
 const _planKey = 'investment-plan';
@@ -105,7 +109,9 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
   }
 
   AssetClass _classOf(_PlanHolding holding) =>
-      _classes[holding.isin] ?? assetClassOf(holding.name);
+      _classes[holding.isin] ??
+      holding.assetClass ??
+      assetClassOf(holding.name);
 
   void _toggle(_PlanHolding holding) {
     final next = _classOf(holding) == AssetClass.bonds

@@ -99,7 +99,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (stocks/bonds guessed from the fund's name, `AllocationGap`, `project`,
   `planPurchase`: next purchase = amount split between the classes to get
   nearest the target without selling, then whole units of the funds the user
-  buys, lowest value first; setting `investment-buy` ISIN -> bool, default
+  buys, lowest value first; followed funds (`lib/ui/watchlist.dart`, `lib/models/watchlist.dart`,
+  setting `investment-watch`, JSON list, checked by fetching a price when
+  added) join it with value 0 and the class the user gave; setting
+  `investment-buy` ISIN -> bool, default
   every fund but US ISINs, i.e. non-UCITS),
   `lib/ui/investment_plan.dart` (card under the table). The page's settings
   (`investment-value-on`, `investment-value-account`, `investment-plan`, the
