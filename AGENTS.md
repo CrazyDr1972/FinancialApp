@@ -135,8 +135,7 @@ Done and in daily use on all three devices:
 - v2.0.1: the investments page's settings (value switch and account, target
   allocation, ETF classes) sync between the devices through the new table
   `investment_settings`. The user asked for this ("the account is one").
-  Run `supabase/schema.sql` once on Supabase (the new table), or the settings
-  stay on each computer until it exists; ask the user whether they have.
+  The user ran `supabase/schema.sql` (the new table) on 2026-12-15.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
