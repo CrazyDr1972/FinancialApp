@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v2.0.1)
+## Current status (2026-12-15, v2.0.2)
 
 Done and in daily use on all three devices:
 
@@ -136,6 +136,11 @@ Done and in daily use on all three devices:
   allocation, ETF classes) sync between the devices through the new table
   `investment_settings`. The user asked for this ("the account is one").
   The user ran `supabase/schema.sql` (the new table) on 2026-12-15.
+- v2.0.2: the projection can be anchored: "Κλείδωμα αρχικής πορείας" on the
+  investments page fixes the end date (today + the years) and draws the path
+  as it was then in the chart, with a line saying whether the value is ahead
+  or behind it. Without it the horizon stays "years from today". Stored in
+  the plan setting (synced), no schema change.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -58,4 +58,60 @@ void main() {
     expect(back.years, 10);
     expect(ProjectionPlan.fromJson({'years': 500}).years, 60);
   });
+  group('fixed path', () {
+    final path = FixedPath(
+      date: DateTime(2027, 1, 15),
+      start: 10000,
+      monthly: 500,
+      returnPercent: 6,
+      years: 15,
+    );
+
+    test('has a fixed end date and matches the projection', () {
+      expect(path.end, DateTime(2042, 1, 15));
+      final projected = project(
+        start: 10000,
+        monthly: 500,
+        years: 15,
+        returnPercent: 6,
+      );
+      expect(path.valueAt(0), 10000);
+      expect(path.valueAt(15 * 12), closeTo(projected.last, 0.001));
+      expect(path.valueAt(15 * 12 + 40), path.valueAt(15 * 12));
+    });
+
+    test('months between two dates are whole months', () {
+      expect(monthsBetween(DateTime(2027, 1, 15), DateTime(2027, 2, 14)), 0);
+      expect(monthsBetween(DateTime(2027, 1, 15), DateTime(2027, 2, 15)), 1);
+      expect(monthsBetween(DateTime(2027, 1, 15), DateTime(2028, 3, 20)), 14);
+      expect(monthsBetween(DateTime(2027, 5, 1), DateTime(2027, 1, 1)), 0);
+    });
+
+    test('a projection of months ends exactly at the last month', () {
+      final shorter = projectMonths(
+        start: 1000,
+        monthly: 100,
+        months: 30,
+        returnPercent: 5,
+      );
+      expect(shorter.months, [0, 12, 24, 30]);
+      expect(shorter.values, hasLength(4));
+      expect(shorter.deposited.last, 4000);
+    });
+
+    test('is kept in the plan and survives bad data', () {
+      final plan = const ProjectionPlan().copyWith(baseline: path);
+      final back = ProjectionPlan.fromJson(plan.toJson());
+      expect(back.baseline!.date, DateTime(2027, 1, 15));
+      expect(back.baseline!.start, 10000);
+      expect(back.copyWith(clearBaseline: true).baseline, isNull);
+      expect(ProjectionPlan.fromJson({'baseline': 'x'}).baseline, isNull);
+      expect(
+        ProjectionPlan.fromJson({
+          'baseline': {'date': 'nope', 'start': 1},
+        }).baseline,
+        isNull,
+      );
+    });
+  });
 }

@@ -23,6 +23,86 @@ AssetClass assetClassOf(String name) {
   return words.any(upper.contains) ? AssetClass.bonds : AssetClass.stocks;
 }
 
+/// A path fixed on a day: where the portfolio was meant to be, so that later
+/// values can be compared with it. Its end is [years] after [date].
+class FixedPath {
+  const FixedPath({
+    required this.date,
+    required this.start,
+    required this.monthly,
+    required this.returnPercent,
+    required this.years,
+  });
+
+  final DateTime date;
+
+  /// The portfolio's value on [date], in euros.
+  final double start;
+  final double monthly;
+  final double returnPercent;
+  final int years;
+
+  DateTime get end => DateTime(date.year + years, date.month, date.day);
+
+  /// The value the path gives [months] after [date] (clamped to its end).
+  double valueAt(int months) {
+    final m = monthlyRate(returnPercent);
+    var value = start;
+    for (var i = 0; i < math.min(months, years * 12); i++) {
+      value = value * (1 + m) + monthly;
+    }
+    return value;
+  }
+
+  Map<String, Object> toJson() => {
+    'date':
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}',
+    'start': start,
+    'monthly': monthly,
+    'returnPercent': returnPercent,
+    'years': years,
+  };
+
+  static FixedPath? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final date = DateTime.tryParse('${json['date']}');
+    final start = (json['start'] as num?)?.toDouble();
+    final monthly = (json['monthly'] as num?)?.toDouble();
+    final returnPercent = (json['returnPercent'] as num?)?.toDouble();
+    final years = (json['years'] as num?)?.toInt();
+    if (date == null ||
+        start == null ||
+        monthly == null ||
+        returnPercent == null ||
+        years == null) {
+      return null;
+    }
+    return FixedPath(
+      date: DateTime(date.year, date.month, date.day),
+      start: start,
+      monthly: monthly,
+      returnPercent: returnPercent,
+      years: years.clamp(1, 60),
+    );
+  }
+}
+
+/// Whole months from [from] to [to] (0 when [to] is not later).
+int monthsBetween(DateTime from, DateTime to) {
+  var months = (to.year - from.year) * 12 + to.month - from.month;
+  if (to.day < from.day) months--;
+  return math.max(0, months);
+}
+
+/// The monthly rate equivalent to a yearly [returnPercent].
+double monthlyRate(double returnPercent) {
+  final base = 1 + returnPercent / 100;
+  // A return of -100% or worse would end everything; keep the maths sane.
+  return base <= 0 ? -1.0 : math.pow(base, 1 / 12).toDouble() - 1;
+}
+
 /// The assumptions behind a projection. Returns are yearly, in percent.
 class ProjectionPlan {
   const ProjectionPlan({
@@ -32,6 +112,7 @@ class ProjectionPlan {
     this.stockReturn = 6.5,
     this.bondReturn = 2.5,
     this.inflation = 2,
+    this.baseline,
   });
 
   /// Percent of the portfolio in stocks (0–100).
@@ -44,6 +125,9 @@ class ProjectionPlan {
   final double bondReturn;
   final double inflation;
 
+  /// The path the user fixed to compare with, if any.
+  final FixedPath? baseline;
+
   /// The yearly return of the mix, in percent.
   double get mixReturn =>
       (stockShare * stockReturn + (100 - stockShare) * bondReturn) / 100;
@@ -55,6 +139,8 @@ class ProjectionPlan {
     double? stockReturn,
     double? bondReturn,
     double? inflation,
+    FixedPath? baseline,
+    bool clearBaseline = false,
   }) => ProjectionPlan(
     stockShare: stockShare ?? this.stockShare,
     monthly: monthly ?? this.monthly,
@@ -62,6 +148,7 @@ class ProjectionPlan {
     stockReturn: stockReturn ?? this.stockReturn,
     bondReturn: bondReturn ?? this.bondReturn,
     inflation: inflation ?? this.inflation,
+    baseline: clearBaseline ? null : baseline ?? this.baseline,
   );
 
   Map<String, Object> toJson() => {
@@ -71,6 +158,7 @@ class ProjectionPlan {
     'stockReturn': stockReturn,
     'bondReturn': bondReturn,
     'inflation': inflation,
+    if (baseline != null) 'baseline': baseline!.toJson(),
   };
 
   static ProjectionPlan fromJson(Map<String, dynamic> json) {
@@ -84,16 +172,24 @@ class ProjectionPlan {
       stockReturn: number('stockReturn', defaults.stockReturn),
       bondReturn: number('bondReturn', defaults.bondReturn),
       inflation: number('inflation', defaults.inflation),
+      baseline: FixedPath.fromJson(json['baseline']),
     );
   }
 }
 
 /// One value per year, from now (index 0) to the end.
 class Projection {
-  const Projection({required this.values, required this.deposited});
+  const Projection({
+    required this.values,
+    required this.deposited,
+    this.months = const [],
+  });
 
   /// What the portfolio is worth at the end of each year.
   final List<double> values;
+
+  /// The months from now of each value; every 12th and the last one.
+  final List<int> months;
 
   /// What was put in by then, the starting value included.
   final List<double> deposited;
@@ -111,25 +207,40 @@ Projection project({
   required int years,
   required double returnPercent,
 }) {
-  final rate = returnPercent / 100;
-  final base = 1 + rate;
-  // A return of -100% or worse would end everything; keep the maths sane.
-  final m = base <= 0 ? -1.0 : math.pow(base, 1 / 12).toDouble() - 1;
+  return projectMonths(
+    start: start,
+    monthly: monthly,
+    months: years * 12,
+    returnPercent: returnPercent,
+  );
+}
+
+/// Like [project] for a number of [months]: a value at every 12th month and
+/// at the last one.
+Projection projectMonths({
+  required double start,
+  required double monthly,
+  required int months,
+  required double returnPercent,
+}) {
+  final m = monthlyRate(returnPercent);
   var value = start;
   final values = [start];
   final deposited = [start];
-  for (var month = 1; month <= years * 12; month++) {
+  final at = [0];
+  for (var month = 1; month <= months; month++) {
     value = value * (1 + m) + monthly;
-    if (month % 12 == 0) {
+    if (month % 12 == 0 || month == months) {
       values.add(value);
       deposited.add(start + monthly * month);
+      at.add(month);
     }
   }
-  return Projection(values: values, deposited: deposited);
+  return Projection(values: values, deposited: deposited, months: at);
 }
 
 /// [euros] at the end of [years] years in today's money.
-double inTodaysMoney(double euros, double inflationPercent, int years) =>
+double inTodaysMoney(double euros, double inflationPercent, num years) =>
     euros / math.pow(1 + inflationPercent / 100, years);
 
 /// How far the holdings are from the target, and what to buy.

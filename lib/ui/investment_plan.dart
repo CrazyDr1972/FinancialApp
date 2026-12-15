@@ -351,6 +351,127 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
     ],
   );
 
+  /// Fixes today's path to compare with later, and shows how far ahead or
+  /// behind it the portfolio is.
+  Widget _baselineControls(
+    double start,
+    FixedPath? baseline,
+    double? expectedNow,
+  ) {
+    final format = DateFormat('dd/MM/yyyy');
+    Future<void> fix() async {
+      if (baseline != null) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Νέα αρχική πορεία'),
+            content: Text(
+              'Η πορεία από ${format.format(baseline.date)} θα αντικατασταθεί '
+              'από μια νέα, που ξεκινά σήμερα με ${_money(start)}.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Άκυρο'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Αντικατάσταση'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+      }
+      final today = DateTime.now();
+      _change(
+        _plan.copyWith(
+          baseline: FixedPath(
+            date: DateTime(today.year, today.month, today.day),
+            start: start,
+            monthly: _plan.monthly,
+            returnPercent: _plan.mixReturn,
+            years: _plan.years,
+          ),
+        ),
+      );
+    }
+
+    final grey = TextStyle(color: Colors.blueGrey.shade600, fontSize: 12);
+    final behind = expectedNow == null ? 0.0 : start - expectedNow;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('plan:fix-baseline'),
+                onPressed: start > 0 ? fix : null,
+                icon: const Icon(Icons.push_pin_outlined, size: 18),
+                label: Text(
+                  baseline == null
+                      ? 'Κλείδωμα αρχικής πορείας'
+                      : 'Νέα αρχική πορεία από σήμερα',
+                ),
+              ),
+              if (baseline != null)
+                TextButton(
+                  onPressed: () => _change(_plan.copyWith(clearBaseline: true)),
+                  child: const Text('Αφαίρεση'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (baseline == null)
+            Text(
+              'Τώρα ο ορίζοντας είναι πάντα ${_plan.years} έτη από σήμερα. '
+              'Με το κλείδωμα γίνεται σταθερή ημερομηνία και η πορεία '
+              'σημειώνεται στο γράφημα, για να βλέπεις αν είσαι μπροστά ή '
+              'πίσω.',
+              style: grey,
+            )
+          else ...[
+            Text(
+              'Αρχική πορεία από ${format.format(baseline.date)}: '
+              '${_money(baseline.start)}, ${_money(baseline.monthly)} τον '
+              'μήνα, ${_percentFormat.format(baseline.returnPercent)}% '
+              'απόδοση, έως ${format.format(baseline.end)} '
+              '(${_money(baseline.valueAt(baseline.years * 12))}).',
+              style: grey,
+            ),
+            Text(
+              'Σήμερα η αρχική πορεία έδινε ${_money(expectedNow!)} και η '
+              'αξία είναι ${_money(start)}: '
+              '${behind.abs() < 0.5
+                  ? 'ακριβώς στην πορεία'
+                  : behind > 0
+                  ? 'μπροστά κατά ${_money(behind)}'
+                  : 'πίσω κατά ${_money(-behind)}'}.',
+              key: const ValueKey('plan:baseline-status'),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: behind.abs() < 0.5
+                    ? null
+                    : behind > 0
+                    ? const Color(0xFF1B7F3B)
+                    : const Color(0xFFC0392B),
+              ),
+            ),
+            Text(
+              'Η ημερομηνία λήξης είναι σταθερή: οι «Έτη» δεν την αλλάζουν. '
+              'Για αλλαγή, κλείδωσε νέα πορεία.',
+              style: grey,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _projection(double start) {
     final mix = _plan.mixReturn;
     final scenarios = [
@@ -358,23 +479,32 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
       ('Βασικό', mix, const Color(0xFF00696D)),
       ('Καλό', mix + _goodOffset, const Color(0xFF1B7F3B)),
     ];
+    final today = DateTime.now();
+    // With a fixed path the end is a date; else it is always years from now.
+    final baseline = _plan.baseline;
+    final months = baseline == null
+        ? _plan.years * 12
+        : monthsBetween(today, baseline.end);
+    final elapsed = baseline == null ? 0 : monthsBetween(baseline.date, today);
     final results = [
       for (final scenario in scenarios)
-        project(
+        projectMonths(
           start: start,
           monthly: _plan.monthly,
-          years: _plan.years,
+          months: months,
           returnPercent: scenario.$2,
         ),
     ];
-    final today = DateTime.now();
+    final steps = results.first.months;
     List<PricePoint> line(List<double> values) => [
-      for (var year = 0; year < values.length; year++)
+      for (var i = 0; i < values.length; i++)
         (
-          date: DateTime(today.year + year, today.month, today.day),
-          price: values[year],
+          date: DateTime(today.year, today.month + steps[i], today.day),
+          price: values[i],
         ),
     ];
+    final dateFormat = DateFormat('dd/MM/yyyy');
+    final expectedNow = baseline?.valueAt(elapsed);
     final deposited = results.first.deposited;
     final number = NumberFormat('#,##0.0', 'el_GR');
     const header = TextStyle(
@@ -393,10 +523,17 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _baselineControls(start, baseline, expectedNow),
         Text(
-          'Μετά από ${_plan.years} έτη, με αρχικό ποσό ${_money(start)} και '
-          '${_money(_plan.monthly)} τον μήνα '
-          '(σύνολο καταθέσεων ${_money(deposited.last)}):',
+          baseline == null
+              ? 'Μετά από ${_plan.years} έτη, με αρχικό ποσό ${_money(start)} '
+                    'και ${_money(_plan.monthly)} τον μήνα '
+                    '(σύνολο καταθέσεων ${_money(deposited.last)}):'
+              : 'Στις ${dateFormat.format(baseline.end)} '
+                    '(σε ${months ~/ 12} έτη και ${months % 12} μήνες), με '
+                    'αρχικό ποσό ${_money(start)} και '
+                    '${_money(_plan.monthly)} τον μήνα '
+                    '(σύνολο καταθέσεων ${_money(deposited.last)}):',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
@@ -437,7 +574,7 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
                           inTodaysMoney(
                             results[i].last,
                             _plan.inflation,
-                            _plan.years,
+                            months / 12,
                           ),
                         ),
                       ),
@@ -448,24 +585,34 @@ class _InvestmentPlanCardState extends State<_InvestmentPlanCard> {
           ),
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 240,
-          child: _LineChart(
-            lines: [
-              _ChartLine(
-                'Καταθέσεις',
-                const Color(0xFF9AA5B1),
-                line(deposited),
-              ),
-              for (var i = 0; i < scenarios.length; i++)
+        if (steps.length > 1)
+          SizedBox(
+            height: 240,
+            child: _LineChart(
+              lines: [
+                if (baseline != null)
+                  _ChartLine(
+                    'Αρχική πορεία',
+                    const Color(0xFF7C3AED),
+                    line([
+                      for (final step in steps)
+                        baseline.valueAt(elapsed + step),
+                    ]),
+                  ),
                 _ChartLine(
-                  scenarios[i].$1,
-                  scenarios[i].$3,
-                  line(results[i].values),
+                  'Καταθέσεις',
+                  const Color(0xFF9AA5B1),
+                  line(deposited),
                 ),
-            ],
+                for (var i = 0; i < scenarios.length; i++)
+                  _ChartLine(
+                    scenarios[i].$1,
+                    scenarios[i].$3,
+                    line(results[i].values),
+                  ),
+              ],
+            ),
           ),
-        ),
         const SizedBox(height: 6),
         Text(
           'Χειρότερο και καλό σενάριο: ${number.format(_worstOffset)} και '

@@ -99,7 +99,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (stocks/bonds guessed from the fund's name, `AllocationGap`, `project`),
   `lib/ui/investment_plan.dart` (card under the table). The page's settings
   (`investment-value-on`, `investment-value-account`, `investment-plan`, the
-  per-ETF class override `investment-classes`) are rows of the synced table
+  per-ETF class override `investment-classes`; the plan may hold a fixed path
+  `baseline`, `FixedPath` in `lib/models/allocation.dart`: date, start value,
+  monthly, return, years; its end date is fixed and the projection runs to it,
+  the chart and a status line compare it with today's value) are rows of the synced table
   `investment_settings` (v2.0.1; optional in sync, key -> JSON/text, last
   writer wins); values a computer kept in SharedPreferences are handed to the
   table once, when it has none. Scenarios are the mix's

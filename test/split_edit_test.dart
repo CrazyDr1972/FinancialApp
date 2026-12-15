@@ -756,6 +756,16 @@ void main() {
     await tester.ensureVisible(find.text('Στόχος κατανομής και προσομοίωση'));
     await tester.pumpAndSettle();
     expect(find.text('Βασικό'), findsOneWidget);
+    // Fixing the path starts from today's value, so it is exactly on it.
+    await tester.ensureVisible(find.byKey(const ValueKey('plan:fix-baseline')));
+    await tester.tap(find.byKey(const ValueKey('plan:fix-baseline')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('plan:baseline-status')))
+          .data,
+      contains('ακριβώς στην πορεία'),
+    );
     await tester.ensureVisible(find.text('Test Fund'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Test Fund'));
