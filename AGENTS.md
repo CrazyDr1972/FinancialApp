@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-15, v1.9.8)
+## Current status (2026-12-15, v1.9.9)
 
 Done and in daily use on all three devices:
 
@@ -125,6 +125,11 @@ Done and in daily use on all three devices:
   default 65/35) and a growth projection (default 500 EUR a month, 15 years;
   worst/base/good scenarios). The user's horizon is 15 years and they accept
   a 30% drop. Settings are per computer (SharedPreferences).
+- v1.9.9: a switch on the investments page ("Ενημέρωση λογαριασμού με την
+  αξία", per computer) keeps the Degiro account's balance at holdings value +
+  Account.csv cash, with one `Αναπροσαρμογή αξίας` transaction per day
+  (`lib/models/value_adjustment.dart`); the user asked for it assuming the app
+  is master. A YNAB import still replaces these rows.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

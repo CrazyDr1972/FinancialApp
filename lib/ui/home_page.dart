@@ -4592,7 +4592,63 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       fetch: widget.fetchQuotes,
       currency: _currency,
       tableMissing: _syncService?.investmentTablesMissing ?? false,
+      accounts: _accounts,
+      applyValue: _applyInvestmentValue,
     );
+  }
+
+  /// Brings [account] to [targetCents] with the day's adjustment; a large
+  /// change is confirmed first. False when the user refused.
+  Future<bool> _applyInvestmentValue(String account, int targetCents) async {
+    if (_loading || _isEditing || !_accounts.contains(account)) return true;
+    final plan = planValueAdjustment(
+      transactions: _transactions,
+      account: account,
+      targetCents: targetCents,
+      day: DateTime.now(),
+    );
+    final (:adjustment, :remove, :needsConfirmation, :differenceCents) = plan;
+    if (adjustment == null && remove == null) return true;
+    if (needsConfirmation) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Μεγάλη αλλαγή στην αξία'),
+          content: Text(
+            'Ο λογαριασμός «$account» θα αλλάξει κατά '
+            '${_currency.format(fromCents(differenceCents))}, ώστε να '
+            'γίνει ${_currency.format(fromCents(targetCents))}. '
+            'Έλεγξε ότι οι τιμές είναι σωστές.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Όχι'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Ενημέρωση'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return false;
+    }
+    if (_isEditing) return true;
+    setState(() {
+      _mutateTransactions((list) {
+        if (remove != null) list.removeWhere((item) => item.id == remove.id);
+        if (adjustment != null) {
+          final index = list.indexWhere((item) => item.id == adjustment.id);
+          if (index >= 0) {
+            list[index] = adjustment;
+          } else {
+            list.add(adjustment);
+          }
+        }
+      });
+    });
+    return true;
   }
 
   /// Sets or removes (null) the target of a category.

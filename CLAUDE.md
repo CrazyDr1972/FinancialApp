@@ -86,7 +86,14 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   the latest trade; the user can type another. Price histories are cached in
   meta, per device. Tables `investment_securities`, `investment_trades`
   (optional in sync). A YNAB import never touches them. Split-adjusted
-  prices with unadjusted quantities would be wrong (not handled). Holdings are
+  prices with unadjusted quantities would be wrong (not handled).
+  Value into the account (v1.9.9, `lib/models/value_adjustment.dart`): when
+  the switch is on (SharedPreferences `investment-value-on` /
+  `investment-value-account`, per computer) each price refresh adds or
+  replaces one transaction a day (id from account + day, payee
+  `Αναπροσαρμογή αξίας`, no category) so the account equals value + cash; it
+  does nothing without every price and the cash, and asks first when the
+  change is over 15% (`_applyInvestmentValue` in the home page). Holdings are
   personal data: never put them in tests or docs.
   Target allocation and projection (v1.9.8): `lib/models/allocation.dart`
   (stocks/bonds guessed from the fund's name, `AllocationGap`, `project`),

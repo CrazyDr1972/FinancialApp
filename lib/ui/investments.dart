@@ -30,6 +30,8 @@ class _InvestmentsPage extends StatefulWidget {
     required this.fetch,
     required this.currency,
     required this.tableMissing,
+    required this.accounts,
+    required this.applyValue,
   });
 
   final FinanceRepository repository;
@@ -42,6 +44,12 @@ class _InvestmentsPage extends StatefulWidget {
   final QuoteFetch fetch;
   final NumberFormat currency;
   final bool tableMissing;
+
+  /// The accounts the value can be entered in.
+  final List<String> accounts;
+
+  /// Brings [account] to [targetCents]; false when the user refused.
+  final Future<bool> Function(String account, int targetCents) applyValue;
 
   @override
   State<_InvestmentsPage> createState() => _InvestmentsPageState();
@@ -67,10 +75,91 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
 
   late final _client = QuoteClient(widget.fetch);
 
+  /// Keeps an account's balance at the value computed here (per computer).
+  bool _valueOn = false;
+  String _valueAccount = '';
+
+  /// The target the user refused, so it is not asked again.
+  int? _declined;
+
+  static const _valueOnKey = 'investment-value-on';
+  static const _valueAccountKey = 'investment-value-account';
+
   @override
   void initState() {
     super.initState();
+    _restoreValueSettings();
     _load();
+  }
+
+  Future<void> _restoreValueSettings() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _valueOn = preferences.getBool(_valueOnKey) ?? false;
+      _valueAccount = preferences.getString(_valueAccountKey) ?? '';
+    });
+    await _pushValue();
+  }
+
+  /// The account the value goes to: the chosen one, else a Degiro-like one.
+  String get _targetAccount {
+    if (widget.accounts.contains(_valueAccount)) return _valueAccount;
+    return widget.accounts.firstWhere(
+      (a) => classifyAccount(a) == AccountType.investment,
+      orElse: () => '',
+    );
+  }
+
+  Future<void> _setValueOn(bool on) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_valueOnKey, on);
+    if (!mounted) return;
+    setState(() {
+      _valueOn = on;
+      _declined = null;
+    });
+    await _pushValue();
+  }
+
+  Future<void> _setValueAccount(String account) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_valueAccountKey, account);
+    if (!mounted) return;
+    setState(() {
+      _valueAccount = account;
+      _declined = null;
+    });
+    await _pushValue();
+  }
+
+  /// What the account is worth, in cents: the holdings at their latest
+  /// prices plus Degiro's cash. Null while a price or the cash is missing.
+  int? _targetCents() {
+    final balance = _cash.where((e) => e.kind == CashKind.balance).firstOrNull;
+    if (balance == null || _trades.isEmpty) return null;
+    final holdings = holdingsOf(_trades);
+    var value = 0.0;
+    for (final security in _securities.values) {
+      final holding = holdings[security.isin];
+      if (holding == null || holding.quantity <= 0) continue;
+      final series = _seriesOf(security);
+      final now = series?.last == null
+          ? null
+          : inEuro(series!.last!, series.currency, _prices);
+      if (now == null) return null;
+      value += now * holding.quantity;
+    }
+    return toCents(value) + balance.cents;
+  }
+
+  Future<void> _pushValue() async {
+    final account = _targetAccount;
+    final target = _targetCents();
+    if (!_valueOn || account.isEmpty || target == null || !mounted) return;
+    if (_declined == target) return;
+    final done = await widget.applyValue(account, target);
+    if (!done) _declined = target;
   }
 
   @override
@@ -97,7 +186,11 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
     final stale =
         _fetched == null ||
         DateTime.now().difference(_fetched!) > _pricesGoStaleAfter;
-    if (fetch && stale) await _refresh();
+    if (fetch && stale) {
+      await _refresh();
+    } else {
+      await _pushValue();
+    }
   }
 
   /// Finds missing tickers and fetches every price history.
@@ -152,6 +245,7 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
       _fetching = false;
       _error = failed.isEmpty ? null : 'Χωρίς νέα τιμή: ${failed.join(', ')}';
     });
+    await _pushValue();
   }
 
   void _storeSecurity(Security security) {
@@ -369,6 +463,7 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
               style: const TextStyle(color: Color(0xFFB45309)),
             ),
           ),
+        if (_trades.isNotEmpty && widget.accounts.isNotEmpty) _valueRow(),
         const SizedBox(height: 16),
         if (_loading)
           const Center(child: CircularProgressIndicator())
@@ -414,6 +509,43 @@ class _InvestmentsPageState extends State<_InvestmentsPage> {
         }(),
       ),
   ];
+
+  /// The switch that keeps an account's balance at the computed value.
+  Widget _valueRow() {
+    final selected = _targetAccount;
+    final choices = [
+      ...widget.accounts.where(
+        (a) => classifyAccount(a) != AccountType.inactive,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Switch(
+            key: const ValueKey('investment:value-switch'),
+            value: _valueOn && selected.isNotEmpty,
+            onChanged: selected.isEmpty ? null : _setValueOn,
+          ),
+          const Text('Ενημέρωση λογαριασμού με την αξία:'),
+          if (choices.isNotEmpty)
+            DropdownButton<String>(
+              value: choices.contains(selected) ? selected : null,
+              hint: const Text('Λογαριασμός'),
+              items: [
+                for (final account in choices)
+                  DropdownMenuItem(value: account, child: Text(account)),
+              ],
+              onChanged: (value) {
+                if (value != null) _setValueAccount(value);
+              },
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _totals(List<Security> held, Map<String, Holding> holdings) {
     var value = 0.0;
