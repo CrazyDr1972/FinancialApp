@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-16, v2.0.5)
+## Current status (2026-12-17, v2.0.8)
 
 Done and in daily use on all three devices:
 
@@ -154,6 +154,27 @@ Done and in daily use on all three devices:
   funds in euros from the same day, with the change and the worst fall from a
   high, per period. Next, as proposed: a price check against wrong quotes,
   the phone view, dividends.
+- v2.0.6 (installed 2026-12-17 with `release_windows.ps1 -NoGitHub`): the practice's expenses go to KYZ_Patients.
+  v2.0.7 (installed 2026-12-17): the export also takes the category
+  `Φόρος Εισοδήματος` (group Τράπεζες & Εφορία), because the user counts income
+  tax as a practice expense (decided 2026-12-17). `ΕΦΚΑ` is NOT one: it is for
+  Σάκαλη's flat. ΕΝΦΙΑ and the rest of that group are not exported.
+  v2.0.8 (installed 2026-12-17): the file also has an `income` list, the inflows
+  whose payee is `ΕΟΠΥΥ` or `ΗΔΙΚΑ` (id, date, payee, memo, cents). KYZ reads the
+  month a payment is for from the memo, so keep memos like `Μάιος 2025: ...` or
+  `10/2025: ...`; a memo without a month is not counted as income.
+  `lib/data/kyz_expense_export.dart` writes the transactions of the category
+  group `Ιατρείο - Εκπαίδευση` to `<Dropbox>\FinancialApp\kyz-expenses.json`
+  (now and every 5 min, only on the two computers that run KYZ; rewritten
+  only when the content changes, no time stamp, so the two computers never
+  conflict). Outflow is a positive amount, a refund negative. KYZ_Patients
+  reads it (from 2025-01-01) for its net-profit form (`frmNetProfits`); the
+  file's format and the group's name must change there too. Splitting yearly
+  bills over months is done there (rules per payee with a start date), not
+  here. Payee `Στέλλα Σάκαλη` is another flat's rent that sits in the
+  group's rent category (27 rows, -12150 EUR); KYZ ignores it by a rule.
+  Rule: anything that writes into the real Dropbox (backups, this export) must
+  be limited to Windows (`defaultTargetPlatform`), or the widget tests write there.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

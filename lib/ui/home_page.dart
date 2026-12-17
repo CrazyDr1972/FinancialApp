@@ -84,6 +84,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   Timer? _syncTimer;
   Timer? _backupTimer;
   Timer? _kyzTimer;
+  Timer? _kyzExpenseTimer;
   bool _kyzRunning = false;
   bool _kyzErrorShown = false;
   Timer? _syncSoon;
@@ -390,6 +391,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _syncSoon?.cancel();
     _backupTimer?.cancel();
     _kyzTimer?.cancel();
+    _kyzExpenseTimer?.cancel();
     _updateTimer?.cancel();
     _syncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -2871,6 +2873,32 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     setState(() {});
     _onSyncEnabled();
     _startKyzImport();
+    _startKyzExpenseExport(repository);
+  }
+
+  /// Hands the practice's expenses to the patient program (a file in
+  /// Dropbox) now and every five minutes, on the computers that run it.
+  void _startKyzExpenseExport(FinanceRepository repository) {
+    // Like the backups: only on Windows, so that tests never write to the
+    // real Dropbox.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return;
+    if (widget.kyzSource == null) return;
+    final folder = DatabaseBackup.dropboxFolder();
+    if (folder == null) return;
+    final file = kyzExpenseFile(folder);
+    Future<void> run() async {
+      try {
+        if (await writeKyzExpenses(repository.database, file)) {
+          debugPrint('KYZ expenses written: ${file.path}');
+        }
+      } catch (error) {
+        debugPrint('KYZ expenses failed: $error');
+      }
+    }
+
+    run();
+    _kyzExpenseTimer?.cancel();
+    _kyzExpenseTimer = Timer.periodic(const Duration(minutes: 5), (_) => run());
   }
 
   /// Enters the patient program's payments now and every two minutes.

@@ -21,6 +21,7 @@ import 'data/bank_import.dart';
 import 'data/database.dart';
 import 'data/degiro_import.dart';
 import 'data/finance_repository.dart';
+import 'data/kyz_expense_export.dart';
 import 'data/kyz_import.dart';
 import 'data/quotes.dart';
 import 'data/supabase_sync.dart';
@@ -70,7 +71,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.0.5';
+const appVersion = 'v2.0.8';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
