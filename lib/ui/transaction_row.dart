@@ -54,6 +54,7 @@ class _TransactionDisplayRow {
     required bool enabled,
     required VoidCallback? onSplitToggled,
     required int editVersion,
+    bool readOnly = false,
   }) {
     // While a row is edited, build it from the draft so that each field's
     // change starts from the other fields' edits, not the saved values.
@@ -242,7 +243,7 @@ class _TransactionDisplayRow {
             width: columnWidths[0],
             child: _TransactionFlagIcon(
               flag: transaction.flag,
-              onPressed: () => onFlagPressed(transaction),
+              onPressed: readOnly ? null : () => onFlagPressed(transaction),
             ),
           ),
         ),
@@ -251,7 +252,9 @@ class _TransactionDisplayRow {
             width: columnWidths[1],
             child: _TransactionImageCell(
               bytes: transactionImages[transaction],
-              onDoubleTap: () => onImageDoubleTap(transaction),
+              onDoubleTap: readOnly
+                  ? null
+                  : () => onImageDoubleTap(transaction),
               onDelete: () => onImageDelete(transaction),
             ),
           ),
@@ -646,8 +649,8 @@ class _TransactionImageCell extends StatelessWidget {
   });
   final Uint8List? bytes;
 
-  /// Picks a new image (add or replace).
-  final VoidCallback onDoubleTap;
+  /// Picks a new image (add or replace); null when it is only to look at.
+  final VoidCallback? onDoubleTap;
   final Future<bool> Function() onDelete;
 
   @override
@@ -677,7 +680,7 @@ class _TransactionImageCell extends StatelessWidget {
 Future<void> _showImageViewer(
   BuildContext context, {
   required Uint8List image,
-  required VoidCallback onChange,
+  required VoidCallback? onChange,
   required Future<bool> Function() onDelete,
 }) async {
   final action = await showDialog<String>(
@@ -694,16 +697,18 @@ Future<void> _showImageViewer(
               spacing: 8,
               alignment: WrapAlignment.end,
               children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context, 'delete'),
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Διαγραφή'),
-                ),
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context, 'change'),
-                  icon: const Icon(Icons.add_photo_alternate_outlined),
-                  label: const Text('Αλλαγή'),
-                ),
+                if (onChange != null) ...[
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, 'delete'),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Διαγραφή'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, 'change'),
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: const Text('Αλλαγή'),
+                  ),
+                ],
                 FilledButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Κλείσιμο'),
@@ -717,7 +722,7 @@ Future<void> _showImageViewer(
   );
   switch (action) {
     case 'change':
-      onChange();
+      onChange?.call();
     case 'delete':
       await onDelete();
   }
@@ -726,7 +731,7 @@ Future<void> _showImageViewer(
 class _TransactionFlagIcon extends StatelessWidget {
   const _TransactionFlagIcon({required this.flag, required this.onPressed});
   final String flag;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

@@ -293,6 +293,31 @@ Map<String, List<Transaction>> budgetTransactions(
   return result;
 }
 
+/// Every transaction of the category [label], whatever its date. A card's
+/// payment category has no transactions of its own: it gets those behind its
+/// activity, as in [budgetTransactions].
+List<Transaction> categoryTransactions(
+  Iterable<Transaction> transactions,
+  String label,
+) {
+  final accounts = BudgetAccounts.of(transactions);
+  final card = [
+    for (final name in accounts.cards)
+      if (cardPaymentLabel(name) == label) name,
+  ].firstOrNull;
+  bool movesPayment(Transaction t) {
+    if (t.account != card || t.categoryGroup == inflowGroup) return false;
+    if (_isCategorised(t)) return true;
+    final other = transferTargetOf(t.payee);
+    return other != null && accounts.onBudget.contains(other);
+  }
+
+  return [
+    for (final t in transactions)
+      if (card == null ? categoryLabel(t) == label : movesPayment(t)) t,
+  ];
+}
+
 /// The budget of [month]. Transactions dated after [today] do not count yet.
 /// [assigned] holds the amounts per month (first day) and category label.
 BudgetSnapshot computeBudget(

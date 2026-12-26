@@ -115,6 +115,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _loadViewOptions();
     _loadCollapsedBudgetGroups();
     _loadCollapsedSplits();
+    _loadCategoryWindow();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -668,7 +669,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final position = {
       for (final (index, item) in _transactions.indexed) item.id: index,
     };
-    filtered.sort((first, second) {
+    _sortAsChosen(filtered, position);
+    return filtered;
+  }
+
+  /// The order picked on the column headers; [position] is each id's place in
+  /// the data.
+  void _sortAsChosen(List<Transaction> list, Map<String, int> position) {
+    list.sort((first, second) {
       var comparison = _compareTransactions(
         first,
         second,
@@ -679,7 +687,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
       return _transactionSortAscending ? comparison : -comparison;
     });
-    return filtered;
   }
 
   /// A filter that matches one part of a split shows the whole split, so it
@@ -1746,6 +1753,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (_view.apply([target], DateTime.now()).isEmpty) {
         _view = _view.copyWith(preset: DatePreset.all, showReconciled: true);
       }
+      _categoryWindow = null;
       _section = 1;
       _selectedAccount = target.account;
       _searchController.clear();
@@ -2137,12 +2145,16 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   bool _handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape ||
-        _editingDraft == null ||
+        (_editingDraft == null && _categoryWindow == null) ||
         !mounted ||
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return false;
     }
-    _cancelInlineEdit();
+    if (_categoryWindow != null) {
+      _closeCategoryWindow();
+    } else {
+      _cancelInlineEdit();
+    }
     return true;
   }
 
@@ -3579,6 +3591,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             child: Stack(
               children: [
                 _buildContent(wide),
+                if (!compact && _section == 4 && _categoryWindow != null)
+                  _buildCategoryWindow(_categoryWindow!),
                 // Floats over the bottom of the list while rows are selected.
                 if (!compact &&
                     _section == 1 &&
@@ -3641,12 +3655,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   void _selectSection(int index) {
     Navigator.maybePop(context);
+    if (_categoryWindow != null) _closeCategoryWindow();
     setState(() => _section = index);
   }
 
   void _selectAllAccounts() {
     Navigator.maybePop(context);
     setState(() {
+      _categoryWindow = null;
       _section = 1;
       _selectedAccount = null;
       _searchController.clear();
@@ -3656,6 +3672,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _selectAccount(String account) {
     Navigator.maybePop(context);
     setState(() {
+      _categoryWindow = null;
       _section = 1;
       _selectedAccount = account;
       _searchController.clear();
@@ -4778,6 +4795,194 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       onShow: (label) =>
           setState(() => (_shownBudgetRows[month] ??= {}).add(label)),
       onNewCategory: _storeCategory,
+      onShowTransactions: _openCategoryWindow,
+    );
+  }
+
+  /// The category (`Group: Name`) whose transactions window is open.
+  String? _categoryWindow;
+
+  /// The account that was open before it, put back when it closes.
+  String? _accountBeforeWindow;
+  Rect? _categoryWindowRect;
+  List<double> _categoryColumnWidths = _defaultColumnWidths;
+
+  static const _windowRectKey = 'category-window';
+  static const _windowWidthsKey = 'category-window-column-widths';
+
+  Future<void> _loadCategoryWindow() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final rect = preferences.getStringList(_windowRectKey);
+      final widths = preferences.getStringList(_windowWidthsKey);
+      if (!mounted) return;
+      setState(() {
+        if (rect != null && rect.length == 4) {
+          final [left, top, width, height] = rect.map(double.parse).toList();
+          _categoryWindowRect = Rect.fromLTWH(left, top, width, height);
+        }
+        if (widths != null && widths.length == _defaultColumnWidths.length) {
+          _categoryColumnWidths = widths.map(double.parse).toList();
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveCategoryWindowRect(Rect rect) async {
+    _categoryWindowRect = rect;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_windowRectKey, [
+      for (final value in [rect.left, rect.top, rect.width, rect.height])
+        '$value',
+    ]);
+  }
+
+  void _openCategoryWindow(String label) {
+    setState(() {
+      if (_categoryWindow == null) _accountBeforeWindow = _selectedAccount;
+      // As in the list of all the accounts, without filters.
+      _selectedAccount = null;
+      _searchController.clear();
+      _categoryWindow = label;
+    });
+  }
+
+  void _closeCategoryWindow() {
+    setState(() {
+      _selectedAccount = _accountBeforeWindow;
+      _categoryWindow = null;
+    });
+  }
+
+  /// The transactions of [label], as on an account's page but without the
+  /// category column, and only to look at.
+  Widget _buildCategoryWindow(String label) {
+    final now = DateTime.now();
+    final position = {
+      for (final (index, item) in _transactions.indexed) item.id: index,
+    };
+    final transactions = categoryTransactions(_transactions, label);
+    _sortAsChosen(transactions, position);
+    final upcoming = _upcomingScheduledRows();
+    final future = _withUpcomingRows(
+      transactions.where((item) => item.date.isAfter(now)).toList(),
+      [
+        for (final row in upcoming.rows)
+          if (categoryLabel(row) == label) row,
+      ],
+    );
+    final past = transactions.where((item) => !item.date.isAfter(now)).toList();
+    return _FloatingWindow(
+      key: ValueKey('category-window:$label'),
+      title: label.substring(label.indexOf(':') + 1).trim(),
+      initial: _categoryWindowRect,
+      onRect: _saveCategoryWindowRect,
+      onClose: _closeCategoryWindow,
+      builder: (width) {
+        // The category is the window's title.
+        const hidden = {4};
+        const skipped = {4, _kAccountColumn};
+        List<double> fitted(List<double> widths, {int? keep}) {
+          var rest = _gridWidth(widths, hidden: hidden);
+          for (var index = 0; index < widths.length; index++) {
+            if (!skipped.contains(index)) rest -= widths[index];
+          }
+          // Less the window's padding and the grid's border.
+          return fitColumns(
+            widths,
+            width - 26 - rest,
+            skipped: skipped,
+            keep: keep,
+          );
+        }
+
+        final widths = fitted(_categoryColumnWidths);
+        Future<void> resize(int index, double value) async {
+          final changed = [...widths];
+          changed[index] = value.clamp(index < 2 ? 34.0 : 80.0, 420);
+          final stored = fitted(changed, keep: index);
+          setState(() => _categoryColumnWidths = stored);
+          final preferences = await SharedPreferences.getInstance();
+          await preferences.setStringList(_windowWidthsKey, [
+            for (final item in stored) '$item',
+          ]);
+        }
+
+        Widget table(List<Transaction> rows, {required bool scheduled}) =>
+            _TransactionTable(
+              readOnly: true,
+              transactions: rows,
+              repeatLabels: scheduled ? upcoming.labels : const {},
+              hiddenColumns: hidden,
+              currency: _currency,
+              dateFormat: _dateFormat,
+              columnWidths: widths,
+              onColumnWidthChanged: resize,
+              sortColumnIndex: _transactionSortColumn,
+              sortAscending: _transactionSortAscending,
+              onSort: _sortTransactions,
+              collapsedSplits: _collapsedSplits,
+              onSplitToggled: _setSplitCollapsed,
+              scheduled: scheduled,
+              transactionImages: _transactionImages,
+              selectedTransactions: const {},
+              editingTransaction: null,
+              editingSplitKey: null,
+              editingSplitDraft: null,
+              highlightEditing: false,
+              availableCategories: const [],
+              // Never called while read only.
+              onStatusChanged: (_) {},
+              onTransactionSelected: (_, _) {},
+              onSplitSelected: (_, _) {},
+              onFlagPressed: (_) {},
+              onImageDoubleTap: (_) {},
+              onImageDelete: (_) async => false,
+              onContextMenu: (_, _, _) {},
+              onEdit: (_, [_]) {},
+              onEditChanged: (_) {},
+              onEditSave: () {},
+              onEditCancel: () {},
+              onCreateCategory: (_, _) async => null,
+              onEditSplitAmount: (_, _) {},
+              onEditAddSplit: () {},
+            );
+
+        return CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.all(12),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (future.isEmpty && past.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(30),
+                        child: Center(child: Text('Δεν βρέθηκαν συναλλαγές.')),
+                      ),
+                    ),
+                  if (future.isNotEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: _TransactionGroupHeader(
+                        title: 'Μελλοντικές συναλλαγές',
+                        count: _countTransactions(future),
+                        collapsed: _futureTransactionsCollapsed,
+                        onToggle: () => _setFutureTransactionsCollapsed(
+                          !_futureTransactionsCollapsed,
+                        ),
+                      ),
+                    ),
+                    if (!_futureTransactionsCollapsed)
+                      table(future, scheduled: true),
+                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  ],
+                  if (past.isNotEmpty) table(past, scheduled: false),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

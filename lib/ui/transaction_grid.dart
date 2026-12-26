@@ -61,7 +61,11 @@ class _TransactionTable extends StatelessWidget {
     this.hiddenColumns = const {},
     this.balances,
     this.showAccount = false,
+    this.readOnly = false,
   });
+
+  /// Only to look at: no selection, editing, menu or changes of any kind.
+  final bool readOnly;
 
   /// Adds the account column (the list of all the accounts).
   final bool showAccount;
@@ -296,7 +300,8 @@ class _TransactionTable extends StatelessWidget {
             onSelected: (selected) => displayRow.isSplit
                 ? onSplitSelected(displayRow.children!, selected)
                 : onTransactionSelected(displayRow.transaction, selected),
-            enabled: displayRow.repeatLabel == null,
+            enabled: !readOnly && displayRow.repeatLabel == null,
+            readOnly: readOnly,
             onSplitToggled: displayRow.isSplit
                 ? () => onSplitToggled(
                     displayRow.splitKey!,
@@ -369,7 +374,8 @@ class _TransactionTable extends StatelessWidget {
               onNewCategoryPressed: null,
               selected: selectedTransactions.contains(child),
               onSelected: (selected) => onTransactionSelected(child, selected),
-              enabled: childRow.repeatLabel == null,
+              enabled: !readOnly && childRow.repeatLabel == null,
+              readOnly: readOnly,
               onSplitToggled: null,
               editVersion: editVersion,
             ),
@@ -424,7 +430,7 @@ class _TransactionTable extends StatelessWidget {
   void _handleRowClick(List<_GridEntry> entries, int index) {
     final entry = entries[index];
     final source = entry.source;
-    if (source == null) return;
+    if (source == null || readOnly) return;
     final key = _rowKey(source);
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isShiftPressed) {
@@ -517,6 +523,7 @@ class _TransactionTable extends StatelessWidget {
           SliverToBoxAdapter(
             child: _GridHeader(
               color: scheduled ? const Color(0xFFF3F0E7) : null,
+              showSelectAll: !readOnly,
               selectAllValue: allSelected ? true : (anySelected ? null : false),
               onSelectAll: selectable.isEmpty ? null : selectAll,
               hidden: hiddenColumns,
@@ -558,7 +565,7 @@ class _TransactionTable extends StatelessWidget {
                   if (source != null) _anchorKey = _rowKey(source);
                   entry.row.onSelectChanged?.call(value);
                 },
-                onSecondaryTap: source == null
+                onSecondaryTap: source == null || readOnly
                     ? null
                     : (position) => onContextMenu(
                         position,
@@ -848,7 +855,10 @@ class _GridHeader extends StatelessWidget {
     this.hidden = const {},
     this.balanceHeader,
     this.accountHeader,
+    this.showSelectAll = true,
   });
+
+  final bool showSelectAll;
 
   final Widget? accountHeader;
 
@@ -874,12 +884,14 @@ class _GridHeader extends StatelessWidget {
           const SizedBox(width: _kGridEdgeMargin),
           SizedBox(
             width: _kGridCheckboxWidth,
-            child: Checkbox(
-              tristate: true,
-              value: selectAllValue,
-              onChanged: onSelectAll,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
+            child: !showSelectAll
+                ? null
+                : Checkbox(
+                    tristate: true,
+                    value: selectAllValue,
+                    onChanged: onSelectAll,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
           ),
           for (final (index, column) in columns.indexed) ...[
             if (index == _kAccountBefore && accountHeader != null) ...[

@@ -259,6 +259,60 @@ void main() {
     expect(find.text('Λογαριασμός'), findsOneWidget);
   });
 
+  desktopTest('a budget category opens its transactions in a window', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, split);
+    await tester.tap(find.text('Προϋπολογισμός'));
+    await tester.pumpAndSettle();
+    // Back to the month of the data.
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Προηγούμενος μήνας'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(const ValueKey('budget:Καθημερινά: Ποτά')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Κινήσεις'));
+    await tester.pumpAndSettle();
+
+    final window = find.byKey(const ValueKey('floating-window'));
+    Finder inWindow(String text) =>
+        find.descendant(of: window, matching: find.text(text));
+    expect(inWindow('Ποτά'), findsOneWidget);
+    expect(inWindow('Ταβέρνα'), findsOneWidget);
+    expect(inWindow('Κατηγορία'), findsNothing);
+    expect(inWindow('Κατάσταση'), findsOneWidget);
+    // Only to look at: nothing to tick, and a double click edits nothing.
+    expect(
+      find.descendant(of: window, matching: find.byType(Checkbox)),
+      findsNothing,
+    );
+    await tester.tap(inWindow('Ταβέρνα'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(inWindow('Ταβέρνα'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsNothing);
+    expect(
+      find.descendant(of: window, matching: find.byType(TextField)),
+      findsNothing,
+    );
+
+    // Moved by its title, and remembered there.
+    final before = tester.getTopLeft(window);
+    await tester.drag(inWindow('Ποτά'), const Offset(-90, -30));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(window).dx, lessThan(before.dx));
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getStringList('category-window'), hasLength(4));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(window, findsNothing);
+  });
+
   desktopTest('typing an inflow empties the outflow', (tester) async {
     await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
     await openRow(tester, 'καφές');

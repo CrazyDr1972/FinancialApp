@@ -34,6 +34,7 @@ class _BudgetPage extends StatefulWidget {
     required this.shown,
     required this.onShow,
     required this.onNewCategory,
+    required this.onShowTransactions,
     required this.transactions,
     required this.padding,
     required this.assigned,
@@ -65,6 +66,9 @@ class _BudgetPage extends StatefulWidget {
 
   /// Stores a category that did not exist.
   final ValueChanged<String> onNewCategory;
+
+  /// Opens the window with all the transactions of a category.
+  final ValueChanged<String> onShowTransactions;
 
   /// The transactions behind each category's activity.
   final Map<String, List<Transaction>> transactions;
@@ -703,57 +707,77 @@ class _BudgetPageState extends State<_BudgetPage> {
         : of.cashOverspent > 0
         ? const Color(0xFFF9D9D4)
         : const Color(0xFFFCEBC3);
-    return Container(
+    return GestureDetector(
       key: ValueKey('budget:$label'),
-      color: _side && _selected == label ? const Color(0xFFE5ECFB) : null,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: _line(
-        width: width,
-        compact: compact,
-        name: Padding(
-          padding: const EdgeInsets.only(left: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InkWell(
-                onTap: snapshot.budgeted ? () => _select(label) : null,
-                child: _withTransactions(
-                  label,
-                  Text(name, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              _targetLine(label),
-            ],
-          ),
-        ),
-        assigned: _assignedCell(label, of),
-        activity: _withTransactions(label, Text(_money(of.activity))),
-        available: snapshot.budgeted
-            ? Tooltip(
-                message: 'Μετακίνηση χρημάτων',
-                waitDuration: const Duration(milliseconds: 600),
-                child: InkWell(
-                  onTap: () => _move(label),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: background,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(_money(of.available)),
+      behavior: HitTestBehavior.opaque,
+      // Right click, on the desktop only.
+      onSecondaryTapDown: compact
+          ? null
+          : (details) => _rowMenu(label, details.globalPosition),
+      child: Container(
+        color: _side && _selected == label ? const Color(0xFFE5ECFB) : null,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: _line(
+          width: width,
+          compact: compact,
+          name: Padding(
+            padding: const EdgeInsets.only(left: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: snapshot.budgeted ? () => _select(label) : null,
+                  child: _withTransactions(
+                    label,
+                    Text(name, overflow: TextOverflow.ellipsis),
                   ),
                 ),
-              )
-            : const Padding(
-                padding: EdgeInsets.only(right: 8),
-                child: Text('—'),
-              ),
+                _targetLine(label),
+              ],
+            ),
+          ),
+          assigned: _assignedCell(label, of),
+          activity: _withTransactions(label, Text(_money(of.activity))),
+          available: snapshot.budgeted
+              ? Tooltip(
+                  message: 'Μετακίνηση χρημάτων',
+                  waitDuration: const Duration(milliseconds: 600),
+                  child: InkWell(
+                    onTap: () => _move(label),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: background,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(_money(of.available)),
+                    ),
+                  ),
+                )
+              : const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Text('—'),
+                ),
+        ),
       ),
     );
+  }
+
+  Future<void> _rowMenu(String label, Offset position) async {
+    final area = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final at = area.globalToLocal(position);
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(at & Size.zero, Offset.zero & area.size),
+      items: const [
+        PopupMenuItem(value: 'transactions', child: Text('Κινήσεις')),
+      ],
+    );
+    if (choice == 'transactions' && mounted) widget.onShowTransactions(label);
   }
 }
 

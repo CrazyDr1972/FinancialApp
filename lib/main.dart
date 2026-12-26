@@ -53,6 +53,7 @@ part 'ui/bank_import.dart';
 part 'ui/bank_line_editor.dart';
 part 'ui/budget.dart';
 part 'ui/budget_panel.dart';
+part 'ui/category_window.dart';
 part 'ui/common_widgets.dart';
 part 'ui/context_menu.dart';
 part 'ui/home_page.dart';
@@ -72,7 +73,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.1.4';
+const appVersion = 'v2.1.5';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
