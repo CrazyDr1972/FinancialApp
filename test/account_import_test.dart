@@ -215,6 +215,58 @@ void main() {
     expect(result.fresh.single.parts.single.payee, 'PERSON TWO');
   });
 
+  test('an entry from the card’s file takes the amount debited', () {
+    final text = line(
+      'ΑΓΟΡΑ ΜΕ ΚΑΡΤΑ',
+      '10/12/2026',
+      'WOLT ATHENS 44,00 EUR 441029xxxxxx0000',
+      '-44,00',
+      '956,00',
+    );
+    final authorised = tx('Wolt', DateTime(2026, 12, 8), -5600);
+    Transaction split(String payee, int cents, String account) => tx(
+      payee,
+      DateTime(2026, 12, 8),
+      cents,
+      account: account,
+    ).copyWith(transferLinkId: 'link');
+    BankImportPlan of(List<Transaction> rows) => planAccountImport(
+      file: parsePiraeusAccountStatement(text),
+      account: bank,
+      existing: rows,
+    );
+
+    final result = of([authorised.copyWith(bankRef: 'card-1')]);
+    final row = result.check!.fixes.single.rows.single;
+    expect(row.outflowCents, 4400);
+    expect(row.bankRef, 'card-1');
+    expect(result.fresh, isEmpty);
+    expect(result.check!.absent, isEmpty);
+
+    // Half of it lent: both sides of the transfer follow.
+    final shared = of([
+      split(
+        'Wolt',
+        -2800,
+        bank,
+      ).copyWith(splitId: 's', bankRef: 'card-1', transferLinkId: 'own'),
+      split(
+        'Transfer : $other',
+        -2800,
+        bank,
+      ).copyWith(splitId: 's', bankRef: 'card-1'),
+      split('Transfer : $bank', 2800, other),
+    ]);
+    expect(shared.check!.fixes.single.rows.map((t) => t.netCents), [
+      -2200,
+      -2200,
+      2200,
+    ]);
+
+    // Typed by hand: not from the card's file, so it is not touched.
+    expect(of([authorised]).check!.fixes, isEmpty);
+  });
+
   test('the adjustment makes the balance the bank’s, once', () {
     List<Transaction> apply(List<Transaction> rows) {
       final result = plan(rows);

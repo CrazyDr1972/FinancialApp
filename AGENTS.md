@@ -236,6 +236,9 @@ Done and in daily use on all three devices:
   The user books such a reimbursement under the shop (and so its category),
   so that the category counts only the user's own purchases; they pick the
   shop in the preview, which fills the category.
+- v2.2.6: the account statement corrects an entry that came from the debit
+  card's file to the amount debited (same merchant, up to 30%), instead of
+  adding the purchase again. For debit cards the account's file is enough.
   The user imported both accounts' statements (29/6 - 28/12/2026) on
   2026-12-26: both reconciled balances equal the bank's. The personal one
   keeps one adjustment (6/11) for a difference older than 29/6; an earlier

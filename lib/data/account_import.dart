@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/account_type.dart';
+import '../models/installments.dart';
 import '../models/money.dart';
 import '../models/reconciliation.dart';
 import '../models/transaction.dart';
@@ -426,9 +427,104 @@ BankImportPlan planAccountImport({
   bool plain(List<Transaction> parts) =>
       parts.length == 1 && transferTargetOf(parts.first.payee) == null;
 
+  // A debit card's file has the amount authorised, often more than the one
+  // debited: such an entry takes the bank's amount, whatever the difference.
+  bool fromCard(Transaction t) =>
+      t.bankRef != null &&
+      !t.bankRef!.startsWith('acct:') &&
+      !t.bankRef!.startsWith('viva') &&
+      !t.bankRef!.startsWith('kyz');
+
+  /// The merchant of the entry is the line's: by name, by what the user chose
+  /// for it, or by how its other lines were entered.
+  bool sameMerchant(List<Transaction> parts, BankLine line) {
+    final key = bankMerchantKey(line.description);
+    final payees = {
+      for (final t in parts)
+        if (transferTargetOf(t.payee) == null) t.payee,
+    };
+    return payees.any((payee) {
+      final name = _key(payee);
+      return (name.length >= 4 &&
+              _key(file.texts[line.reference]!).contains(name)) ||
+          aliases[key] == payee ||
+          lines.any(
+            (l) =>
+                bankMerchantKey(l.description) == key &&
+                (matches[l.reference]?.any((p) => p.first.payee == payee) ??
+                    false),
+          );
+    });
+  }
+
+  final authorised = <(int, BankLine, String)>[];
   for (final line in lines) {
     if (matches.containsKey(line.reference) ||
-        dropped.contains(line.reference)) {
+        dropped.contains(line.reference) ||
+        line.cents <= 0 ||
+        !file.types[line.reference]!.startsWith('ΑΓΟΡΑ')) {
+      continue;
+    }
+    for (final entry in units.entries) {
+      final parts = entry.value;
+      final off = (netOf(parts) + line.cents).abs();
+      if (open(entry.key) &&
+          parts.any(fromCard) &&
+          netOf(parts) < 0 &&
+          near(parts, line) &&
+          off <= math.max(500, line.cents * 3 ~/ 10) &&
+          sameMerchant(parts, line)) {
+        authorised.add((off + lag(parts, line).abs() * 50, line, entry.key));
+      }
+    }
+  }
+  authorised.sort((a, b) => a.$1.compareTo(b.$1));
+  for (final (_, line, unit) in authorised) {
+    if (fixed.contains(line.reference) || !open(unit)) continue;
+    final parts = units[unit]!;
+    final rows = [
+      for (final t in withTotalCents(parts, line.cents))
+        t.copyWith(cleared: 'Reconciled'),
+    ];
+    // The other side of a part that is a transfer follows it.
+    for (final row in [...rows]) {
+      final link = row.transferLinkId;
+      if (link == null) continue;
+      for (final t in existing) {
+        if (t.transferLinkId == link && t.id != row.id) {
+          rows.add(
+            t.copyWith(
+              outflowCents: row.inflowCents,
+              inflowCents: row.outflowCents,
+            ),
+          );
+        }
+      }
+    }
+    used.add(unit);
+    fixed.add(line.reference);
+    final shop = parts
+        .firstWhere(
+          (t) => transferTargetOf(t.payee) == null,
+          orElse: () => parts.first,
+        )
+        .payee;
+    fixes.add(
+      AccountFix(
+        id: parts.first.id,
+        text:
+            '«$shop» ${_day(parts.first.date)}: ποσό '
+            '${_money(netOf(parts))} → ${_money(-line.cents)} '
+            '(η κάρτα είχε το δεσμευμένο)',
+        rows: rows,
+      ),
+    );
+  }
+
+  for (final line in lines) {
+    if (matches.containsKey(line.reference) ||
+        dropped.contains(line.reference) ||
+        fixed.contains(line.reference)) {
       continue;
     }
     // The same payee with a slightly different amount.
@@ -457,7 +553,7 @@ BankImportPlan planAccountImport({
               outflowCents: line.cents > 0 ? line.cents : 0,
               inflowCents: line.cents < 0 ? -line.cents : 0,
               cleared: 'Reconciled',
-              bankRef: line.reference,
+              bankRef: row.bankRef ?? line.reference,
             ),
           ],
         ),
