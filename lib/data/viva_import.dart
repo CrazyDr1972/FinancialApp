@@ -30,7 +30,9 @@ class VivaLine {
   VivaKind get kind {
     if (description.startsWith('Προμήθεια') ||
         description.contains('Προμήθειας') ||
-        description.startsWith('Χρέωση τιμολόγησης')) {
+        description.startsWith('Χρέωση τιμολόγησης') ||
+        // A correction of commissions, in the user's favour.
+        description.startsWith('Billing Commissions')) {
       return VivaKind.fee;
     }
     if (description.contains('Cashback')) return VivaKind.cashback;

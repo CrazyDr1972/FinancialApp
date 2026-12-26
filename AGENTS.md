@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.2.0)
+## Current status (2026-12-26, v2.2.1)
 
 Done and in daily use on all three devices:
 
