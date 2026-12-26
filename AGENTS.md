@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-17, v2.0.8)
+## Current status (2026-12-26, v2.0.9)
 
 Done and in daily use on all three devices:
 
@@ -175,6 +175,9 @@ Done and in daily use on all three devices:
   group's rent category (27 rows, -12150 EUR); KYZ ignores it by a rule.
   Rule: anything that writes into the real Dropbox (backups, this export) must
   be limited to Windows (`defaultTargetPlatform`), or the widget tests write there.
+- v2.0.9 (user's requests): every payee field lists the earlier payees that
+  contain what is typed, ignoring case and accents (also when editing an
+  existing row or a split); collapsed splits are remembered after closing.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

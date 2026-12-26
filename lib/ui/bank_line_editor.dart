@@ -112,11 +112,13 @@ class _SuggestField extends StatelessWidget {
     optionsBuilder: (value) {
       setTyped(value.text);
       final query = value.text.trim().toLowerCase();
+      // Without "new category" this is a payee field.
+      if (onNew == null) return matchingPayees(options, value.text);
       return [
         ...options
             .where((option) => option.toLowerCase().contains(query))
             .take(50),
-        if (onNew != null) _newCategoryOption,
+        _newCategoryOption,
       ];
     },
     onSelected: (value) async {

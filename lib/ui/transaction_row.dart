@@ -316,66 +316,18 @@ class _TransactionDisplayRow {
         DataCell(
           SizedBox(
             width: columnWidths[3],
-            child: editing && isNewTransaction && !isSplit
-                ? Autocomplete<String>(
+            child: editing
+                ? _PayeeField(
                     // Recreated only when the payee is set from outside the
                     // field (e.g. picking a transfer), not on every keystroke.
-                    key: ValueKey('new-payee-${transaction.id}-$editVersion'),
-                    initialValue: TextEditingValue(text: transaction.payee),
-                    optionsBuilder: (value) {
-                      final query = value.text.toLowerCase();
-                      return availablePayees.where(
-                        (payee) => payee.toLowerCase().contains(query),
-                      );
-                    },
-                    onSelected: (value) =>
-                        onEditChanged(transaction.copyWith(payee: value)),
-                    fieldViewBuilder:
-                        (
-                          context,
-                          controller,
-                          focusNode,
-                          onFieldSubmitted,
-                        ) => TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          autofocus: true,
-                          onSubmitted: (_) {
-                            // Enter picks the highlighted suggestion, then saves.
-                            onFieldSubmitted();
-                            onEditSave();
-                          },
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF102A43),
-                          ),
-                          onChanged: (value) =>
-                              onEditChanged(transaction.copyWith(payee: value)),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            constraints: BoxConstraints(
-                              minHeight: 0,
-                              maxHeight: 28,
-                            ),
-                            suffixIconConstraints: BoxConstraints.tightFor(
-                              width: 24,
-                              height: 24,
-                            ),
-                            suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
-                          ),
-                        ),
-                  )
-                : editing
-                ? editor(
-                    transaction.payee,
-                    (value) =>
-                        onEditChanged(transaction.copyWith(payee: value)),
+                    key: ValueKey('payee-${transaction.id}-$editVersion'),
+                    payee: transaction.payee,
+                    payees: availablePayees,
                     // Focus the edited row so Enter/Esc work right away.
                     autofocus: !isChild,
+                    onChanged: (value) =>
+                        onEditChanged(transaction.copyWith(payee: value)),
+                    onSubmitted: onEditSave,
                   )
                 : _CellText(
                     mergedWith != null
@@ -494,6 +446,68 @@ class _TransactionDisplayRow {
       ],
     );
   }
+}
+
+/// The payee cell of an edited row: lists the earlier payees that contain
+/// what is typed.
+class _PayeeField extends StatefulWidget {
+  const _PayeeField({
+    super.key,
+    required this.payee,
+    required this.payees,
+    required this.autofocus,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+  final String payee;
+  final List<String> payees;
+  final bool autofocus;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onSubmitted;
+
+  @override
+  State<_PayeeField> createState() => _PayeeFieldState();
+}
+
+class _PayeeFieldState extends State<_PayeeField> {
+  late final String _initial = widget.payee;
+  bool _typed = false;
+
+  @override
+  Widget build(BuildContext context) => Autocomplete<String>(
+    initialValue: TextEditingValue(text: _initial),
+    optionsBuilder: (value) {
+      if (value.text != _initial) _typed = true;
+      // No list until something is typed: Enter on an untouched payee must
+      // save it, not pick a longer name that contains it.
+      if (!_typed && _initial.isNotEmpty) return const Iterable.empty();
+      return matchingPayees(widget.payees, value.text);
+    },
+    onSelected: widget.onChanged,
+    fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
+        TextField(
+          controller: controller,
+          focusNode: focusNode,
+          autofocus: widget.autofocus,
+          onSubmitted: (_) {
+            // Enter picks the highlighted suggestion, then saves.
+            onFieldSubmitted();
+            widget.onSubmitted();
+          },
+          style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
+          onChanged: widget.onChanged,
+          decoration: const InputDecoration(
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            constraints: BoxConstraints(minHeight: 0, maxHeight: 28),
+            suffixIconConstraints: BoxConstraints.tightFor(
+              width: 24,
+              height: 24,
+            ),
+            suffixIcon: Icon(Icons.arrow_drop_down, size: 18),
+          ),
+        ),
+  );
 }
 
 class _AmountEditor extends StatefulWidget {

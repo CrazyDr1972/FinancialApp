@@ -111,6 +111,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     _loadTransactionSort();
     _loadViewOptions();
     _loadCollapsedBudgetGroups();
+    _loadCollapsedSplits();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
@@ -376,6 +377,29 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       'account-group-collapsed-${type.name}',
       collapsed,
     );
+  }
+
+  Future<void> _loadCollapsedSplits() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final keys = preferences.getStringList('collapsed-splits');
+      if (keys == null || !mounted) return;
+      setState(() => _collapsedSplits.addAll(keys));
+    } catch (_) {
+      // Without stored preferences the splits start expanded.
+    }
+  }
+
+  Future<void> _saveCollapsedSplits() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        'collapsed-splits',
+        _collapsedSplits.toList(),
+      );
+    } catch (_) {
+      // Only remembering it for next time fails.
+    }
   }
 
   Future<void> _setFutureTransactionsCollapsed(bool collapsed) async {
@@ -849,6 +873,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _collapsedSplits.remove(key);
       }
     });
+    _saveCollapsedSplits();
   }
 
   Set<String> _computeSplitKeys() {
@@ -879,6 +904,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _collapsedSplits.removeAll(keys);
       }
     });
+    _saveCollapsedSplits();
   }
 
   Future<void> _showTransactionMenu(
@@ -1646,7 +1672,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _selectedAccount = target.account;
       _selectedCategory = null;
       _searchController.clear();
-      if (key != null) _collapsedSplits.remove(key);
+      if (key != null && _collapsedSplits.remove(key)) _saveCollapsedSplits();
       _selectedTransactions.clear();
       // A scheduled row is not selectable.
       if (!_isScheduledRow(target)) _selectedTransactions.add(target);

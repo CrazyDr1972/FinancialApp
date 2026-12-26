@@ -214,8 +214,10 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   computer, newest 14 kept.
 - First run with an empty database migrates the legacy
   `imported-register-csv` preference, or the bundled seed, into the database.
-- UI state (window geometry, sidebar/column widths, sort, collapsed groups)
-  is persisted in `SharedPreferences`.
+- UI state (window geometry, sidebar/column widths, sort, collapsed groups
+  and splits) is persisted in `SharedPreferences`.
+- Payee fields all filter with `matchingPayees` (`lib/main.dart`): anywhere in
+  the name, ignoring case and Greek accents.
 - Tests open `AppDatabase(NativeDatabase.memory())` via
   `FinancialApp(openDatabase: ...)`.
 

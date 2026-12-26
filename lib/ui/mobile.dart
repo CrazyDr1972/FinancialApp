@@ -797,12 +797,8 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
           Autocomplete<String>(
             initialValue: TextEditingValue(text: _draft.payee),
             optionsBuilder: (value) {
-              final query = value.text.trim().toLowerCase();
-              final options = {...transferTargets, ...widget.payees}.toList();
-              if (query.isEmpty) return options.take(50);
-              return options
-                  .where((option) => option.toLowerCase().contains(query))
-                  .take(50);
+              final options = {...transferTargets, ...widget.payees};
+              return matchingPayees(options, value.text);
             },
             onSelected: _setPayee,
             fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>

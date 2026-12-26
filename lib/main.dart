@@ -71,7 +71,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.0.8';
+const appVersion = 'v2.0.9';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {
@@ -202,10 +202,30 @@ String uppercaseWithoutGreekTones(String value) {
     'ό': 'ο',
     'ύ': 'υ',
     'ώ': 'ω',
+    'Ϊ': 'Ι',
+    'Ϋ': 'Υ',
+    'ϊ': 'ι',
+    'ϋ': 'υ',
+    'ΐ': 'ι',
+    'ΰ': 'υ',
   };
   var result = value;
   for (final entry in replacements.entries) {
     result = result.replaceAll(entry.key, entry.value);
   }
   return result.toUpperCase();
+}
+
+/// The payees with [typed] anywhere in the name, whatever its case and
+/// accents; a name typed in full comes first, so that Enter keeps it.
+List<String> matchingPayees(Iterable<String> payees, String typed) {
+  final query = uppercaseWithoutGreekTones(typed.trim());
+  final exact = <String>[];
+  final others = <String>[];
+  for (final payee in payees) {
+    final name = uppercaseWithoutGreekTones(payee);
+    if (!name.contains(query)) continue;
+    (name == query ? exact : others).add(payee);
+  }
+  return [...exact, ...others];
 }

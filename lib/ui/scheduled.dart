@@ -427,15 +427,8 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
                 textEditingController: _payee,
                 focusNode: _payeeFocus,
                 optionsBuilder: (value) {
-                  final query = value.text.trim().toLowerCase();
                   final options = {...transferTargets, ...widget.payees};
-                  return options
-                      .where(
-                        (option) =>
-                            query.isEmpty ||
-                            option.toLowerCase().contains(query),
-                      )
-                      .take(50);
+                  return matchingPayees(options, value.text);
                 },
                 onSelected: (_) => setState(() {}),
                 fieldViewBuilder:
