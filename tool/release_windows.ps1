@@ -1,6 +1,6 @@
 param(
   [string]$Version = '2.1.0',
-  [int]$BuildNumber = 186,
+  [int]$BuildNumber = 188,
   # Skip copying the build to Dropbox for the other Windows machines.
   [switch]$NoPublish,
   # Skip the GitHub release the installed apps update themselves from.
@@ -17,6 +17,8 @@ Get-Process financial_app -ErrorAction SilentlyContinue | Stop-Process -Force
 Push-Location $project
 try {
   flutter build windows --release --build-name=$Version --build-number=$BuildNumber
+  # Never publish what is left in the folder from an earlier build.
+  if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)." }
 }
 finally {
   Pop-Location
