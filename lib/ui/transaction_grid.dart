@@ -198,7 +198,9 @@ class _TransactionTable extends StatelessWidget {
           .firstWhere((memo) => memo.isNotEmpty, orElse: () => '');
       // A collapsed split keeps the inflow of its merged transfer parts on
       // the master row, since their own rows are hidden.
-      final collapsedSplit = collapsedSplits.contains(key);
+      // An edited split opens, and closes again on Save or Cancel.
+      final collapsedSplit =
+          editingSplitKey != key && collapsedSplits.contains(key);
       final totalInflow = children.fold<int>(
         0,
         (sum, transaction) =>
@@ -238,7 +240,7 @@ class _TransactionTable extends StatelessWidget {
           displayParent,
           children: children,
           splitKey: key,
-          collapsed: collapsedSplits.contains(key),
+          collapsed: collapsedSplit,
           repeatLabel: repeatLabels[first.id],
         ),
       );

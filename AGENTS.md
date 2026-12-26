@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.0.9)
+## Current status (2026-12-26, v2.1.0)
 
 Done and in daily use on all three devices:
 
@@ -178,6 +178,7 @@ Done and in daily use on all three devices:
 - v2.0.9 (user's requests): every payee field lists the earlier payees that
   contain what is typed, ignoring case and accents (also when editing an
   existing row or a split); collapsed splits are remembered after closing.
+- v2.1.0: editing a collapsed split opens it until Save or Cancel.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

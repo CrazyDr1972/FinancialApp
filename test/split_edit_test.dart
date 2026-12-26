@@ -9,6 +9,7 @@ import 'package:financial_app/models/portfolio.dart';
 import 'package:financial_app/models/scheduled_transaction.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
@@ -161,6 +162,26 @@ void main() {
 
     final saved = await stored(tester);
     expect(saved.map((item) => item.outflowCents).toList()..sort(), [350, 350]);
+  });
+
+  desktopTest('a collapsed split opens while edited, then closes', (
+    tester,
+  ) async {
+    await pumpDesktop(tester, split);
+    await tester.tap(find.text('Collapse splits'));
+    await tester.pumpAndSettle();
+    expect(find.text('Καθημερινά: Ποτά'), findsNothing);
+
+    await openRow(tester, 'Split (Multiple Categories)...');
+    expect(field('6,00'), findsOneWidget);
+    expect(field('4,00'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(field('6,00'), findsNothing);
+    expect(find.text('Καθημερινά: Ποτά'), findsNothing);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getStringList('collapsed-splits'), hasLength(1));
   });
 
   desktopTest('typing an inflow empties the outflow', (tester) async {
