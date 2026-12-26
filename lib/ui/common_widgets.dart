@@ -567,3 +567,60 @@ class _CellText extends StatelessWidget {
     },
   );
 }
+
+/// The list of a payee field is worked out once typing has stopped for a
+/// second. An empty field lists everyone at once.
+class _PayeeSearch {
+  static const pause = Duration(seconds: 1);
+
+  Timer? _timer;
+  String? _text;
+  FutureOr<List<String>> _matches = const [];
+
+  /// Typing has not stopped yet: the list on screen is for an older text, so
+  /// Enter must not pick from it.
+  bool get pending => _timer?.isActive ?? false;
+
+  FutureOr<List<String>> options(Iterable<String> payees, String text) {
+    // The field also reports cursor moves; those do not restart the pause.
+    if (text == _text) return _matches;
+    _text = text;
+    _timer?.cancel();
+    if (text.trim().isEmpty) return _matches = matchingPayees(payees, text);
+    // A search overtaken by more typing is never completed.
+    final done = Completer<List<String>>();
+    _timer = Timer(pause, () {
+      final found = matchingPayees(payees, text);
+      _matches = found;
+      done.complete(found);
+    });
+    return _matches = done.future;
+  }
+
+  void reset() {
+    _timer?.cancel();
+    _text = null;
+  }
+}
+
+/// Keeps a [_PayeeSearch] for as long as its field is on screen.
+class _WithPayeeSearch extends StatefulWidget {
+  const _WithPayeeSearch({required this.builder});
+  final Widget Function(_PayeeSearch search) builder;
+
+  @override
+  State<_WithPayeeSearch> createState() => _WithPayeeSearchState();
+}
+
+class _WithPayeeSearchState extends State<_WithPayeeSearch> {
+  final _search = _PayeeSearch();
+
+  @override
+  void dispose() {
+    _search.reset();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_search);
+}

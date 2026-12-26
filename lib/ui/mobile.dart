@@ -794,20 +794,22 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
               child: Text(_draft.account),
             ),
           const SizedBox(height: 12),
-          Autocomplete<String>(
-            initialValue: TextEditingValue(text: _draft.payee),
-            optionsBuilder: (value) {
-              final options = {...transferTargets, ...widget.payees};
-              return matchingPayees(options, value.text);
-            },
-            onSelected: _setPayee,
-            fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
-                TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  decoration: const InputDecoration(labelText: 'Δικαιούχος'),
-                  onChanged: _setPayee,
-                ),
+          _WithPayeeSearch(
+            builder: (search) => Autocomplete<String>(
+              initialValue: TextEditingValue(text: _draft.payee),
+              optionsBuilder: (value) {
+                final options = {...transferTargets, ...widget.payees};
+                return search.options(options, value.text);
+              },
+              onSelected: _setPayee,
+              fieldViewBuilder: (context, controller, focusNode, onSubmitted) =>
+                  TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    decoration: const InputDecoration(labelText: 'Δικαιούχος'),
+                    onChanged: _setPayee,
+                  ),
+            ),
           ),
           const SizedBox(height: 12),
           if (_isTransfer)

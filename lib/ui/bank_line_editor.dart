@@ -98,12 +98,16 @@ class _SuggestField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     var typed = controller.text;
-    return _autocomplete(() => typed, (value) => typed = value);
+    return _WithPayeeSearch(
+      builder: (search) =>
+          _autocomplete(() => typed, (value) => typed = value, search),
+    );
   }
 
   Widget _autocomplete(
     String Function() typed,
     ValueChanged<String> setTyped,
+    _PayeeSearch search,
   ) => RawAutocomplete<String>(
     textEditingController: controller,
     focusNode: focusNode,
@@ -113,7 +117,7 @@ class _SuggestField extends StatelessWidget {
       setTyped(value.text);
       final query = value.text.trim().toLowerCase();
       // Without "new category" this is a payee field.
-      if (onNew == null) return matchingPayees(options, value.text);
+      if (onNew == null) return search.options(options, value.text);
       return [
         ...options
             .where((option) => option.toLowerCase().contains(query))
@@ -138,7 +142,9 @@ class _SuggestField extends StatelessWidget {
         TextField(
           controller: controller,
           focusNode: focusNode,
-          onSubmitted: (_) => onFieldSubmitted(),
+          onSubmitted: (_) {
+            if (!search.pending) onFieldSubmitted();
+          },
           decoration: InputDecoration(
             labelText: label,
             isDense: dense,

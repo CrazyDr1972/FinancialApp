@@ -60,7 +60,11 @@ class _TransactionTable extends StatelessWidget {
     this.editingDirty = false,
     this.hiddenColumns = const {},
     this.balances,
+    this.showAccount = false,
   });
+
+  /// Adds the account column (the list of all the accounts).
+  final bool showAccount;
   final List<Transaction> transactions;
   final NumberFormat currency;
   final DateFormat dateFormat;
@@ -303,6 +307,10 @@ class _TransactionTable extends StatelessWidget {
           ),
           source: displayRow,
           editTarget: displayRow,
+          // A transfer shown as one row names both accounts as its payee.
+          account: displayRow.mergedWith == null
+              ? displayRow.transaction.account
+              : '',
           stripe: stripe,
           // A split's parts have it after all of them, shown on its own row.
           balance:
@@ -513,6 +521,9 @@ class _TransactionTable extends StatelessWidget {
               onSelectAll: selectable.isEmpty ? null : selectAll,
               hidden: hiddenColumns,
               balanceHeader: balances == null ? null : _balanceHeader(),
+              accountHeader: showAccount
+                  ? _columnHeader(_kAccountColumn, 'Λογαριασμός')
+                  : null,
               columns: [
                 _iconColumnHeader(0, Icons.flag_outlined),
                 _iconColumnHeader(1, Icons.image_outlined),
@@ -539,6 +550,8 @@ class _TransactionTable extends StatelessWidget {
                 columnWidths: columnWidths,
                 hidden: hiddenColumns,
                 balance: balances == null ? null : _balanceCell(entry.balance),
+                account: showAccount ? _CellText(entry.account) : null,
+                accountWidth: columnWidths[_kAccountColumn],
                 defaultColor: _stripeColor(entry.stripe, scheduled),
                 onClick: () => _handleRowClick(entries, index),
                 onCheckboxChanged: (value) {
@@ -772,14 +785,20 @@ const double _kBalanceWidth = 110;
 /// The running balance goes before this column (Κατάσταση).
 const int _kBalanceBefore = 8;
 
+/// The account column has its own index but is shown before the date.
+const int _kAccountColumn = 9;
+const int _kAccountBefore = 2;
+
 /// Total width of a grid row for the given column widths.
 double _gridWidth(
   List<double> columnWidths, {
   Set<int> hidden = const {},
   bool balance = false,
+  bool account = false,
 }) {
   var width = _kGridEdgeMargin * 2 + _kGridCheckboxWidth;
   for (var index = 0; index < columnWidths.length; index++) {
+    if (index == _kAccountColumn && !account) continue;
     if (!hidden.contains(index)) {
       width += columnWidths[index] + _kGridColumnSpacing;
     }
@@ -797,8 +816,12 @@ class _GridEntry {
     this.spans = const {},
     this.stripe = 0,
     this.balance,
+    this.account = '',
   });
   final DataRow row;
+
+  /// Shown in the account column; a split's parts leave it empty.
+  final String account;
 
   /// The account's balance after this row, in cents.
   final int? balance;
@@ -823,7 +846,10 @@ class _GridHeader extends StatelessWidget {
     required this.onSelectAll,
     this.hidden = const {},
     this.balanceHeader,
+    this.accountHeader,
   });
+
+  final Widget? accountHeader;
 
   final Set<int> hidden;
   final Widget? balanceHeader;
@@ -855,6 +881,10 @@ class _GridHeader extends StatelessWidget {
             ),
           ),
           for (final (index, column) in columns.indexed) ...[
+            if (index == _kAccountBefore && accountHeader != null) ...[
+              const SizedBox(width: _kGridColumnSpacing),
+              accountHeader!,
+            ],
             if (index == _kBalanceBefore && balanceHeader != null) ...[
               const SizedBox(width: _kGridColumnSpacing),
               balanceHeader!,
@@ -883,7 +913,13 @@ class _GridRow extends StatelessWidget {
     required this.onSecondaryTap,
     this.hidden = const {},
     this.balance,
+    this.account,
+    this.accountWidth = 0,
   });
+
+  /// The account cell, when that column is shown.
+  final Widget? account;
+  final double accountWidth;
 
   final Set<int> hidden;
 
@@ -903,6 +939,11 @@ class _GridRow extends StatelessWidget {
     final cells = <Widget>[];
     for (var index = 0; index < row.cells.length;) {
       final span = spans[index] ?? 1;
+      if (index == _kAccountBefore && account != null) {
+        cells
+          ..add(const SizedBox(width: _kGridColumnSpacing))
+          ..add(SizedBox(width: accountWidth, child: account));
+      }
       if (index == _kBalanceBefore && balance != null) {
         cells
           ..add(const SizedBox(width: _kGridColumnSpacing))

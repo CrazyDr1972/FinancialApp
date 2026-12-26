@@ -193,6 +193,9 @@ void main() {
     }
     expect(find.text('Όλοι οι λογαριασμοί'), findsOneWidget);
     expect(find.text('Working Balance'), findsOneWidget);
+    // The account column (the sidebar names the account once too).
+    expect(find.text('Λογαριασμός'), findsOneWidget);
+    expect(find.text('Πορτοφόλι'), findsNWidgets(2));
 
     // A new row asks for its account first.
     await tester.tap(find.text('Προσθήκη συναλλαγής'));
@@ -226,6 +229,22 @@ void main() {
     expect(find.text('αύριο'), findsOneWidget);
     final preferences = await SharedPreferences.getInstance();
     expect(preferences.getBool('future-transactions-collapsed'), isFalse);
+  });
+
+  desktopTest('payees are listed a second after typing stops', (tester) async {
+    await pumpDesktop(tester, [
+      tx('καφές', outflowCents: 240),
+      tx('ψωμί', outflowCents: 100).copyWith(payee: 'Φούρνος Βήτα'),
+    ]);
+    await openRow(tester, 'καφές');
+
+    await tester.enterText(field('Ταβέρνα'), 'βητα');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Φούρνος Βήτα'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    // The row behind it, and now the suggestion.
+    expect(find.text('Φούρνος Βήτα'), findsNWidgets(2));
   });
 
   desktopTest('typing an inflow empties the outflow', (tester) async {

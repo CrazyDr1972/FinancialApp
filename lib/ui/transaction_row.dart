@@ -471,7 +471,14 @@ class _PayeeField extends StatefulWidget {
 
 class _PayeeFieldState extends State<_PayeeField> {
   late final String _initial = widget.payee;
+  final _search = _PayeeSearch();
   bool _typed = false;
+
+  @override
+  void dispose() {
+    _search.reset();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Autocomplete<String>(
@@ -481,7 +488,7 @@ class _PayeeFieldState extends State<_PayeeField> {
       // No list until something is typed: Enter on an untouched payee must
       // save it, not pick a longer name that contains it.
       if (!_typed && _initial.isNotEmpty) return const Iterable.empty();
-      return matchingPayees(widget.payees, value.text);
+      return _search.options(widget.payees, value.text);
     },
     onSelected: widget.onChanged,
     fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
@@ -490,8 +497,9 @@ class _PayeeFieldState extends State<_PayeeField> {
           focusNode: focusNode,
           autofocus: widget.autofocus,
           onSubmitted: (_) {
-            // Enter picks the highlighted suggestion, then saves.
-            onFieldSubmitted();
+            // Enter picks the highlighted suggestion, then saves; while the
+            // list is not up to date, it saves what was typed.
+            if (!_search.pending) onFieldSubmitted();
             widget.onSubmitted();
           },
           style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),

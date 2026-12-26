@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.2)
+## Current status (2026-12-26, v2.1.3)
 
 Done and in daily use on all three devices:
 
@@ -184,8 +184,12 @@ Done and in daily use on all three devices:
   category dropdowns are gone (the search covers both).
 - v2.1.2: that page is titled "Όλοι οι λογαριασμοί", with the balance card,
   "Προσθήκη συναλλαγής" (asks for the account) and "Import Τράπεζας". The
-  list has no account column. The phone remembers its future rows too
+  list had no account column yet. The phone remembers its future rows too
   (the desktop already did).
+- v2.1.3: that list has a "Λογαριασμός" column (sortable, resizable; empty on a transfer
+  shown as one row). Payee
+  suggestions appear a second after typing stops (`_PayeeSearch`); Enter
+  before that keeps what was typed.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -56,7 +56,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   final Set<AccountType> _collapsedGroups = {};
   bool _futureTransactionsCollapsed = false;
   static const _defaultColumnWidths = <double>[
-    34, 34, 120, 220, 180, 220, 110, 110, 90, //
+    34, 34, 120, 220, 180, 220, 110, 110, 90, 170, //
   ];
   List<double> _columnWidths = _defaultColumnWidths;
 
@@ -141,10 +141,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     try {
       final preferences = await SharedPreferences.getInstance();
       final saved = preferences.getStringList('transaction-column-widths');
-      if (!mounted || saved == null || saved.length != _columnWidths.length) {
-        return;
-      }
-      final widths = saved.map(double.parse).toList();
+      // Widths saved before the account column keep its default.
+      if (!mounted || saved == null || saved.length < 9) return;
+      if (saved.length > _columnWidths.length) return;
+      final widths = [
+        ...saved.map(double.parse),
+        ..._defaultColumnWidths.skip(saved.length),
+      ];
       setState(() => _columnWidths = widths);
     } catch (_) {}
   }
@@ -167,7 +170,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final column = preferences.getInt('transaction-sort-column-3');
       final ascending = preferences.getBool('transaction-sort-ascending');
       if (!mounted || column == null || ascending == null) return;
-      if (column < 0 || column > 8) return;
+      if (column < 0 || column > _kAccountColumn) return;
       setState(() {
         _transactionSortColumn = column;
         _transactionSortAscending = ascending;
@@ -664,6 +667,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           _ => -1,
         };
         return statusRank(first.cleared).compareTo(statusRank(second.cleared));
+      case _kAccountColumn:
+        return compareText(first.account, second.account);
       default:
         return 0;
     }
@@ -3731,6 +3736,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           _columnWidths,
           hidden: _hiddenColumns,
           balance: _runningBalances != null,
+          account: _selectedAccount == null,
         ) +
         horizontalPadding * 2;
     return LayoutBuilder(
@@ -4148,6 +4154,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             repeatLabels: upcoming.labels,
             transferMerges: _transferMerges,
             hiddenColumns: hidden,
+            showAccount: true,
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
@@ -4193,6 +4200,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           revealId: _revealId,
           transferMerges: _transferMerges,
           hiddenColumns: hidden,
+          showAccount: true,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,

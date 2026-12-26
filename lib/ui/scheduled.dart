@@ -423,44 +423,46 @@ class _ScheduledEditorDialogState extends State<_ScheduledEditorDialog> {
                 onChanged: (value) => setState(() => _account = value),
               ),
               const SizedBox(height: 12),
-              RawAutocomplete<String>(
-                textEditingController: _payee,
-                focusNode: _payeeFocus,
-                optionsBuilder: (value) {
-                  final options = {...transferTargets, ...widget.payees};
-                  return matchingPayees(options, value.text);
-                },
-                onSelected: (_) => setState(() {}),
-                fieldViewBuilder:
-                    (context, controller, focusNode, onFieldSubmitted) =>
-                        TextField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Δικαιούχος',
-                          ),
-                        ),
-                optionsViewBuilder: (context, onSelected, options) => Align(
-                  alignment: Alignment.topLeft,
-                  child: Material(
-                    elevation: 4,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxHeight: 220,
-                        maxWidth: 420,
-                      ),
-                      child: ListView(
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        children: [
-                          for (final option in options)
-                            ListTile(
-                              dense: true,
-                              title: Text(option),
-                              onTap: () => onSelected(option),
+              _WithPayeeSearch(
+                builder: (search) => RawAutocomplete<String>(
+                  textEditingController: _payee,
+                  focusNode: _payeeFocus,
+                  optionsBuilder: (value) {
+                    final options = {...transferTargets, ...widget.payees};
+                    return search.options(options, value.text);
+                  },
+                  onSelected: (_) => setState(() {}),
+                  fieldViewBuilder:
+                      (context, controller, focusNode, onFieldSubmitted) =>
+                          TextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              labelText: 'Δικαιούχος',
                             ),
-                        ],
+                          ),
+                  optionsViewBuilder: (context, onSelected, options) => Align(
+                    alignment: Alignment.topLeft,
+                    child: Material(
+                      elevation: 4,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxHeight: 220,
+                          maxWidth: 420,
+                        ),
+                        child: ListView(
+                          padding: EdgeInsets.zero,
+                          shrinkWrap: true,
+                          children: [
+                            for (final option in options)
+                              ListTile(
+                                dense: true,
+                                title: Text(option),
+                                onTap: () => onSelected(option),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
