@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.2.3)
+## Current status (2026-12-26, v2.2.5)
 
 Done and in daily use on all three devices:
 
@@ -232,6 +232,15 @@ Done and in daily use on all three devices:
   the reconciliation adjustment. Import Business before the personal account
   (an entry of one may move to the other). The user keeps the files in
   `<Dropbox>\MOBILE APP\Desktop2Laptop\Τράπεζες`.
+- v2.2.5: money a person sends back is not given a shop as payee by itself.
+  The user books such a reimbursement under the shop (and so its category),
+  so that the category counts only the user's own purchases; they pick the
+  shop in the preview, which fills the category.
+  The user imported both accounts' statements (29/6 - 28/12/2026) on
+  2026-12-26: both reconciled balances equal the bank's. The personal one
+  keeps one adjustment (6/11) for a difference older than 29/6; an earlier
+  statement would explain it. Card-only imports may still bring the amount
+  authorised, so the account statement is the one to trust.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
