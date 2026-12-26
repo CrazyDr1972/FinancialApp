@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'data/account_import.dart';
 import 'data/backup.dart';
 import 'data/bank_import.dart';
 import 'data/database.dart';
@@ -75,7 +76,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.2.3';
+const appVersion = 'v2.2.4';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

@@ -2723,8 +2723,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (isVivaStatement(text)) ...parseVivaStatement(text),
     ];
     final viva = vivaLines.isNotEmpty;
+    final accountFile = !viva && isPiraeusAccountStatement(texts.first)
+        ? parsePiraeusAccountStatement(texts.first)
+        : null;
     final statement = viva
         ? const BankStatement(lines: [])
+        : accountFile != null
+        ? accountFile.statement
         : isPiraeusDebitStatement(texts.first)
         ? parsePiraeusDebitStatement(texts.first)
         : parsePiraeusCardStatement(texts.first);
@@ -2737,6 +2742,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     if (accounts.isEmpty || !mounted) return;
     final key = viva
         ? 'bank-import-account:viva'
+        : accountFile != null
+        ? 'bank-import-account:acct-${accountFile.key}'
         : 'bank-import-account:${statement.cardLast4 ?? ''}';
     final remembered = preferences.getString(key);
     String guess() {
@@ -2749,7 +2756,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         if (statement.debit) {
           if (name.contains('πειραι') &&
               !name.contains('visa') &&
-              name.contains('business') == statement.business) {
+              name.contains('business') ==
+                  (accountFile?.business ?? statement.business)) {
             return account;
           }
           continue;
@@ -2785,6 +2793,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         planner: viva
             ? (account) => planVivaImport(
                 lines: vivaLines,
+                account: account,
+                existing: _transactions,
+                aliases: aliases,
+              )
+            : accountFile != null
+            ? (account) => planAccountImport(
+                file: accountFile,
                 account: account,
                 existing: _transactions,
                 aliases: aliases,

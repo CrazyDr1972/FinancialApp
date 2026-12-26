@@ -19,6 +19,13 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   unticked (KYZ brings them). Cashback and fees: a row a month
   (`viva-cashback:`/`viva-fees:yyyyMM`) replacing hand-made ones; a hand-made
   fee lump's part for an uncovered earlier month stays as that month's row.
+- `lib/data/account_import.dart` — Piraeus bank account statements
+  (`Κινήσεις Λογαριασμών`, `Import Τράπεζας`): matches rows by amount (bank
+  dates are later than purchases; two rows can be one line), adds what is
+  missing, fixes amounts and the account of an entry, offers to delete what
+  the bank lacks (unticked), locks what it confirms and changes the period's
+  reconciliation adjustment so the balance is the bank's. Returned transfers
+  are left out. References are `acct:…`, which the card import ignores.
 - `lib/data/kyz_import.dart` — patient payments from the KYZ_Patients
   program's SQL Server database (read only): one inflow per visit, one per
   pharmacy payment date; ids from the visit's `SyncId`, so both computers

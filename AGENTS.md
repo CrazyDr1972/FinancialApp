@@ -221,9 +221,16 @@ Done and in daily use on all three devices:
   taken as euros were corrected).
 - v2.2.3: `Import Τράπεζας` also reads Piraeus' debit card export
   (`Κινήσεις Χρεωστικών Καρτών`, personal and business). Nothing is locked.
-  A purchase that looks like an entry with another amount (Wolt orders
-  entered under the shop without the fees) or like two entries is left
-  unticked with a note. The user keeps the files in
+  A purchase that looks like an entry with another amount, or like two
+  entries, is left unticked with a note. The card export shows the amount
+  authorised, not the one debited (Wolt orders come out higher): the bank
+  account's statement (`Κινήσεις Λογαριασμών`, with the running balance and
+  the same `PO` codes) has the real amounts, and the user's entries agreed
+  with it.
+- v2.2.4: `Import Τράπεζας` reads Piraeus' bank account statement too
+  (`lib/data/account_import.dart`) and corrects the differences, including
+  the reconciliation adjustment. Import Business before the personal account
+  (an entry of one may move to the other). The user keeps the files in
   `<Dropbox>\MOBILE APP\Desktop2Laptop\Τράπεζες`.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the

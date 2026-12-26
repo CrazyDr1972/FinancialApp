@@ -7,6 +7,7 @@ import '../models/money.dart';
 import '../models/split_groups.dart';
 import '../models/transaction.dart';
 import '../models/transfer_pairs.dart';
+import 'account_import.dart';
 
 /// One line of a bank statement file.
 class BankLine {
@@ -427,7 +428,11 @@ class BankImportPlan {
     this.notes = const [],
     this.settles = false,
     this.unmatched = const [],
+    this.check,
   });
+
+  /// For a bank account's statement: its differences and balance.
+  final AccountCheck? check;
 
   /// The file is the account's statement: what matches it, or is added from
   /// it, is locked (reconciled).
@@ -498,6 +503,10 @@ BankImportPlan planBankImport({
     units.putIfAbsent(unitOf(t), () => []).add(t);
   }
 
+  // The reference of the account's statement does not stand for a card line.
+  bool stampedByCard(Transaction t) =>
+      t.bankRef != null && !t.bankRef!.startsWith('acct:');
+
   // 1. Lines already imported before (same bank reference).
   final byRef = {
     for (final t in inAccount)
@@ -529,7 +538,7 @@ BankImportPlan planBankImport({
     for (final entry in units.entries) {
       final parts = entry.value;
       if (used.contains(entry.key) ||
-          parts.any((t) => t.bankRef != null) ||
+          parts.any(stampedByCard) ||
           noteOf(parts) != note ||
           gap(parts.first.date, line.date) > 20 ||
           !near(-netOf(parts), line.cents)) {
@@ -572,7 +581,7 @@ BankImportPlan planBankImport({
     var bestGap = dayTolerance + 1;
     for (final entry in units.entries) {
       final parts = entry.value;
-      if (used.contains(entry.key) || parts.any((t) => t.bankRef != null)) {
+      if (used.contains(entry.key) || parts.any(stampedByCard)) {
         continue;
       }
       // Never a different instalment.
@@ -840,7 +849,7 @@ BankImportPlan planBankImport({
     final near = [
       for (final entry in units.entries)
         if (!used.contains(entry.key) &&
-            entry.value.every((t) => t.bankRef == null) &&
+            !entry.value.any(stampedByCard) &&
             netOf(entry.value) < 0 &&
             gap(entry.value.first.date, line.transactionDate) <= 2)
           entry.value,

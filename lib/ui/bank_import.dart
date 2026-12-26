@@ -83,6 +83,12 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Lines whose later instalments are not to be made.
   final _noFollowing = <String>{};
 
+  /// Differences not to be corrected, and entries the bank does not have
+  /// that are to be deleted.
+  final _skippedFixes = <String>{};
+  final _deleted = <String>{};
+  bool _adjust = true;
+
   Set<String> _alreadyWhole() => {
     for (final item in _plan.fresh)
       if (item.fullCharge != null || item.optional) item.line.reference,
@@ -304,43 +310,129 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     );
   }
 
-  void _submit() {
+  void _submit() => Navigator.pop(context, _choice());
+
+  /// What would be imported, with the balance adjustment of an account's
+  /// statement.
+  _BankImportChoice _choice() {
     final chosen = _chosen;
     final accounts = widget.accounts.toSet();
     // Rows added from a statement are locked, like those it confirms.
     Transaction settled(Transaction t) => _plan.settles && t.account == _account
         ? t.copyWith(cleared: 'Reconciled')
         : t;
-    Navigator.pop(
-      context,
-      _BankImportChoice(
-        account: _account,
-        count: chosen.length,
-        removed: [for (final item in chosen) ...item.replaces],
-        rows: [
-          for (final row in [
-            for (final item in chosen) ...item.extra,
-            for (final item in chosen)
-              // Cashback and fees are made as they are by the planner.
-              if (item.line.isPayment ||
-                  (item.line.reference.startsWith('viva-') &&
-                      !_edited.containsKey(item.line.reference)))
-                ...item.rows
-              else
-                ...buildBankRows(
-                  line: item.line,
-                  account: _account,
-                  parts: _draftOf(item).parts,
-                  accounts: accounts,
-                  totalCents: _totalOf(item),
-                  following: _followingOf(item),
-                ),
-          ])
-            settled(row),
-        ],
-        stamped: _plan.stamped,
-        aliases: {..._plan.referencePayees, ..._chosenPayees},
-      ),
+    final check = _plan.check;
+    var removed = [for (final item in chosen) ...item.replaces];
+    var rows = [
+      for (final row in [
+        for (final item in chosen) ...item.extra,
+        for (final item in chosen)
+          // Cashback and fees are made as they are by the planner.
+          if ((item.line.isPayment && check == null) ||
+              (item.line.reference.startsWith('viva-') &&
+                  !_edited.containsKey(item.line.reference)))
+            ...item.rows
+          else
+            ...buildBankRows(
+              line: item.line,
+              account: _account,
+              parts: _draftOf(item).parts,
+              accounts: accounts,
+              totalCents: _totalOf(item),
+              following: _followingOf(item),
+            ),
+      ])
+        settled(row),
+    ];
+    var stamped = _plan.stamped;
+    if (check != null) {
+      stamped = [
+        ...stamped,
+        for (final fix in check.fixes)
+          if (!_skippedFixes.contains(fix.id)) ...fix.rows,
+      ];
+      removed = [
+        for (final entry in check.absent)
+          if (_deleted.contains(entry.id)) ...entry.rows,
+      ];
+      if (_adjust) {
+        final adjustment = check.adjust(
+          _after(rows, stamped, removed),
+          today: DateTime.now(),
+        );
+        rows = [...rows, ...adjustment.add];
+        stamped = [...stamped, ...adjustment.change];
+        removed = [...removed, ...adjustment.remove];
+      }
+    }
+    return _BankImportChoice(
+      account: _account,
+      count: chosen.length,
+      removed: removed,
+      rows: rows,
+      stamped: stamped,
+      aliases: {..._plan.referencePayees, ..._chosenPayees},
+    );
+  }
+
+  /// The register with these changes made.
+  List<Transaction> _after(
+    List<Transaction> rows,
+    List<Transaction> stamped,
+    List<Transaction> removed,
+  ) {
+    final changed = {for (final t in stamped) t.id: t};
+    final gone = {for (final t in removed) t.id};
+    return [
+      for (final t in widget.existing)
+        if (!gone.contains(t.id)) changed[t.id] ?? t,
+      ...rows,
+    ];
+  }
+
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
+  );
+
+  Widget _option(String text, bool value, ValueChanged<bool> onChanged) =>
+      CheckboxListTile(
+        dense: true,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: value,
+        onChanged: (value) => setState(() => onChanged(value!)),
+        title: Text(text),
+      );
+
+  /// The bank's balance, the app's after the import, and the adjustment.
+  Widget _balance(AccountCheck check) {
+    String money(int cents) => widget.currency.format(fromCents(cents));
+    // As it would be without touching the adjustment.
+    final adjust = _adjust;
+    _adjust = false;
+    final choice = _choice();
+    _adjust = adjust;
+    final result = check.adjust(
+      _after(choice.rows, choice.stamped, choice.removed),
+      today: DateTime.now(),
+    );
+    final difference = result.after - result.before;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Υπόλοιπο τράπεζας ${money(check.bankCents)} · app μετά την '
+          'εισαγωγή ${money(check.bankCents - difference)}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        if (difference != 0)
+          _option(
+            'Διόρθωση συμφωνίας: ${money(result.before)} → '
+            '${money(result.after)}, ώστε να συμφωνεί με την τράπεζα',
+            _adjust,
+            (value) => _adjust = value,
+          ),
+      ],
     );
   }
 
@@ -349,7 +441,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       : '${part.categoryGroup}: ${part.category}';
 
   Widget _buildLine(PlannedBankLine item) {
-    final draft = item.line.isPayment ? null : _draftOf(item);
+    final draft = item.line.isPayment && _plan.check == null
+        ? null
+        : _draftOf(item);
     String memoOf(BankPart part) =>
         bankMemo(item.line, draft!.parts, part, totalCents: _totalOf(item));
     final following = _followingOf(item);
@@ -469,6 +563,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     final fresh = _plan.fresh.toList();
     final known = _plan.known.length;
     final card = widget.statement.cardLast4;
+    final check = _plan.check;
     return AlertDialog(
       title: const Text('Εισαγωγή από τράπεζα'),
       content: SizedBox(
@@ -490,6 +585,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
                   onChanged: (value) {
                     if (value == null) return;
                     setState(() {
+                      _skippedFixes.clear();
+                      _deleted.clear();
                       _account = value;
                       _plan = _planFor(value);
                       _unchecked
@@ -541,12 +638,42 @@ class _BankImportDialogState extends State<_BankImportDialog> {
             ],
             const SizedBox(height: 8),
             Expanded(
-              child: fresh.isEmpty
+              child: check == null && fresh.isEmpty
                   ? const Center(child: Text('Δεν υπάρχει τίποτα νέο.'))
                   : ListView(
-                      children: [for (final item in fresh) _buildLine(item)],
+                      children: [
+                        if (check != null && check.fixes.isNotEmpty) ...[
+                          _heading('Διορθώσεις'),
+                          for (final fix in check.fixes)
+                            _option(
+                              fix.text,
+                              !_skippedFixes.contains(fix.id),
+                              (value) => value
+                                  ? _skippedFixes.remove(fix.id)
+                                  : _skippedFixes.add(fix.id),
+                            ),
+                        ],
+                        if (check != null && fresh.isNotEmpty)
+                          _heading('Λείπουν από το app'),
+                        for (final item in fresh) _buildLine(item),
+                        if (check != null && check.absent.isNotEmpty) ...[
+                          _heading(
+                            'Στο app αλλά όχι στην τράπεζα '
+                            '(τσεκάρετε όσες θέλετε να σβηστούν)',
+                          ),
+                          for (final entry in check.absent)
+                            _option(
+                              entry.text,
+                              _deleted.contains(entry.id),
+                              (value) => value
+                                  ? _deleted.add(entry.id)
+                                  : _deleted.remove(entry.id),
+                            ),
+                        ],
+                      ],
                     ),
             ),
+            if (check != null) ...[const SizedBox(height: 8), _balance(check)],
           ],
         ),
       ),
@@ -556,7 +683,9 @@ class _BankImportDialogState extends State<_BankImportDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _chosen.isEmpty && _plan.stamped.isEmpty ? null : _submit,
+          onPressed: check == null && _chosen.isEmpty && _plan.stamped.isEmpty
+              ? null
+              : _submit,
           child: Text('Εισαγωγή (${_chosen.length})'),
         ),
       ],
