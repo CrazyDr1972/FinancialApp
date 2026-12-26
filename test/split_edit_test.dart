@@ -184,6 +184,22 @@ void main() {
     expect(preferences.getStringList('collapsed-splits'), hasLength(1));
   });
 
+  desktopTest('all accounts have the controls of one account', (tester) async {
+    await pumpDesktop(tester, split);
+    await tester.tap(find.text('ΟΛΟΙ ΟΙ ΛΟΓΑΡΙΑΣΜΟΙ'));
+    await tester.pumpAndSettle();
+    for (final label in ['Undo', 'Redo', 'Collapse splits', 'View']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('Προσθήκη συναλλαγής'), findsNothing);
+    expect(find.text('Import Τράπεζας'), findsNothing);
+
+    await tester.tap(find.text('View'));
+    await tester.pumpAndSettle();
+    expect(find.text('Εμφάνιση στήλης Memo'), findsOneWidget);
+    expect(find.text('Εμφάνιση τρέχοντος υπολοίπου'), findsNothing);
+  });
+
   desktopTest('typing an inflow empties the outflow', (tester) async {
     await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
     await openRow(tester, 'καφές');

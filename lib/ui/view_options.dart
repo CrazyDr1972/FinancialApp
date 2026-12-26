@@ -30,6 +30,7 @@ class _ViewOptionsDialog extends StatefulWidget {
     required this.firstYear,
     required this.lastYear,
     required this.onResetColumnWidths,
+    required this.offersBalance,
   });
 
   final ViewOptions initial;
@@ -38,6 +39,9 @@ class _ViewOptionsDialog extends StatefulWidget {
   final int firstYear;
   final int lastYear;
   final VoidCallback onResetColumnWidths;
+
+  /// A running balance exists only for one account.
+  final bool offersBalance;
 
   @override
   State<_ViewOptionsDialog> createState() => _ViewOptionsDialogState();
@@ -159,11 +163,12 @@ class _ViewOptionsDialogState extends State<_ViewOptionsDialog> {
                 _view.showReconciled,
                 (value) => _set(_view.copyWith(showReconciled: value)),
               ),
-              _checkbox(
-                'Εμφάνιση τρέχοντος υπολοίπου',
-                _view.showBalance,
-                (value) => _set(_view.copyWith(showBalance: value)),
-              ),
+              if (widget.offersBalance)
+                _checkbox(
+                  'Εμφάνιση τρέχοντος υπολοίπου',
+                  _view.showBalance,
+                  (value) => _set(_view.copyWith(showBalance: value)),
+                ),
               _checkbox(
                 'Εμφάνιση σημαιών',
                 _view.showFlags,

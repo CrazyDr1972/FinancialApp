@@ -232,36 +232,6 @@ class _AccountGroupCard extends StatelessWidget {
   }
 }
 
-class _FilterDropdown extends StatelessWidget {
-  const _FilterDropdown({
-    required this.label,
-    required this.value,
-    required this.values,
-    required this.onChanged,
-  });
-  final String label;
-  final String? value;
-  final List<String> values;
-  final ValueChanged<String?> onChanged;
-  @override
-  Widget build(BuildContext context) => DropdownButton<String>(
-    hint: Text(label),
-    value: value,
-    items: values
-        .map(
-          (item) => DropdownMenuItem(
-            value: item,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 240),
-              child: Text(item, overflow: TextOverflow.ellipsis),
-            ),
-          ),
-        )
-        .toList(),
-    onChanged: onChanged,
-  );
-}
-
 class _SelectionActionBar extends StatelessWidget {
   const _SelectionActionBar({
     required this.count,

@@ -39,7 +39,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   final Map<String, (List<Object?>, Object?)> _memoCache = {};
   int _section = 0;
   String? _selectedAccount;
-  String? _selectedCategory;
   bool _loading = false;
   String? _error;
   int _reportMode = 1; // Net Worth
@@ -188,7 +187,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     } catch (_) {}
   }
 
-  Future<void> _openViewOptions(String account) async {
+  Future<void> _openViewOptions(String? account) async {
     if (_editingDraft != null) {
       // The new options could take the edited row off the screen.
       if (_isEditDirty) {
@@ -200,7 +199,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final years = [
       DateTime.now().year,
       for (final item in _transactions)
-        if (item.account == account) item.date.year,
+        if (account == null || item.account == account) item.date.year,
     ];
     final view = await showDialog<ViewOptions>(
       context: context,
@@ -209,6 +208,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         firstYear: years.reduce(math.min),
         lastYear: years.reduce(math.max),
         onResetColumnWidths: _resetColumnWidths,
+        offersBalance: account != null,
       ),
     );
     if (view == null || !mounted) return;
@@ -230,14 +230,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     await preferences.remove('transaction-column-widths');
   }
 
-  /// The grid columns the account pages leave out.
-  Set<int> get _hiddenColumns => _selectedAccount == null
-      ? const {}
-      : {
-          if (!_view.showFlags) 0,
-          if (!_view.showImages) 1,
-          if (!_view.showMemo) 5,
-        };
+  /// The grid columns the lists leave out.
+  Set<int> get _hiddenColumns => {
+    if (!_view.showFlags) 0,
+    if (!_view.showImages) 1,
+    if (!_view.showMemo) 5,
+  };
 
   /// The balance after each row of the open account, when View asks for it.
   Map<String, int>? get _runningBalances {
@@ -467,7 +465,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         ..._dataDeps,
         _searchController.text,
         _selectedAccount,
-        _selectedCategory,
         _transactionSortColumn,
         _transactionSortAscending,
       ], _computeFilteredTransactions);
@@ -594,9 +591,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               .contains(query);
       final matchesAccount =
           _selectedAccount == null || transaction.account == _selectedAccount;
-      final matchesCategory =
-          _selectedCategory == null || category == _selectedCategory;
-      return matchesSearch && matchesAccount && matchesCategory;
+      return matchesSearch && matchesAccount;
     }).toList();
     _addMissingSplitParts(filtered);
     // Rows of one date keep a fixed order (the running balance follows it).
@@ -888,13 +883,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         .toSet();
   }
 
-  /// Split keys present in the current list (filters applied).
-  Set<String> get _visibleSplitKeys => {
-    for (final transaction in _filteredTransactions) ?_splitKeyOf(transaction),
-  }..retainAll(_splitKeys);
-
-  void _toggleAllSplits([Set<String>? only]) {
-    final keys = only ?? _splitKeys;
+  void _toggleAllSplits() {
+    final keys = _splitKeys;
     if (keys.isEmpty) return;
     final collapse = keys.any((key) => !_collapsedSplits.contains(key));
     setState(() {
@@ -1670,7 +1660,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
       _section = 1;
       _selectedAccount = target.account;
-      _selectedCategory = null;
       _searchController.clear();
       if (key != null && _collapsedSplits.remove(key)) _saveCollapsedSplits();
       _selectedTransactions.clear();
@@ -1732,7 +1721,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final name = otherSide ? 'Category not needed' : item.category;
       final payee = otherSide ? 'Transfer : ${item.account}' : item.payee;
       final category = group.isEmpty ? name : '$group: $name';
-      if (_selectedCategory != null && category != _selectedCategory) continue;
       if (query.isNotEmpty &&
           !'$payee ${item.memo} $category ${otherSide ? _selectedAccount : item.account}'
               .toLowerCase()
@@ -2742,7 +2730,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         _transactions = imported;
         _loading = false;
         _selectedAccount = _firstAccount(imported);
-        _selectedCategory = null;
         _section = 1;
       });
       _scheduleSync();
@@ -3440,14 +3427,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return accounts.isEmpty ? null : accounts.first;
   }
 
-  void _clearFilters() {
-    setState(() {
-      _searchController.clear();
-      _selectedAccount = null;
-      _selectedCategory = null;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -3582,7 +3561,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     setState(() {
       _section = 1;
       _selectedAccount = null;
-      _selectedCategory = null;
       _searchController.clear();
     });
   }
@@ -3592,7 +3570,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     setState(() {
       _section = 1;
       _selectedAccount = account;
-      _selectedCategory = null;
       _searchController.clear();
     });
   }
@@ -3832,7 +3809,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 workingCents: workingCents,
                 onAccountChanged: (value) => setState(() {
                   _selectedAccount = value;
-                  _selectedCategory = null;
                 }),
               ),
               const SizedBox(height: 10),
@@ -4086,14 +4062,16 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   List<Widget> _buildTransactionSlivers() {
     if (_selectedAccount != null) return _buildAccountSlivers();
-    final transactions = _filteredTransactions;
+    final now = DateTime.now();
+    final transactions = _view.apply(_filteredTransactions, now);
     final upcoming = _upcomingScheduledRows();
     final futureTransactions = _withUpcomingRows(
       transactions
-          .where((transaction) => transaction.date.isAfter(DateTime.now()))
+          .where((transaction) => transaction.date.isAfter(now))
           .toList(),
-      upcoming.rows,
+      _view.apply(upcoming.rows, now),
     );
+    final hidden = _hiddenColumns;
     final pastTransactions = transactions
         .where((transaction) => !transaction.date.isAfter(DateTime.now()))
         .toList();
@@ -4107,64 +4085,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               subtitle: 'Αναζήτηση και έλεγχος του ιστορικού σου.',
             ),
             const SizedBox(height: 18),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                SizedBox(
-                  width: 280,
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Αναζήτηση...',
-                    ),
-                  ),
-                ),
-                _FilterDropdown(
-                  label: 'Λογαριασμός',
-                  value: _selectedAccount,
-                  values: _accounts,
-                  onChanged: (value) =>
-                      setState(() => _selectedAccount = value),
-                ),
-                _FilterDropdown(
-                  label: 'Κατηγορία',
-                  value: _selectedCategory,
-                  values: _categories,
-                  onChanged: (value) =>
-                      setState(() => _selectedCategory = value),
-                ),
-                Builder(
-                  builder: (context) {
-                    final keys = _visibleSplitKeys;
-                    final allCollapsed =
-                        keys.isNotEmpty &&
-                        keys.every(_collapsedSplits.contains);
-                    return OutlinedButton.icon(
-                      onPressed: keys.isEmpty
-                          ? null
-                          : () => _toggleAllSplits(keys),
-                      icon: Icon(
-                        allCollapsed ? Icons.unfold_more : Icons.unfold_less,
-                      ),
-                      label: Text(
-                        allCollapsed ? 'Expand splits' : 'Collapse splits',
-                      ),
-                    );
-                  },
-                ),
-                if (_searchController.text.isNotEmpty ||
-                    _selectedAccount != null ||
-                    _selectedCategory != null)
-                  OutlinedButton.icon(
-                    onPressed: _clearFilters,
-                    icon: const Icon(Icons.clear),
-                    label: const Text('Καθαρισμός'),
-                  ),
-              ],
-            ),
+            _buildListToolbar(null),
             const SizedBox(height: 14),
             if (_error != null) _ErrorBanner(message: _error!),
             const SizedBox(height: 10),
@@ -4197,6 +4118,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             revealId: _revealId,
             repeatLabels: upcoming.labels,
             transferMerges: _transferMerges,
+            hiddenColumns: hidden,
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
@@ -4241,6 +4163,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           listKey: _pastListKey,
           revealId: _revealId,
           transferMerges: _transferMerges,
+          hiddenColumns: hidden,
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,
@@ -4289,6 +4212,78 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           ),
         ),
     ];
+  }
+
+  /// The controls above the list; adding and the bank import are only for an
+  /// open account.
+  Widget _buildListToolbar(String? account) {
+    final allCollapsed =
+        _splitKeys.isNotEmpty && _splitKeys.every(_collapsedSplits.contains);
+    return Row(
+      children: [
+        // View and search stay at the right edge.
+        Expanded(
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (account != null)
+                FilledButton.icon(
+                  onPressed: _beginAddTransaction,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Προσθήκη συναλλαγής'),
+                ),
+              if (account != null &&
+                  !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.windows)
+                OutlinedButton.icon(
+                  onPressed: _importBankFile,
+                  icon: const Icon(Icons.account_balance),
+                  label: const Text('Import Τράπεζας'),
+                ),
+              TextButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.undo),
+                label: const Text('Undo'),
+              ),
+              TextButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.redo),
+                label: const Text('Redo'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
+                icon: Icon(
+                  allCollapsed ? Icons.unfold_more : Icons.unfold_less,
+                ),
+                label: Text(allCollapsed ? 'Expand splits' : 'Collapse splits'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        OutlinedButton.icon(
+          onPressed: () => _openViewOptions(account),
+          icon: const Icon(Icons.arrow_drop_down),
+          iconAlignment: IconAlignment.end,
+          label: Text(_viewButtonLabel(_view)),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 250,
+          child: TextField(
+            controller: _searchController,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Αναζήτηση',
+              isDense: true,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   List<Widget> _buildAccountSlivers() {
@@ -4407,77 +4402,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               ),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                // View and search stay at the right edge.
-                Expanded(
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _beginAddTransaction,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Προσθήκη συναλλαγής'),
-                      ),
-                      if (!kIsWeb &&
-                          defaultTargetPlatform == TargetPlatform.windows)
-                        OutlinedButton.icon(
-                          onPressed: _importBankFile,
-                          icon: const Icon(Icons.account_balance),
-                          label: const Text('Import Τράπεζας'),
-                        ),
-                      TextButton.icon(
-                        onPressed: null,
-                        icon: const Icon(Icons.undo),
-                        label: const Text('Undo'),
-                      ),
-                      TextButton.icon(
-                        onPressed: null,
-                        icon: const Icon(Icons.redo),
-                        label: const Text('Redo'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _splitKeys.isEmpty ? null : _toggleAllSplits,
-                        icon: Icon(
-                          _splitKeys.isNotEmpty &&
-                                  _splitKeys.every(_collapsedSplits.contains)
-                              ? Icons.unfold_more
-                              : Icons.unfold_less,
-                        ),
-                        label: Text(
-                          _splitKeys.isNotEmpty &&
-                                  _splitKeys.every(_collapsedSplits.contains)
-                              ? 'Expand splits'
-                              : 'Collapse splits',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: () => _openViewOptions(account),
-                  icon: const Icon(Icons.arrow_drop_down),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(_viewButtonLabel(_view)),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 250,
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Αναζήτηση',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _buildListToolbar(account),
             const SizedBox(height: 16),
             if (_error != null) _ErrorBanner(message: _error!),
           ],

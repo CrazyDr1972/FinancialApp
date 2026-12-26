@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.0)
+## Current status (2026-12-26, v2.1.1)
 
 Done and in daily use on all three devices:
 
@@ -179,6 +179,9 @@ Done and in daily use on all three devices:
   contain what is typed, ignoring case and accents (also when editing an
   existing row or a split); collapsed splits are remembered after closing.
 - v2.1.0: editing a collapsed split opens it until Save or Cancel.
+- v2.1.1: the all-accounts list has the toolbar of an account page (without
+  adding and bank import); View applies to it too, and the account and
+  category dropdowns are gone (the search covers both).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

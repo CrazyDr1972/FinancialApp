@@ -37,7 +37,7 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   syncing; "Έξοδος" in the sidebar ends it. `windows/runner/single_instance.cpp`
   makes a second start show the running window (debug builds are kept apart).
 - `lib/ui/view_options.dart` + `lib/models/view_options.dart` — the View
-  button of the account pages (period, reconciled, running balance, flags,
+  button of the transaction lists (period, reconciled, running balance, flags,
   images, memo; stored per computer as `account-view-options`). It filters
   only what the list shows: balances always count the whole account.
 - Budgeting (roadmap 4): `lib/models/budget.dart` computes YNAB's envelopes
