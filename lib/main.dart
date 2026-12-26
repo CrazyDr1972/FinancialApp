@@ -32,6 +32,7 @@ import 'data/viva_import.dart';
 import 'data/ynab_import.dart';
 import 'models/column_fit.dart';
 import 'models/account_type.dart';
+import 'models/bank_freshness.dart';
 import 'models/allocation.dart';
 import 'models/budget.dart';
 import 'models/comparison.dart';
@@ -76,7 +77,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.2.6';
+const appVersion = 'v2.2.7';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

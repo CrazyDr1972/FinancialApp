@@ -683,9 +683,8 @@ class _BankImportDialogState extends State<_BankImportDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: check == null && _chosen.isEmpty && _plan.stamped.isEmpty
-              ? null
-              : _submit,
+          // With nothing new too: it records how far the file goes.
+          onPressed: _submit,
           child: Text('Εισαγωγή (${_chosen.length})'),
         ),
       ],

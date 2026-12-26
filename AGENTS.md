@@ -244,6 +244,8 @@ Done and in daily use on all three devices:
   keeps one adjustment (6/11) for a difference older than 29/6; an earlier
   statement would explain it. Card-only imports may still bring the amount
   authorised, so the account statement is the one to trust.
+- v2.2.7: an account with no bank data for more than 40 days is marked (the
+  user's request).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -2703,6 +2703,26 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return points;
   }
 
+  /// The synced settings; here for the date of each account's bank data.
+  Map<String, String> _sharedSettings = const {};
+
+  /// Accounts with no bank data for long, with the date of the last.
+  Map<String, DateTime> get _staleBankAccounts =>
+      staleBankAccounts(_transactions, _sharedSettings, DateTime.now());
+
+  /// Remembers that [account] has bank data up to [date].
+  void _saveBankDate(String account, DateTime date) {
+    final key = '$bankDateKeyPrefix$account';
+    final value = bankDateText(date);
+    final known = _sharedSettings[key];
+    final repository = _repository;
+    if (repository == null || (known != null && known.compareTo(value) >= 0)) {
+      return;
+    }
+    setState(() => _sharedSettings = {..._sharedSettings, key: value});
+    _enqueueWrite(() => repository.saveInvestmentSetting(key, value));
+  }
+
   /// Imports a bank statement file into an account (Windows): shows what is
   /// new, then adds those lines (see `planBankImport`).
   Future<void> _importBankFile() async {
@@ -2812,6 +2832,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     await preferences.setString(
       aliasKey,
       jsonEncode({...aliases, ...choice.aliases}),
+    );
+    final dates = viva
+        ? [for (final line in vivaLines) line.date]
+        : [for (final line in statement.lines) line.date];
+    _saveBankDate(
+      choice.account,
+      bankFileDate(
+        viva ? '' : texts.first,
+        dates.reduce((a, b) => a.isAfter(b) ? a : b),
+        DateTime.now(),
+      ),
     );
     final stamped = {for (final t in choice.stamped) t.id: t};
     final removed = {for (final t in choice.removed) t.id};
@@ -2992,9 +3023,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         final categories = await repository.loadCategories();
         final assigned = await repository.loadBudget();
         final targets = await repository.loadTargets();
+        final settings = await repository.loadInvestmentSettings();
         if (!mounted) return;
         _repository = repository;
         setState(() {
+          _sharedSettings = settings;
           _assigned = assigned;
           _targets = targets;
           _budgetRevision++;
@@ -3487,7 +3520,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       final categories = await repository.loadCategories();
       final assigned = await repository.loadBudget();
       final targets = await repository.loadTargets();
+      final settings = await repository.loadInvestmentSettings();
       if (!mounted) return;
+      _sharedSettings = settings;
       // A local change made meanwhile may be missing from what was read.
       if (revision != _dataRevision || budgetRevision != _budgetRevision) {
         continue;
@@ -3627,6 +3662,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 selected: _section,
                 selectedAccount: _selectedAccount,
                 balances: _groupedBalances,
+                staleAccounts: _staleBankAccounts,
                 collapsedGroups: _collapsedGroups,
                 sidebarWidth: _sidebarWidth,
                 onSelect: _selectSection,
@@ -3651,6 +3687,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               selected: _section,
               selectedAccount: _selectedAccount,
               balances: _groupedBalances,
+              staleAccounts: _staleBankAccounts,
               collapsedGroups: _collapsedGroups,
               sidebarWidth: _sidebarWidth,
               onSelect: _selectSection,
@@ -4587,6 +4624,25 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                         accountTypeLabel(classifyAccount(account)),
                         style: TextStyle(color: Colors.blueGrey.shade600),
                       ),
+                      if (_staleBankAccounts[account] case final date?) ...[
+                        const SizedBox(height: 6),
+                        Chip(
+                          avatar: const Icon(
+                            Icons.update,
+                            size: 18,
+                            color: _kPendingColor,
+                          ),
+                          backgroundColor: const Color(0xFFFFF1E0),
+                          label: Text(
+                            'Χωρίς ενημέρωση από την τράπεζα από '
+                            '${_dateFormat.format(date)}',
+                            style: const TextStyle(
+                              color: _kPendingColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

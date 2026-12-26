@@ -28,6 +28,11 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   are left out. References are `acct:…`, which the card import ignores.
   An entry from the debit card's file (the authorised amount) takes the
   debited one and keeps its reference.
+- `lib/models/bank_freshness.dart` — accounts that had a bank file and have
+  no bank data for over 40 days are marked (sidebar icon, label on the
+  account page). The date each file goes up to is the synced setting
+  `bank-update:<account>` (table `investment_settings`), else the latest row
+  with a bank reference.
 - `lib/data/kyz_import.dart` — patient payments from the KYZ_Patients
   program's SQL Server database (read only): one inflow per visit, one per
   pharmacy payment date; ids from the visit's `SyncId`, so both computers
