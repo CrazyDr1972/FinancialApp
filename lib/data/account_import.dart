@@ -496,13 +496,22 @@ BankImportPlan planAccountImport({
     }
   }
 
+  // Someone paid back for a purchase was entered under the shop: money that
+  // comes in is not from a payee the user mostly pays.
+  final spending = <String, int>{};
+  for (final t in existing) {
+    if (transferTargetOf(t.payee) != null || t.netCents == 0) continue;
+    spending[t.payee] = (spending[t.payee] ?? 0) - t.netCents.sign;
+  }
+  bool isShop(String payee) => (spending[payee] ?? 0) > 0;
+
   // Payees: what the matched lines were entered as.
   final learned = <String, String>{};
   for (final line in lines) {
     final found = matches[line.reference];
     if (found == null || found.length != 1) continue;
     final payee = found.single.first.payee;
-    if (payee.isNotEmpty) {
+    if (payee.isNotEmpty && !(line.cents < 0 && isShop(payee))) {
       learned.putIfAbsent(bankMerchantKey(line.description), () => payee);
     }
   }
@@ -517,9 +526,24 @@ BankImportPlan planAccountImport({
 
   String payeeFor(BankLine line) {
     final key = bankMerchantKey(line.description);
-    final known = aliases[key] ?? learned[key];
-    if (known != null) return known;
     final type = file.types[line.reference]!;
+    final transfer = type.startsWith('ΕΙΣΕΡΧΟΜΕΝΟ') || type.contains('ΤΡΙΤΟΥ');
+    final known = aliases[key] ?? learned[key];
+    if (known != null && !(line.cents < 0 && transfer && isShop(known))) {
+      return known;
+    }
+    // Who it was, for the user to choose: a shop's refund to this name is
+    // not the rule.
+    if (line.cents < 0 &&
+        transfer &&
+        lines.any(
+          (l) =>
+              bankMerchantKey(l.description) == key &&
+              (matches[l.reference]?.any((p) => isShop(p.first.payee)) ??
+                  false),
+        )) {
+      return line.description;
+    }
     if (type.startsWith('ΠΛΗΡΩΜΗ ΠΙΣΤΩΤΙΚΗΣ')) {
       final card = otherAccount(
         (name) => name.contains('visa') && name.contains('πειραι'),

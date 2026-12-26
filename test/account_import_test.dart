@@ -186,6 +186,35 @@ void main() {
     expect(lines.map((l) => l.reference).toSet(), hasLength(2));
   });
 
+  test('money sent back is not from the shop it was spent at', () {
+    final text = [
+      line(
+        'ΕΙΣΕΡΧΟΜΕΝΟ ΕΜΒΑΣΜΑ',
+        '20/12/2026',
+        'B/O PERSON TWO',
+        '60,00',
+        '1.144,00',
+      ),
+      line(
+        'ΕΙΣΕΡΧΟΜΕΝΟ ΕΜΒΑΣΜΑ',
+        '04/12/2026',
+        'B/O PERSON TWO',
+        '84,00',
+        '1.084,00',
+      ),
+    ].join('\n');
+    final result = planAccountImport(
+      file: parsePiraeusAccountStatement(text),
+      account: bank,
+      existing: [
+        tx('Shop', DateTime(2026, 11, 1), -3000),
+        tx('Shop', DateTime(2026, 11, 2), -2000),
+        tx('Shop', DateTime(2026, 12, 4), 8400),
+      ],
+    );
+    expect(result.fresh.single.parts.single.payee, 'PERSON TWO');
+  });
+
   test('the adjustment makes the balance the bank’s, once', () {
     List<Transaction> apply(List<Transaction> rows) {
       final result = plan(rows);
