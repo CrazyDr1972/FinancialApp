@@ -2725,6 +2725,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final viva = vivaLines.isNotEmpty;
     final statement = viva
         ? const BankStatement(lines: [])
+        : isPiraeusDebitStatement(texts.first)
+        ? parsePiraeusDebitStatement(texts.first)
         : parsePiraeusCardStatement(texts.first);
     if (statement.lines.isEmpty && !viva) {
       _showMessage('Δεν βρέθηκαν συναλλαγές στο αρχείο.');
@@ -2744,6 +2746,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       for (final account in accounts) {
         final name = account.toLowerCase();
         if (viva && name.contains('viva')) return account;
+        if (statement.debit) {
+          if (name.contains('πειραι') &&
+              !name.contains('visa') &&
+              name.contains('business') == statement.business) {
+            return account;
+          }
+          continue;
+        }
         if (name.contains('visa') && name.contains('πειραι')) return account;
       }
       return accounts.firstWhere(

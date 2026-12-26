@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.2.2)
+## Current status (2026-12-26, v2.2.3)
 
 Done and in daily use on all three devices:
 
@@ -215,6 +215,16 @@ Done and in daily use on all three devices:
   The user keeps the files in `<Dropbox>\MOBILE APP\Desktop2Laptop\VivaWallet`.
 - v2.2.2: a Viva import locks (reconciles) what matches the statement and
   what it adds, and lists the period's rows the files do not have.
+  The user ran it for all of 2026 (2026-12-26): the account agrees with Viva.
+  A later December export updates that month's two rows and locks the rest.
+  Viva's amounts are the truth for card purchases (entries made in dollars
+  taken as euros were corrected).
+- v2.2.3: `Import Τράπεζας` also reads Piraeus' debit card export
+  (`Κινήσεις Χρεωστικών Καρτών`, personal and business). Nothing is locked.
+  A purchase that looks like an entry with another amount (Wolt orders
+  entered under the shop without the fees) or like two entries is left
+  unticked with a note. The user keeps the files in
+  `<Dropbox>\MOBILE APP\Desktop2Laptop\Τράπεζες`.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
@@ -228,9 +238,12 @@ Done and in daily use on all three devices:
 
 ## Next steps (ask the user which to start; do not start without confirmation)
 
+The app has replaced YNAB (no parallel run or cutover is left to do).
+
 1. Receipt photo from the phone camera (attach an image to a transaction).
-2. Budgeting (roadmap step 4): monthly assignments, Ready to Assign,
-   rollover, targets, plus management of accounts, categories and payees.
+2. Budgeting: category management (rename, hide, order), budgeting on the
+   phone, management of accounts and payees. The user is setting up January
+   2027, the first budgeted month.
 3. Split editing on the phone.
-4. Bank CSV import, more reports, Undo/Redo.
-5. Parallel run with YNAB, then cutover (until then YNAB stays master).
+4. More reports, Undo/Redo (the buttons are there, disabled).
+5. Investments: a price check against wrong quotes, dividends, phone view.

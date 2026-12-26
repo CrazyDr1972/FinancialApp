@@ -56,8 +56,20 @@ class BankLine {
 }
 
 class BankStatement {
-  const BankStatement({required this.lines, this.cardLast4});
+  const BankStatement({
+    required this.lines,
+    this.cardLast4,
+    this.debit = false,
+    this.business = false,
+  });
   final List<BankLine> lines;
+
+  /// A debit card's movements: the account is a bank account, so money in is
+  /// a refund, not the payment of a card.
+  final bool debit;
+
+  /// The card of the business account.
+  final bool business;
 
   /// The last four digits of the card, when the file names it.
   final String? cardLast4;
@@ -128,6 +140,53 @@ BankStatement parsePiraeusCardStatement(String text) {
     );
   }
   return BankStatement(lines: lines, cardLast4: last4);
+}
+
+/// Whether [text] is Piraeus Bank's export of a debit card.
+bool isPiraeusDebitStatement(String text) =>
+    text.contains('Κινήσεις Χρεωστικών Καρτών');
+
+/// Reads the "Κινήσεις Χρεωστικών Καρτών" export (tab separated: category,
+/// description, transaction date, value date, account, reference, amount).
+BankStatement parsePiraeusDebitStatement(String text) {
+  final lines = <BankLine>[];
+  String? last4;
+  for (final raw in text.split(RegExp(r'\r?\n'))) {
+    final cells = raw.split('\t');
+    last4 ??= RegExp(r'\*+(\d{4})\b').firstMatch(raw)?.group(1);
+    if (cells.length < 7) continue;
+    final transactionDate = _parseDate(cells[2]);
+    final valueDate = _parseDate(cells[3]);
+    final reference = cells[5].trim();
+    final amount = _parseAmount(cells[6]);
+    if (transactionDate == null ||
+        valueDate == null ||
+        amount == null ||
+        reference.isEmpty) {
+      continue;
+    }
+    lines.add(
+      BankLine(
+        transactionDate: transactionDate,
+        valueDate: valueDate,
+        // Without "Αγορά -", the order's number and phone numbers.
+        description: cells[1]
+            .replaceFirst(RegExp(r'^\s*Αγορά\s*-\s*'), '')
+            .replaceAll(RegExp(r'\bPO\d{8,}|\+?\d{8,}'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim(),
+        reference: reference,
+        // Written from the account's side: a purchase is negative.
+        cents: -amount,
+      ),
+    );
+  }
+  return BankStatement(
+    lines: lines,
+    cardLast4: last4,
+    debit: true,
+    business: text.contains('Business Debit'),
+  );
 }
 
 /// The merchant of a bank description: without the `ΑΓΟΡΑ -` prefix, the
@@ -775,6 +834,48 @@ BankImportPlan planBankImport({
     return null;
   }
 
+  // What an unmatched debit purchase may already be: an entry of about the
+  // same amount and day, or two that add up to it. The user decides.
+  String? similar(BankLine line) {
+    final near = [
+      for (final entry in units.entries)
+        if (!used.contains(entry.key) &&
+            entry.value.every((t) => t.bankRef == null) &&
+            netOf(entry.value) < 0 &&
+            gap(entry.value.first.date, line.transactionDate) <= 2)
+          entry.value,
+    ];
+    String entry(List<Transaction> parts) {
+      final date = parts.first.date;
+      final cents = -netOf(parts);
+      return '«${parts.first.payee}» '
+          '${(cents / 100).toStringAsFixed(2).replaceAll('.', ',')} € '
+          '${date.day}/${date.month}';
+    }
+
+    for (var i = 0; i < near.length; i++) {
+      for (var j = i + 1; j < near.length; j++) {
+        if (netOf(near[i]) + netOf(near[j]) == -line.cents) {
+          return 'Ίσως υπάρχει ήδη σε δύο εγγραφές: ${entry(near[i])} και '
+              '${entry(near[j])}. Επιλέξτε τη μόνο αν λείπει.';
+        }
+      }
+    }
+    final limit = math.max(500, line.cents ~/ 5);
+    List<Transaction>? best;
+    for (final parts in near) {
+      final off = (netOf(parts) + line.cents).abs();
+      if (off <= limit &&
+          (best == null || off < (netOf(best) + line.cents).abs())) {
+        best = parts;
+      }
+    }
+    return best == null
+        ? null
+        : 'Ίσως υπάρχει ήδη με άλλο ποσό: ${entry(best)}. Επιλέξτε τη μόνο '
+              'αν είναι άλλη αγορά.';
+  }
+
   final planned = <PlannedBankLine>[];
   final usedOther = <String>{};
   for (final line in statement.lines) {
@@ -793,7 +894,7 @@ BankImportPlan planBankImport({
     final rows = <Transaction>[];
     if (line.isPayment) {
       final amount = -line.cents;
-      final source = paymentSource;
+      final source = statement.debit ? null : paymentSource;
       String? link;
       var otherExists = false;
       if (source != null) {
@@ -816,7 +917,11 @@ BankImportPlan planBankImport({
           account: account,
           flag: 'Red',
           date: line.date,
-          payee: source == null ? 'Πληρωμή κάρτας' : 'Transfer: $source',
+          payee: source != null
+              ? 'Transfer: $source'
+              : statement.debit
+              ? resolvePayee(bankPayeeName(line.description))
+              : 'Πληρωμή κάρτας',
           category: source == null ? '' : 'Category not needed',
           categoryGroup: '',
           memo: '',
@@ -849,9 +954,12 @@ BankImportPlan planBankImport({
         line,
         resolvePayee(bankPayeeName(line.description)),
       );
+      final hint = statement.debit ? similar(line) : null;
       planned.add(
         PlannedBankLine(
           line: line,
+          optional: hint != null,
+          note: hint,
           parts: parts,
           following: followingOf(line),
           fullCharge: fullChargeOf(line),
