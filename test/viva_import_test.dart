@@ -87,7 +87,11 @@ void main() {
     // The dollar amount takes the bank's; KYZ's row is left alone.
     final changed = {for (final t in plan.stamped) t.id: t};
     expect(changed[dollars.id]!.outflowCents, 1829);
-    expect(changed.containsKey(kyz.id), isFalse);
+    // KYZ's row keeps its reference; what the statement confirms is locked.
+    expect(changed[kyz.id]!.bankRef, kyz.bankRef);
+    expect(changed.values.map((t) => t.cleared).toSet(), {'Reconciled'});
+    expect(changed.keys, containsAll([first.id, second.id]));
+    expect(plan.unmatched, isEmpty);
     expect(plan.notes.single, contains('20,00 € → 18,29 €'));
   });
 

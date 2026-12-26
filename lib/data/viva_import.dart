@@ -511,18 +511,49 @@ BankImportPlan planVivaImport({
   );
 
   planned.sort((a, b) => a.line.date.compareTo(b.line.date));
+
+  // What the statement confirms is locked.
+  final confirmed = {
+    ...used,
+    for (final line in planned)
+      if (line.matched != null) line.matched!.id,
+  };
+  final replacedIds = {
+    for (final line in planned)
+      for (final t in line.replaces) t.id,
+  };
+  Transaction locked(Transaction t) => t.copyWith(cleared: 'Reconciled');
+  final changed = [for (final t in updates) locked(t)];
   final updated = {for (final t in updates) t.id};
+  final marked = [
+    for (final t in inAccount)
+      if (confirmed.contains(t.id) &&
+          !updated.contains(t.id) &&
+          !replacedIds.contains(t.id) &&
+          (stamp.containsKey(t.id) || t.cleared.toLowerCase() != 'reconciled'))
+        locked(t.copyWith(bankRef: stamp[t.id])),
+  ];
+  final first = all.isEmpty ? null : all.first.date;
+  final unmatched = [
+    for (final t in inAccount)
+      if (first != null &&
+          !confirmed.contains(t.id) &&
+          !replacedIds.contains(t.id) &&
+          t.netCents != 0 &&
+          !t.date.isBefore(first) &&
+          !t.date.isAfter(statementEnd!))
+        '${_date(t.date)} ${t.payee} ${t.netCents < 0 ? '-' : ''}'
+            '${_euros(t.netCents.abs())}',
+  ];
   return BankImportPlan(
     planned,
     base.suggest,
     base.referencePayees,
-    installmentUpdates: updates,
-    references: [
-      for (final t in inAccount)
-        if (stamp.containsKey(t.id) && !updated.contains(t.id))
-          t.copyWith(bankRef: stamp[t.id]),
-    ],
+    installmentUpdates: changed,
+    references: marked,
     notes: notes,
+    settles: true,
+    unmatched: unmatched,
   );
 }
 

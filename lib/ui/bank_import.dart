@@ -307,6 +307,10 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   void _submit() {
     final chosen = _chosen;
     final accounts = widget.accounts.toSet();
+    // Rows added from a statement are locked, like those it confirms.
+    Transaction settled(Transaction t) => _plan.settles && t.account == _account
+        ? t.copyWith(cleared: 'Reconciled')
+        : t;
     Navigator.pop(
       context,
       _BankImportChoice(
@@ -314,22 +318,25 @@ class _BankImportDialogState extends State<_BankImportDialog> {
         count: chosen.length,
         removed: [for (final item in chosen) ...item.replaces],
         rows: [
-          for (final item in chosen) ...item.extra,
-          for (final item in chosen)
-            // Cashback and fees are made as they are by the planner.
-            if (item.line.isPayment ||
-                (item.line.reference.startsWith('viva-') &&
-                    !_edited.containsKey(item.line.reference)))
-              ...item.rows
-            else
-              ...buildBankRows(
-                line: item.line,
-                account: _account,
-                parts: _draftOf(item).parts,
-                accounts: accounts,
-                totalCents: _totalOf(item),
-                following: _followingOf(item),
-              ),
+          for (final row in [
+            for (final item in chosen) ...item.extra,
+            for (final item in chosen)
+              // Cashback and fees are made as they are by the planner.
+              if (item.line.isPayment ||
+                  (item.line.reference.startsWith('viva-') &&
+                      !_edited.containsKey(item.line.reference)))
+                ...item.rows
+              else
+                ...buildBankRows(
+                  line: item.line,
+                  account: _account,
+                  parts: _draftOf(item).parts,
+                  accounts: accounts,
+                  totalCents: _totalOf(item),
+                  following: _followingOf(item),
+                ),
+          ])
+            settled(row),
         ],
         stamped: _plan.stamped,
         aliases: {..._plan.referencePayees, ..._chosenPayees},
@@ -512,6 +519,24 @@ class _BankImportDialogState extends State<_BankImportDialog> {
               Text(
                 'Θα διορθωθούν: ${_plan.notes.join(' · ')}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+            if (_plan.settles) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Όσες συμφωνούν με το αρχείο, και όσες προστεθούν, '
+                'κλειδώνονται (reconciled).',
+              ),
+            ],
+            if (_plan.unmatched.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Στο app αλλά όχι στο αρχείο (μένουν όπως είναι): '
+                '${_plan.unmatched.join(' · ')}',
+                style: const TextStyle(
+                  color: _kPendingColor,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
             const SizedBox(height: 8),

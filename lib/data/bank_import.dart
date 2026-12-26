@@ -366,7 +366,16 @@ class BankImportPlan {
     this.installmentUpdates = const [],
     this.references,
     this.notes = const [],
+    this.settles = false,
+    this.unmatched = const [],
   });
+
+  /// The file is the account's statement: what matches it, or is added from
+  /// it, is locked (reconciled).
+  final bool settles;
+
+  /// Rows of the file's period that the file does not have.
+  final List<String> unmatched;
 
   /// The matched rows to mark with the bank's reference, when the planner
   /// chose them itself (else those matched by amount).
