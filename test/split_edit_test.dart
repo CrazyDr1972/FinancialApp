@@ -191,13 +191,41 @@ void main() {
     for (final label in ['Undo', 'Redo', 'Collapse splits', 'View']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Προσθήκη συναλλαγής'), findsNothing);
-    expect(find.text('Import Τράπεζας'), findsNothing);
+    expect(find.text('Όλοι οι λογαριασμοί'), findsOneWidget);
+    expect(find.text('Working Balance'), findsOneWidget);
+
+    // A new row asks for its account first.
+    await tester.tap(find.text('Προσθήκη συναλλαγής'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Πορτοφόλι').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsNothing);
 
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();
     expect(find.text('Εμφάνιση στήλης Memo'), findsOneWidget);
     expect(find.text('Εμφάνιση τρέχοντος υπολοίπου'), findsNothing);
+  });
+
+  desktopTest('the future rows stay closed or open as left', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'future-transactions-collapsed': true,
+    });
+    final future = tx(
+      'αύριο',
+      outflowCents: 100,
+    ).copyWith(date: DateTime.now().add(const Duration(days: 30)));
+    await pumpDesktop(tester, [future, tx('καφές', outflowCents: 240)]);
+    expect(find.text('αύριο'), findsNothing);
+
+    await tester.tap(find.text('Μελλοντικές συναλλαγές'));
+    await tester.pumpAndSettle();
+    expect(find.text('αύριο'), findsOneWidget);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getBool('future-transactions-collapsed'), isFalse);
   });
 
   desktopTest('typing an inflow empties the outflow', (tester) async {

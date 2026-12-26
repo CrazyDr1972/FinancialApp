@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.1)
+## Current status (2026-12-26, v2.1.2)
 
 Done and in daily use on all three devices:
 
@@ -182,6 +182,10 @@ Done and in daily use on all three devices:
 - v2.1.1: the all-accounts list has the toolbar of an account page (without
   adding and bank import); View applies to it too, and the account and
   category dropdowns are gone (the search covers both).
+- v2.1.2: that page is titled "Όλοι οι λογαριασμοί", with the balance card,
+  "Προσθήκη συναλλαγής" (asks for the account) and "Import Τράπεζας". The
+  list has no account column. The phone remembers its future rows too
+  (the desktop already did).
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

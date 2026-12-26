@@ -356,6 +356,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         }
         _futureTransactionsCollapsed =
             preferences.getBool('future-transactions-collapsed') ?? false;
+        _futureExpanded =
+            preferences.getBool('mobile-future-expanded') ?? false;
       });
     } catch (_) {
       // Persistence is optional in test runners without native plugins.
@@ -404,6 +406,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     setState(() => _futureTransactionsCollapsed = collapsed);
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool('future-transactions-collapsed', collapsed);
+  }
+
+  /// The phone's future rows, which start closed.
+  Future<void> _toggleMobileFuture() async {
+    setState(() => _futureExpanded = !_futureExpanded);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('mobile-future-expanded', _futureExpanded);
+    } catch (_) {}
   }
 
   @override
@@ -682,9 +693,25 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   void _clearSelection() => setState(_selectedTransactions.clear);
 
-  void _beginAddTransaction() {
-    final account = _selectedAccount;
-    if (account == null || _editingDraft != null) return;
+  Future<void> _beginAddTransaction() async {
+    if (_editingDraft != null) return;
+    // With all the accounts open, the new row's account is asked for.
+    final account =
+        _selectedAccount ??
+        await showDialog<String>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Σε ποιον λογαριασμό;'),
+            children: [
+              for (final name in _activeAccounts())
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, name),
+                  child: Text(name),
+                ),
+            ],
+          ),
+        );
+    if (account == null || !mounted || _editingDraft != null) return;
     final draft = Transaction(
       account: account,
       flag: '',
@@ -3849,7 +3876,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           final _MobileFutureHeader header => _MobileFutureHeaderRow(
             header: header,
             currency: _currency,
-            onTap: () => setState(() => _futureExpanded = !_futureExpanded),
+            onTap: _toggleMobileFuture,
           ),
           final _MobileDayHeader header => _MobileDayHeaderRow(
             header: header,
@@ -4081,10 +4108,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const _PageTitle(
-              title: 'Συναλλαγές',
+              title: 'Όλοι οι λογαριασμοί',
               subtitle: 'Αναζήτηση και έλεγχος του ιστορικού σου.',
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
+            _buildBalanceCard(_transactions),
+            const SizedBox(height: 14),
             _buildListToolbar(null),
             const SizedBox(height: 14),
             if (_error != null) _ErrorBanner(message: _error!),
@@ -4157,7 +4186,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
-      if (pastTransactions.isNotEmpty)
+      if (pastTransactions.isNotEmpty || _isCreatingTransaction)
         _TransactionTable(
           transactions: pastTransactions,
           listKey: _pastListKey,
@@ -4199,6 +4228,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           onNewDatePressed: _pickNewDate,
           editVersion: _editVersion,
           editingDirty: _isEditDirty,
+          showNewTransaction: true,
+          onNewCategoryPressed: _chooseNewCategory,
         ),
       if (transactions.isNotEmpty)
         SliverToBoxAdapter(
@@ -4214,8 +4245,50 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     ];
   }
 
-  /// The controls above the list; adding and the bank import are only for an
-  /// open account.
+  /// Cleared, uncleared and working balance of [transactions] up to today.
+  Widget _buildBalanceCard(Iterable<Transaction> transactions) {
+    final now = DateTime.now();
+    var clearedCents = 0;
+    var workingCents = 0;
+    for (final item in transactions) {
+      if (item.date.isAfter(now)) continue;
+      workingCents += item.netCents;
+      final status = item.cleared.toLowerCase();
+      if (status == 'cleared' || status == 'reconciled') {
+        clearedCents += item.netCents;
+      }
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _AccountBalanceMetric(
+                label: 'Cleared Balance',
+                value: _currency.format(fromCents(clearedCents)),
+              ),
+              const _BalanceOperator(operator: '+'),
+              _AccountBalanceMetric(
+                label: 'Uncleared Balance',
+                value: _currency.format(fromCents(workingCents - clearedCents)),
+              ),
+              const _BalanceOperator(operator: '='),
+              _AccountBalanceMetric(
+                label: 'Working Balance',
+                value: _currency.format(fromCents(workingCents)),
+                emphasized: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The controls above the list, of one account or (null) of all of them.
   Widget _buildListToolbar(String? account) {
     final allCollapsed =
         _splitKeys.isNotEmpty && _splitKeys.every(_collapsedSplits.contains);
@@ -4228,15 +4301,12 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (account != null)
-                FilledButton.icon(
-                  onPressed: _beginAddTransaction,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Προσθήκη συναλλαγής'),
-                ),
-              if (account != null &&
-                  !kIsWeb &&
-                  defaultTargetPlatform == TargetPlatform.windows)
+              FilledButton.icon(
+                onPressed: _beginAddTransaction,
+                icon: const Icon(Icons.add),
+                label: const Text('Προσθήκη συναλλαγής'),
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
                 OutlinedButton.icon(
                   onPressed: _importBankFile,
                   icon: const Icon(Icons.account_balance),
@@ -4300,26 +4370,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           .toList(),
       _view.apply(upcoming.rows, now),
     );
-    // The balances are the account's, whatever the list shows.
-    final posted = _transactions.where(
-      (item) => item.account == account && !item.date.isAfter(now),
-    );
-    final clearedCents = posted
-        .where(
-          (transaction) =>
-              transaction.cleared.toLowerCase() == 'cleared' ||
-              transaction.cleared.toLowerCase() == 'reconciled',
-        )
-        .fold<int>(0, (sum, transaction) => sum + transaction.netCents);
-    final workingCents = posted.fold<int>(
-      0,
-      (sum, transaction) => sum + transaction.netCents,
-    );
     final hidden = _hiddenColumns;
     final balances = _runningBalances;
-    final uncleared = fromCents(workingCents - clearedCents);
-    final cleared = fromCents(clearedCents);
-    final working = fromCents(workingCents);
     return [
       SliverToBoxAdapter(
         child: Column(
@@ -4370,36 +4422,9 @@ class _FinanceHomePageState extends State<FinanceHomePage>
               ],
             ),
             const SizedBox(height: 20),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 14,
-                ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _AccountBalanceMetric(
-                        label: 'Cleared Balance',
-                        value: _currency.format(cleared),
-                      ),
-                      const _BalanceOperator(operator: '+'),
-                      _AccountBalanceMetric(
-                        label: 'Uncleared Balance',
-                        value: _currency.format(uncleared),
-                      ),
-                      const _BalanceOperator(operator: '='),
-                      _AccountBalanceMetric(
-                        label: 'Working Balance',
-                        value: _currency.format(working),
-                        emphasized: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            // The balances are the account's, whatever the list shows.
+            _buildBalanceCard(
+              _transactions.where((item) => item.account == account),
             ),
             const SizedBox(height: 14),
             _buildListToolbar(account),
