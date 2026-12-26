@@ -506,7 +506,6 @@ enum _MobileRowAction { enterNow, duplicate, makeRepeating, delete }
 Future<_MobileRowAction?> _showMobileRowMenu(
   BuildContext context, {
   required bool canEnterNow,
-  required bool canRepeat,
 }) => showModalBottomSheet<_MobileRowAction>(
   context: context,
   builder: (sheetContext) => SafeArea(
@@ -524,13 +523,12 @@ Future<_MobileRowAction?> _showMobileRowMenu(
           title: const Text('Αντιγραφή'),
           onTap: () => Navigator.pop(sheetContext, _MobileRowAction.duplicate),
         ),
-        if (canRepeat)
-          ListTile(
-            leading: const Icon(Icons.repeat),
-            title: const Text('Make Repeating…'),
-            onTap: () =>
-                Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
-          ),
+        ListTile(
+          leading: const Icon(Icons.repeat),
+          title: const Text('Make Repeating…'),
+          onTap: () =>
+              Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
+        ),
         ListTile(
           leading: const Icon(Icons.delete_outline),
           title: const Text('Διαγραφή'),

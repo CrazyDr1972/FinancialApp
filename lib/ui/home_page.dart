@@ -1252,7 +1252,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       _MenuEntry(
         label: 'Make Repeating…',
         icon: Icons.repeat,
-        enabled: !multi && !reconciled,
+        // A reconciled one too: it only adds a schedule.
+        enabled: !multi,
         onSelect: () => _makeRepeating(transaction),
       ),
       const _MenuEntry.divider(),
@@ -4040,9 +4041,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             : null,
         onDuplicate: () =>
             Navigator.pop(sheetContext, _MobileRowAction.duplicate),
-        onMakeRepeating: _anyReconciled(parts)
-            ? null
-            : () => Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
+        onMakeRepeating: () =>
+            Navigator.pop(sheetContext, _MobileRowAction.makeRepeating),
         onDelete: () => Navigator.pop(sheetContext, _MobileRowAction.delete),
       ),
     );
@@ -4055,7 +4055,6 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     final action = await _showMobileRowMenu(
       context,
       canEnterNow: _canEnterNow(parts),
-      canRepeat: !_anyReconciled(parts),
     );
     if (action == null || !mounted) return;
     await _mobileRowAction(action, entry.transaction, entry.splitParts);

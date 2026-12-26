@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.5)
+## Current status (2026-12-26, v2.1.6)
 
 Done and in daily use on all three devices:
 
@@ -198,6 +198,7 @@ Done and in daily use on all three devices:
   transactions, read only (the user's rule), like an account page without the category column; it
   remembers its place, size and column widths (per computer).
 - The user stopped using YNAB (2026-12-26): the app is now the master.
+- v2.1.6: Make Repeating is offered for reconciled transactions too.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
