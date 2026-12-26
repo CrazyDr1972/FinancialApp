@@ -59,6 +59,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     34, 34, 120, 220, 180, 220, 110, 110, 90, 170, //
   ];
   List<double> _columnWidths = _defaultColumnWidths;
+  List<double> _allColumnWidths = _defaultColumnWidths;
+
+  /// The width the grid has on screen (set while building).
+  double _gridRoom = double.infinity;
 
   /// What the account pages show (the View button).
   ViewOptions _view = const ViewOptions();
@@ -140,26 +144,70 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   Future<void> _loadColumnWidths() async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      final saved = preferences.getStringList('transaction-column-widths');
-      // Widths saved before the account column keep its default.
-      if (!mounted || saved == null || saved.length < 9) return;
-      if (saved.length > _columnWidths.length) return;
-      final widths = [
-        ...saved.map(double.parse),
-        ..._defaultColumnWidths.skip(saved.length),
-      ];
-      setState(() => _columnWidths = widths);
+      List<double>? saved(String key) {
+        final values = preferences.getStringList(key);
+        // Widths saved before the account column keep its default.
+        if (values == null || values.length < 9) return null;
+        if (values.length > _defaultColumnWidths.length) return null;
+        return [
+          ...values.map(double.parse),
+          ..._defaultColumnWidths.skip(values.length),
+        ];
+      }
+
+      final account = saved(_accountWidthsKey);
+      // The list of all the accounts starts from the accounts' widths.
+      final all = saved(_allWidthsKey) ?? account;
+      if (!mounted) return;
+      setState(() {
+        if (account != null) _columnWidths = account;
+        if (all != null) _allColumnWidths = all;
+      });
     } catch (_) {}
   }
 
+  static const _accountWidthsKey = 'transaction-column-widths';
+  static const _allWidthsKey = 'all-accounts-column-widths';
+
+  /// Columns left out of the grid: by View, and the account column of an
+  /// account's own page.
+  Set<int> get _skippedColumns => {
+    ..._hiddenColumns,
+    if (_selectedAccount != null) _kAccountColumn,
+  };
+
+  /// The widths the grid is drawn with: the stored ones of this kind of list,
+  /// squeezed when the window is too narrow for them.
+  List<double> get _shownColumnWidths =>
+      _fitted(_selectedAccount == null ? _allColumnWidths : _columnWidths);
+
+  List<double> _fitted(List<double> widths, {int? keep}) {
+    final skipped = _skippedColumns;
+    // Everything of a row that is not a column: margins, checkbox, gaps and
+    // the running balance.
+    var rest = _gridWidth(
+      widths,
+      hidden: _hiddenColumns,
+      balance: _runningBalances != null,
+      account: _selectedAccount == null,
+    );
+    for (var index = 0; index < widths.length; index++) {
+      if (!skipped.contains(index)) rest -= widths[index];
+    }
+    return fitColumns(widths, _gridRoom - rest, skipped: skipped, keep: keep);
+  }
+
   Future<void> _setColumnWidth(int index, double width) async {
-    final widths = [..._columnWidths];
+    final all = _selectedAccount == null;
+    final changed = [..._shownColumnWidths];
     final minimum = index < 2 ? 34.0 : 80.0;
-    widths[index] = width.clamp(minimum, 420).toDouble();
-    setState(() => _columnWidths = widths);
+    changed[index] = width.clamp(minimum, 420).toDouble();
+    // What it gains is taken from the other columns when there is no room.
+    final widths = _fitted(changed, keep: index);
+    setState(() => all ? _allColumnWidths = widths : _columnWidths = widths);
     final preferences = await SharedPreferences.getInstance();
     await preferences.setStringList(
-      'transaction-column-widths',
+      all ? _allWidthsKey : _accountWidthsKey,
       widths.map((value) => value.toString()).toList(),
     );
   }
@@ -228,9 +276,17 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   }
 
   Future<void> _resetColumnWidths() async {
-    setState(() => _columnWidths = _defaultColumnWidths);
+    final all = _selectedAccount == null;
+    setState(
+      () => all
+          ? _allColumnWidths = _defaultColumnWidths
+          : _columnWidths = _defaultColumnWidths,
+    );
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove('transaction-column-widths');
+    // Removing the stored ones would give all the accounts the accounts'.
+    await preferences.setStringList(all ? _allWidthsKey : _accountWidthsKey, [
+      for (final width in _defaultColumnWidths) '$width',
+    ]);
   }
 
   /// The grid columns the lists leave out.
@@ -3702,7 +3758,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         EdgeInsets.fromLTRB(horizontalPadding, 24, horizontalPadding, 32),
       );
     }
-    final scrollView = CustomScrollView(
+    Widget scrollView() => CustomScrollView(
       slivers: [
         if (showHeader)
           SliverToBoxAdapter(
@@ -3728,30 +3784,13 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         ),
       ],
     );
-    if (_section != 1) return scrollView;
-    // The transaction grid has fixed column widths; on narrow windows the
-    // whole page scrolls sideways so the vertical list can stay lazy.
-    final minWidth =
-        _gridWidth(
-          _columnWidths,
-          hidden: _hiddenColumns,
-          balance: _runningBalances != null,
-          account: _selectedAccount == null,
-        ) +
-        horizontalPadding * 2;
+    if (_section != 1) return scrollView();
+    // The grid's columns are fitted to the window, so none is cut off.
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= minWidth) return scrollView;
-        return Scrollbar(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: minWidth,
-              height: constraints.maxHeight,
-              child: scrollView,
-            ),
-          ),
-        );
+        // Less the page's padding and the grid's border.
+        _gridRoom = constraints.maxWidth - horizontalPadding * 2 - 2;
+        return scrollView();
       },
     );
   }
@@ -4158,7 +4197,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
-            columnWidths: _columnWidths,
+            columnWidths: _shownColumnWidths,
             onColumnWidthChanged: _setColumnWidth,
             sortColumnIndex: _transactionSortColumn,
             sortAscending: _transactionSortAscending,
@@ -4204,7 +4243,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,
-          columnWidths: _columnWidths,
+          columnWidths: _shownColumnWidths,
           onColumnWidthChanged: _setColumnWidth,
           sortColumnIndex: _transactionSortColumn,
           sortAscending: _transactionSortAscending,
@@ -4269,7 +4308,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        child: Align(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -4462,7 +4502,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
             currency: _currency,
             dateFormat: _dateFormat,
             onStatusChanged: _toggleTransactionCleared,
-            columnWidths: _columnWidths,
+            columnWidths: _shownColumnWidths,
             onColumnWidthChanged: _setColumnWidth,
             sortColumnIndex: _transactionSortColumn,
             sortAscending: _transactionSortAscending,
@@ -4516,7 +4556,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
           currency: _currency,
           dateFormat: _dateFormat,
           onStatusChanged: _toggleTransactionCleared,
-          columnWidths: _columnWidths,
+          columnWidths: _shownColumnWidths,
           onColumnWidthChanged: _setColumnWidth,
           sortColumnIndex: _transactionSortColumn,
           sortAscending: _transactionSortAscending,

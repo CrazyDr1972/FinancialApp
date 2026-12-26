@@ -623,6 +623,7 @@ class _TransactionTable extends StatelessWidget {
         alignment: Alignment.centerRight,
         child: Text(
           'Amount remaining to assign:',
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 13, color: Color(0xFF102A43)),
         ),
       ),
@@ -1048,20 +1049,24 @@ class _EditActions extends StatelessWidget {
       valueListenable: _splitAmountTyped,
       builder: (context, typed, _) {
         final changed = dirty || typed;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            OutlinedButton(
-              onPressed: changed || isNew ? onCancel : null,
-              child: const Text('Cancel'),
-            ),
-            const SizedBox(width: 6),
-            // An unbalanced split is refused with a message on saving.
-            FilledButton(
-              onPressed: changed ? onSave : null,
-              child: const Text('Save'),
-            ),
-          ],
+        // Scaled down when the columns are squeezed.
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton(
+                onPressed: changed || isNew ? onCancel : null,
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 6),
+              // An unbalanced split is refused with a message on saving.
+              FilledButton(
+                onPressed: changed ? onSave : null,
+                child: const Text('Save'),
+              ),
+            ],
+          ),
         );
       },
     ),

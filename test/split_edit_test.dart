@@ -247,6 +247,18 @@ void main() {
     expect(find.text('Φούρνος Βήτα'), findsNWidgets(2));
   });
 
+  desktopTest('no column is cut off in a narrower window', (tester) async {
+    await pumpDesktop(tester, split);
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Κατάσταση')).right, lessThan(1200));
+
+    await tester.tap(find.text('ΟΛΟΙ ΟΙ ΛΟΓΑΡΙΑΣΜΟΙ'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Κατάσταση')).right, lessThan(1200));
+    expect(find.text('Λογαριασμός'), findsOneWidget);
+  });
+
   desktopTest('typing an inflow empties the outflow', (tester) async {
     await pumpDesktop(tester, [tx('καφές', outflowCents: 240)]);
     await openRow(tester, 'καφές');

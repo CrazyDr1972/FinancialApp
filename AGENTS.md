@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.3)
+## Current status (2026-12-26, v2.1.4)
 
 Done and in daily use on all three devices:
 
@@ -190,6 +190,9 @@ Done and in daily use on all three devices:
   shown as one row). Payee
   suggestions appear a second after typing stops (`_PayeeSearch`); Enter
   before that keeps what was typed.
+- v2.1.4: the all-accounts list keeps its own column widths. No column may
+  be cut off at the right (the user's rule): `fitColumns`
+  (`lib/models/column_fit.dart`) squeezes them into the window.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone
