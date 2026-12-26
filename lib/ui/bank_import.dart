@@ -8,7 +8,11 @@ class _BankImportChoice {
     required this.stamped,
     required this.count,
     required this.aliases,
+    this.removed = const [],
   });
+
+  /// Rows to delete.
+  final List<Transaction> removed;
 
   /// Payees to remember for merchants, by [bankMerchantKey].
   final Map<String, String> aliases;
@@ -39,7 +43,11 @@ class _BankImportDialog extends StatefulWidget {
     required this.categories,
     required this.onCreateCategory,
     required this.aliases,
+    this.planner,
   });
+
+  /// Matches the file with an account; the Piraeus card's way when null.
+  final BankImportPlan Function(String account)? planner;
 
   /// Payees chosen in earlier imports, by [bankMerchantKey].
   final Map<String, String> aliases;
@@ -77,7 +85,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
 
   Set<String> _alreadyWhole() => {
     for (final item in _plan.fresh)
-      if (item.fullCharge != null) item.line.reference,
+      if (item.fullCharge != null || item.optional) item.line.reference,
   };
 
   int? _totalOf(PlannedBankLine item) => _totals[item.line.series];
@@ -101,12 +109,14 @@ class _BankImportDialogState extends State<_BankImportDialog> {
   /// Plain or split, for the merchants whose payee the user chose.
   final _chosenSplit = <String, bool>{};
 
-  BankImportPlan _planFor(String account) => planBankImport(
-    statement: widget.statement,
-    account: account,
-    existing: widget.existing,
-    aliases: widget.aliases,
-  );
+  BankImportPlan _planFor(String account) =>
+      widget.planner?.call(account) ??
+      planBankImport(
+        statement: widget.statement,
+        account: account,
+        existing: widget.existing,
+        aliases: widget.aliases,
+      );
 
   List<PlannedBankLine> get _chosen => [
     for (final line in _plan.fresh)
@@ -302,9 +312,14 @@ class _BankImportDialogState extends State<_BankImportDialog> {
       _BankImportChoice(
         account: _account,
         count: chosen.length,
+        removed: [for (final item in chosen) ...item.replaces],
         rows: [
+          for (final item in chosen) ...item.extra,
           for (final item in chosen)
-            if (item.line.isPayment)
+            // Cashback and fees are made as they are by the planner.
+            if (item.line.isPayment ||
+                (item.line.reference.startsWith('viva-') &&
+                    !_edited.containsKey(item.line.reference)))
               ...item.rows
             else
               ...buildBankRows(
@@ -333,6 +348,7 @@ class _BankImportDialogState extends State<_BankImportDialog> {
     final following = _followingOf(item);
     final full = item.fullCharge;
     final notes = [
+      ?item.note,
       if (following.isNotEmpty)
         '+ ${following.length} επόμενες δόσεις (${following.first}–'
             '${following.last}), σύνολο αγοράς ${widget.currency.format(fromCents(_totalOf(item) ?? item.line.estimatedTotalCents))}'
@@ -491,6 +507,13 @@ class _BankImportDialogState extends State<_BankImportDialog> {
               'λογαριασμό και δεν θα προστεθούν.'
               '${_plan.installmentUpdates.isEmpty ? '' : ' Οι δόσεις τους που είχαν δημιουργηθεί θα πάρουν το ποσό και την ημερομηνία της τράπεζας.'}',
             ),
+            if (_plan.notes.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Θα διορθωθούν: ${_plan.notes.join(' · ')}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
             const SizedBox(height: 8),
             Expanded(
               child: fresh.isEmpty

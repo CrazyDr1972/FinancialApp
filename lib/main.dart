@@ -27,6 +27,7 @@ import 'data/quotes.dart';
 import 'data/supabase_sync.dart';
 import 'data/sync.dart';
 import 'data/updater.dart';
+import 'data/viva_import.dart';
 import 'data/ynab_import.dart';
 import 'models/column_fit.dart';
 import 'models/account_type.dart';
@@ -74,7 +75,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.1.9';
+const appVersion = 'v2.2.0';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

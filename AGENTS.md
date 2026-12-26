@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.9)
+## Current status (2026-12-26, v2.2.0)
 
 Done and in daily use on all three devices:
 
@@ -208,6 +208,11 @@ Done and in daily use on all three devices:
   has a $ button) becomes euros at the Yahoo EUR/USD close of the
   transaction's day (`lib/ui/dollar_amount.dart`). Not in scheduled, bank
   import or budget fields; changing the date afterwards does not recompute.
+- v2.2.0: `Import Τράπεζας` also reads Viva Wallet's monthly statements
+  (`WalletExtrait_*.xls`, HTML; several at once). Movements stay one by one;
+  the user wants Viva Cashback and the fees as one row a month each, which
+  replaces the hand-made entries of that month (shown in the preview).
+  The user keeps the files in `<Dropbox>\MOBILE APP\Desktop2Laptop\VivaWallet`.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

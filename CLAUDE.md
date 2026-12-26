@@ -12,6 +12,13 @@ Windows; Android and Web scaffolding exist. The UI is in Greek (`el_GR`).
   (`newId()` UUID v4), `account_type.dart` (`classifyAccount`),
   `NetWorthPoint`.
 - `lib/data/ynab_import.dart` — YNAB ZIP/`Register.csv` parsing.
+- `lib/data/viva_import.dart` — Viva Wallet statements, planned into the
+  bank import preview. Lines match rows already there (also KYZ's, whose
+  `bankRef` is kept), two patients paid together, and card purchases entered
+  with another amount (dollars), which take the statement's. Unknown sales are
+  unticked (KYZ brings them). Cashback and fees: a row a month
+  (`viva-cashback:`/`viva-fees:yyyyMM`) replacing hand-made ones; a hand-made
+  fee lump's part for an uncovered earlier month stays as that month's row.
 - `lib/data/kyz_import.dart` — patient payments from the KYZ_Patients
   program's SQL Server database (read only): one inflow per visit, one per
   pharmacy payment date; ids from the visit's `SyncId`, so both computers

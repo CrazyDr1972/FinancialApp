@@ -2706,22 +2706,36 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// Imports a bank statement file into an account (Windows): shows what is
   /// new, then adds those lines (see `planBankImport`).
   Future<void> _importBankFile() async {
-    final file = await FilePicker.pickFile(
+    // Several Viva Wallet months can be chosen together.
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['txt', 'csv', 'tsv'],
+      allowedExtensions: ['txt', 'csv', 'tsv', 'xls'],
     );
-    if (file == null || !mounted) return;
-    var text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
-    if (text.startsWith('\uFEFF')) text = text.substring(1);
-    final statement = parsePiraeusCardStatement(text);
-    if (statement.lines.isEmpty) {
+    if (files.isEmpty || !mounted) return;
+    final texts = <String>[];
+    for (final file in files) {
+      var text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+      if (text.startsWith('\uFEFF')) text = text.substring(1);
+      texts.add(text);
+    }
+    final vivaLines = [
+      for (final text in texts)
+        if (isVivaStatement(text)) ...parseVivaStatement(text),
+    ];
+    final viva = vivaLines.isNotEmpty;
+    final statement = viva
+        ? const BankStatement(lines: [])
+        : parsePiraeusCardStatement(texts.first);
+    if (statement.lines.isEmpty && !viva) {
       _showMessage('Δεν βρέθηκαν συναλλαγές στο αρχείο.');
       return;
     }
     final preferences = await SharedPreferences.getInstance();
     final accounts = _activeAccounts();
     if (accounts.isEmpty || !mounted) return;
-    final key = 'bank-import-account:${statement.cardLast4 ?? ''}';
+    final key = viva
+        ? 'bank-import-account:viva'
+        : 'bank-import-account:${statement.cardLast4 ?? ''}';
     final remembered = preferences.getString(key);
     String guess() {
       if (remembered != null && accounts.contains(remembered)) {
@@ -2729,6 +2743,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
       for (final account in accounts) {
         final name = account.toLowerCase();
+        if (viva && name.contains('viva')) return account;
         if (name.contains('visa') && name.contains('πειραι')) return account;
       }
       return accounts.firstWhere(
@@ -2757,6 +2772,14 @@ class _FinanceHomePageState extends State<FinanceHomePage>
         categories: () => _categories,
         onCreateCategory: _createCategory,
         aliases: aliases,
+        planner: viva
+            ? (account) => planVivaImport(
+                lines: vivaLines,
+                account: account,
+                existing: _transactions,
+                aliases: aliases,
+              )
+            : null,
       ),
     );
     if (choice == null || !mounted) return;
@@ -2766,8 +2789,11 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       jsonEncode({...aliases, ...choice.aliases}),
     );
     final stamped = {for (final t in choice.stamped) t.id: t};
+    final removed = {for (final t in choice.removed) t.id};
     setState(() {
+      _selectedTransactions.removeWhere((t) => removed.contains(t.id));
       _mutateTransactions((list) {
+        list.removeWhere((t) => removed.contains(t.id));
         for (var i = 0; i < list.length; i++) {
           final replacement = stamped[list[i].id];
           if (replacement != null) list[i] = replacement;

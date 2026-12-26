@@ -313,7 +313,23 @@ class PlannedBankLine {
     this.parts = const [],
     this.following = const [],
     this.fullCharge,
+    this.optional = false,
+    this.note,
+    this.replaces = const [],
+    this.extra = const [],
   });
+
+  /// Rows that go when this line is added (entries it sums up).
+  final List<Transaction> replaces;
+
+  /// Further rows added with it.
+  final List<Transaction> extra;
+
+  /// Left unticked until the user picks it.
+  final bool optional;
+
+  /// Shown under the line.
+  final String? note;
 
   /// For a new instalment, the numbers of the later ones that are neither in
   /// the file nor in the register.
@@ -348,7 +364,16 @@ class BankImportPlan {
     this.suggest,
     this.referencePayees, {
     this.installmentUpdates = const [],
+    this.references,
+    this.notes = const [],
   });
+
+  /// The matched rows to mark with the bank's reference, when the planner
+  /// chose them itself (else those matched by amount).
+  final List<Transaction>? references;
+
+  /// Changes to existing rows, to show before importing.
+  final List<String> notes;
 
   /// Rows made ahead for instalments that the file now has, with the bank's
   /// amount, date and reference.
@@ -372,9 +397,12 @@ class BankImportPlan {
   /// made ahead get what the bank charged.
   List<Transaction> get stamped => [
     ...installmentUpdates,
-    for (final l in known)
-      if (l.matchedBy == 'amount')
-        l.matched!.copyWith(bankRef: l.line.reference),
+    ...references ??
+        [
+          for (final l in known)
+            if (l.matchedBy == 'amount')
+              l.matched!.copyWith(bankRef: l.line.reference),
+        ],
   ];
 }
 
