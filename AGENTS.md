@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.7)
+## Current status (2026-12-26, v2.1.8)
 
 Done and in daily use on all three devices:
 
@@ -202,6 +202,8 @@ Done and in daily use on all three devices:
 - v2.1.7: scheduled ones that are due (pending) are listed on their account
   too, in the top group, in italic orange (desktop only; the header says how
   many). View's period does not hide them.
+- v2.1.8: the phone list has the scheduled ones too (top group, pending in
+  italic orange); a tap offers Enter Now, Skip, Edit and Delete.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

@@ -18,8 +18,16 @@ class _MobileDayHeader extends _MobileEntry {
 
 /// The collapsible tab that holds every future-dated transaction.
 class _MobileFutureHeader extends _MobileEntry {
-  const _MobileFutureHeader(this.count, this.netCents, this.expanded);
+  const _MobileFutureHeader(
+    this.count,
+    this.netCents,
+    this.expanded, [
+    this.pending = 0,
+  ]);
   final int count;
+
+  /// Scheduled ones among them whose date has come.
+  final int pending;
   final int netCents;
   final bool expanded;
 }
@@ -38,26 +46,33 @@ String? _splitKeyOf(Transaction transaction) => splitGroupKey(transaction);
 
 /// Groups [transactions] (any order) into day headers and entries, newest
 /// day first. Parts of a split (keys in [splitKeys]) become one entry.
+/// [scheduled] rows, pending ones included, go with the future ones.
 List<_MobileEntry> _mobileEntries(
   List<Transaction> transactions,
   Set<String> splitKeys, {
   DateTime? today,
   bool futureExpanded = false,
+  List<Transaction> scheduled = const [],
 }) {
   final limit = DateUtils.dateOnly(today ?? DateTime.now());
   bool isFuture(Transaction t) => DateUtils.dateOnly(t.date).isAfter(limit);
-  final future = [...transactions.where(isFuture)];
+  final future = [...transactions.where(isFuture), ...scheduled];
+  final keys = {...splitKeys, for (final row in scheduled) ?_splitKeyOf(row)};
   final past = [...transactions.where((t) => !isFuture(t))];
   final pastEntries = _mobileDayEntries(past, splitKeys);
   if (future.isEmpty) return pastEntries;
-  final futureEntries = _mobileDayEntries(future, splitKeys);
+  final futureEntries = _mobileDayEntries(future, keys);
   final count = futureEntries.whereType<_MobileTransactionEntry>().length;
   final net = futureEntries.whereType<_MobileTransactionEntry>().fold<int>(
     0,
     (sum, entry) => sum + entry.netCents,
   );
+  final pending = _mobileDayEntries([
+    for (final row in scheduled)
+      if (!isFuture(row)) row,
+  ], keys).whereType<_MobileTransactionEntry>().length;
   return [
-    _MobileFutureHeader(count, net, futureExpanded),
+    _MobileFutureHeader(count, net, futureExpanded, pending),
     if (futureExpanded) ...futureEntries,
     ...pastEntries,
   ];
@@ -132,7 +147,8 @@ class _MobileFutureHeaderRow extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Μελλοντικές συναλλαγές (${header.count})',
+                'Μελλοντικές συναλλαγές (${header.count})'
+                '${header.pending == 0 ? '' : ' · ${header.pending} προς καταχώρηση'}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF486581),
@@ -199,7 +215,11 @@ class _MobileTransactionTile extends StatelessWidget {
     required this.onClearedTap,
     this.expanded = false,
     this.onToggleExpand,
+    this.repeatLabel,
   });
+
+  /// Set for a scheduled transaction's row: how often it repeats.
+  final String? repeatLabel;
 
   final bool expanded;
   final VoidCallback? onToggleExpand;
@@ -241,6 +261,16 @@ class _MobileTransactionTile extends StatelessWidget {
       'cleared' => (Icons.check_circle, const Color(0xFF159A9C)),
       _ => (Icons.radio_button_unchecked, Colors.blueGrey.shade300),
     };
+    final scheduled = repeatLabel != null;
+    final pending =
+        scheduled &&
+        !DateUtils.dateOnly(
+          transaction.date,
+        ).isAfter(DateUtils.dateOnly(DateTime.now()));
+    // A pending one is told apart by italic, orange text.
+    TextStyle mark(TextStyle style) => pending
+        ? style.copyWith(color: _kPendingColor, fontStyle: FontStyle.italic)
+        : style;
     return Material(
       color: Colors.white,
       child: Column(
@@ -253,9 +283,21 @@ class _MobileTransactionTile extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: onClearedTap,
-                    icon: Icon(statusIcon, color: statusColor, size: 22),
-                    tooltip: '${status[0].toUpperCase()}${status.substring(1)}',
+                    onPressed: scheduled ? onTap : onClearedTap,
+                    icon: Icon(
+                      scheduled ? Icons.repeat : statusIcon,
+                      color: !scheduled
+                          ? statusColor
+                          : pending
+                          ? _kPendingColor
+                          : Colors.blueGrey.shade400,
+                      size: 22,
+                    ),
+                    tooltip: !scheduled
+                        ? '${status[0].toUpperCase()}${status.substring(1)}'
+                        : pending
+                        ? '${repeatLabel!} · προς καταχώρηση'
+                        : repeatLabel,
                   ),
                   Expanded(
                     child: Column(
@@ -265,10 +307,12 @@ class _MobileTransactionTile extends StatelessWidget {
                           transaction.payee.isEmpty ? '—' : transaction.payee,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                            color: Color(0xFF102A43),
+                          style: mark(
+                            const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: Color(0xFF102A43),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -276,9 +320,11 @@ class _MobileTransactionTile extends StatelessWidget {
                           subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.blueGrey.shade600,
-                            fontSize: 13,
+                          style: mark(
+                            TextStyle(
+                              color: Colors.blueGrey.shade600,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                         if (memo.isNotEmpty)
@@ -286,10 +332,12 @@ class _MobileTransactionTile extends StatelessWidget {
                             memo,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.blueGrey.shade400,
-                              fontSize: 12,
-                              fontStyle: FontStyle.italic,
+                            style: mark(
+                              TextStyle(
+                                color: Colors.blueGrey.shade400,
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic,
+                              ),
                             ),
                           ),
                       ],
@@ -310,6 +358,7 @@ class _MobileTransactionTile extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
+                      fontStyle: pending ? FontStyle.italic : null,
                       color: net < 0
                           ? const Color(0xFF102A43)
                           : const Color(0xFF16803C),
@@ -537,6 +586,58 @@ Future<_MobileRowAction?> _showMobileRowMenu(
       ],
     ),
   ),
+);
+
+enum _MobileScheduledAction { enter, skip, edit, delete }
+
+/// A tap on a scheduled row of the phone list.
+Future<_MobileScheduledAction?> _showMobileScheduledMenu(
+  BuildContext context, {
+  required String title,
+  required bool once,
+}) => showModalBottomSheet<_MobileScheduledAction>(
+  context: context,
+  builder: (sheetContext) {
+    Widget choice(_MobileScheduledAction action, IconData icon, String label) =>
+        ListTile(
+          leading: Icon(icon),
+          title: Text(label),
+          onTap: () => Navigator.pop(sheetContext, action),
+        );
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          choice(
+            _MobileScheduledAction.enter,
+            Icons.check_circle_outline,
+            'Enter Now',
+          ),
+          choice(
+            _MobileScheduledAction.skip,
+            Icons.skip_next_outlined,
+            once ? 'Skip (Delete)' : 'Skip This Occurrence',
+          ),
+          choice(
+            _MobileScheduledAction.edit,
+            Icons.edit_outlined,
+            'Edit Scheduled…',
+          ),
+          choice(
+            _MobileScheduledAction.delete,
+            Icons.delete_outline,
+            'Delete Scheduled',
+          ),
+        ],
+      ),
+    );
+  },
 );
 
 const _noCategory = 'Category not needed';

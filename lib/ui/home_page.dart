@@ -3860,11 +3860,19 @@ class _FinanceHomePageState extends State<FinanceHomePage>
 
   List<_MobileEntry> get _mobileEntriesList => _memo(
     '_mobileEntries',
-    [_filteredTransactions, _futureExpanded, ..._dataDeps],
+    [
+      _filteredTransactions,
+      _futureExpanded,
+      _scheduled,
+      _searchController.text,
+      _selectedAccount,
+      ..._dataDeps,
+    ],
     () => _mobileEntries(
       _filteredTransactions,
       _splitKeys,
       futureExpanded: _futureExpanded,
+      scheduled: _upcomingScheduledRows().rows,
     ),
   );
 
@@ -3907,6 +3915,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       }
     }
     final entries = _mobileEntriesList;
+    final repeatLabels = _upcomingScheduledRows().labels;
     return [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
@@ -3979,10 +3988,15 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                 _expandedSplits.add(key);
               }
             }),
-            onTap: () => entry.splitParts == null
+            repeatLabel: repeatLabels[entry.transaction.id],
+            onTap: () => _isScheduledRow(entry.transaction)
+                ? _mobileScheduledMenu(entry)
+                : entry.splitParts == null
                 ? _openMobileEditor(entry.transaction)
                 : _openMobileSplit(entry.splitParts!),
-            onLongPress: () => _mobileRowMenu(entry),
+            onLongPress: () => _isScheduledRow(entry.transaction)
+                ? _mobileScheduledMenu(entry)
+                : _mobileRowMenu(entry),
             // Of a split, all the parts.
             onClearedTap: () => _toggleTransactionCleared(entry.transaction),
           ),
@@ -4080,6 +4094,31 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     );
     if (action == null || !mounted) return;
     await _mobileRowAction(action, entry.transaction, entry.splitParts);
+  }
+
+  Future<void> _mobileScheduledMenu(_MobileTransactionEntry entry) async {
+    final item = _scheduledOf(entry.transaction);
+    if (item == null) return;
+    final action = await _showMobileScheduledMenu(
+      context,
+      title:
+          '${entry.transaction.payee} · '
+          '${_dateFormat.format(item.nextDate)}',
+      once: item.frequency == Frequency.once,
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case _MobileScheduledAction.enter:
+        _enterScheduled(item);
+      case _MobileScheduledAction.skip:
+        await _skipScheduled(item);
+      case _MobileScheduledAction.edit:
+        entry.splitParts == null
+            ? await _editScheduled(item)
+            : await _editScheduledGroup(item);
+      case _MobileScheduledAction.delete:
+        await _deleteScheduled(item);
+    }
   }
 
   Future<void> _mobileRowAction(

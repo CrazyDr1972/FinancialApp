@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:financial_app/data/database.dart';
 import 'package:financial_app/data/finance_repository.dart';
 import 'package:financial_app/main.dart';
+import 'package:financial_app/models/scheduled_transaction.dart';
 import 'package:financial_app/models/transaction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -221,6 +222,43 @@ void main() {
     await tester.tap(find.textContaining('Μελλοντικές συναλλαγές'));
     await tester.pumpAndSettle();
     expect(find.text('Μέλλον'), findsOneWidget);
+  });
+
+  testWidgets('scheduled ones are listed, a pending one is entered', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => FinanceRepository(db).saveScheduled(
+        upserts: [
+          ScheduledTransaction(
+            account: 'Πορτοφόλι',
+            payee: 'Πάγιο',
+            category: 'Έξοδα',
+            categoryGroup: 'Τράπεζες',
+            memo: '',
+            outflowCents: 80,
+            inflowCents: 0,
+            flag: '',
+            frequency: Frequency.once,
+            nextDate: DateTime(2020, 1, 1),
+          ),
+        ],
+      ),
+    );
+    await pumpPhone(tester, [tx('Φούρνος')]);
+    await tester.tap(
+      find.textContaining('Μελλοντικές συναλλαγές (1) · 1 προς καταχώρηση'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Πάγιο'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    expect(
+      (await stored(tester)).where((t) => t.payee == 'Πάγιο'),
+      hasLength(1),
+    );
+    expect(find.textContaining('προς καταχώρηση'), findsNothing);
   });
 
   testWidgets('a split shows its master first and expands to its parts', (
