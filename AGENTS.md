@@ -23,7 +23,7 @@
   `windows/flutter/ephemeral`, `build/windows` and `.dart_tool/flutter_build`
   (all git-ignored), then rebuild.
 
-## Current status (2026-12-26, v2.1.8)
+## Current status (2026-12-26, v2.1.9)
 
 Done and in daily use on all three devices:
 
@@ -204,6 +204,10 @@ Done and in daily use on all three devices:
   many). View's period does not hide them.
 - v2.1.8: the phone list has the scheduled ones too (top group, pending in
   italic orange); a tap offers Enter Now, Skip, Edit and Delete.
+- v2.1.9: "10$" in a transaction's amount (desktop grid, phone editor, which
+  has a $ button) becomes euros at the Yahoo EUR/USD close of the
+  transaction's day (`lib/ui/dollar_amount.dart`). Not in scheduled, bank
+  import or budget fields; changing the date afterwards does not recompute.
 - Windows keeps daily database backups in `<Dropbox>\FinancialApp\backups`.
 - The apps update themselves from GitHub releases (since v1.2.2; the
   Windows restart works from v1.2.3). Verified on Windows and on the phone

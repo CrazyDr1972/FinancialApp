@@ -106,6 +106,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   @override
   void initState() {
     super.initState();
+    _rateFetch = widget.fetchQuotes;
     _loading = true;
     _loadData();
     _loadCollapsedGroups();
@@ -2378,6 +2379,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// so that a split total still being typed is shared out among the parts
   /// (that happens when its cell loses focus) before the row is saved.
   void _commitAndSave() {
+    if (_hasUnconvertedDollars) {
+      _showMessage('Το ποσό σε δολάρια δεν έχει μετατραπεί ακόμη.');
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     // Focus listeners run in a microtask scheduled by unfocus; this one
     // runs after them.

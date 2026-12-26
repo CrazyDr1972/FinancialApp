@@ -701,6 +701,7 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
 
   @override
   void dispose() {
+    _dollarFields.remove(_amount);
     _amount.dispose();
     _memo.dispose();
     super.dispose();
@@ -780,6 +781,9 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
     final removed = await widget.onRemoveImage?.call() ?? false;
     if (removed && mounted) setState(() => _image = null);
   }
+
+  void _convertAmount() =>
+      _convertDollars(context, _amount, _draft.date, (_) {});
 
   void _save() {
     final text = _amount.text.trim();
@@ -865,9 +869,19 @@ class _MobileTransactionEditorState extends State<_MobileTransactionEditor> {
               labelText: 'Ποσό',
               suffixText: '€',
               errorText: _amountError,
+              // The number keyboard has no dollar sign.
+              suffixIcon: IconButton(
+                tooltip: 'Το ποσό είναι σε δολάρια',
+                icon: const Icon(Icons.attach_money),
+                onPressed: () {
+                  if (!_amount.text.contains(r'$')) _amount.text += r'$';
+                  _convertAmount();
+                },
+              ),
             ),
             onChanged: (_) {
               if (_amountError != null) setState(() => _amountError = null);
+              _convertAmount();
             },
           ),
           const SizedBox(height: 12),

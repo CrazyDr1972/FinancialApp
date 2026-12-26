@@ -412,6 +412,7 @@ class _TransactionDisplayRow {
             width: columnWidths[6],
             child: editing
                 ? _AmountEditor(
+                    date: transaction.date,
                     initialValue: editAmount(transaction.outflow),
                     onChanged: (value) => updateColumnAmount(value, true),
                     onCommitted: splitRow
@@ -427,6 +428,7 @@ class _TransactionDisplayRow {
             width: columnWidths[7],
             child: editing
                 ? _AmountEditor(
+                    date: transaction.date,
                     initialValue: editAmount(transaction.inflow),
                     onChanged: (value) => updateColumnAmount(value, false),
                     onCommitted: splitRow
@@ -546,11 +548,15 @@ class _PayeeFieldState extends State<_PayeeField> {
 
 class _AmountEditor extends StatefulWidget {
   const _AmountEditor({
+    required this.date,
     required this.initialValue,
     required this.onChanged,
     required this.onSubmitted,
     this.onCommitted,
   });
+
+  /// The day whose rate converts an amount typed in dollars.
+  final DateTime date;
 
   /// The amount to show; followed while the field is not focused, so a
   /// change made elsewhere (the other column emptied, a split's total shared
@@ -641,8 +647,18 @@ class _AmountEditorState extends State<_AmountEditor> {
     _focusNode
       ..removeListener(_onFocusChanged)
       ..dispose();
+    _dollarFields.remove(_controller);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onTyped(String value) {
+    widget.onChanged(value);
+    _convertDollars(context, _controller, widget.date, (euros) {
+      widget.onChanged(euros);
+      // Already left: apply it as leaving would have.
+      if (!_focusNode.hasFocus) widget.onCommitted?.call(euros);
+    });
   }
 
   @override
@@ -652,7 +668,7 @@ class _AmountEditorState extends State<_AmountEditor> {
     textAlign: TextAlign.right,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     style: const TextStyle(fontSize: 13, color: Color(0xFF102A43)),
-    onChanged: widget.onChanged,
+    onChanged: _onTyped,
     onSubmitted: (_) {
       _commit();
       widget.onSubmitted();

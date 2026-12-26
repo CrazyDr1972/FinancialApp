@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonEncode;
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
@@ -520,6 +522,46 @@ void main() {
     );
     // The next one is still overdue: the date is far in the past.
     expect(find.textContaining('1 προς καταχώρηση'), findsOneWidget);
+  });
+
+  desktopTest('an amount typed in dollars becomes euros', (tester) async {
+    Future<String> rates(Uri uri, {String? body}) async => jsonEncode({
+      'chart': {
+        'result': [
+          {
+            'meta': {'currency': 'USD', 'gmtoffset': 0},
+            'timestamp': [
+              DateTime.utc(2020, 1, 1, 12).millisecondsSinceEpoch ~/ 1000,
+            ],
+            'indicators': {
+              'quote': [
+                {
+                  'close': [1.25],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    await pumpDesktop(tester, [
+      ...split,
+      tx('καφές', outflowCents: 240),
+    ], fetch: rates);
+    await tester.tap(find.text('καφές'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('καφές'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('2,40'), r'10$');
+    await tester.pumpAndSettle();
+    expect(field('8,00'), findsOneWidget);
+    expect(find.textContaining(r'10,00 $ = 8,00 €'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      (await stored(tester)).singleWhere((t) => t.memo == 'καφές').outflowCents,
+      800,
+    );
   });
 
   desktopTest('a split can be made repeating and entered again', (
