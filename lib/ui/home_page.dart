@@ -2706,8 +2706,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   /// The synced settings; here for the date of each account's bank data.
   Map<String, String> _sharedSettings = const {};
 
-  /// Accounts with no bank data for long, with the date of the last.
-  Map<String, DateTime> get _staleBankAccounts =>
+  /// Accounts with no bank data for long (see [staleBankAccounts]).
+  Map<String, DateTime?> get _staleBankAccounts =>
       staleBankAccounts(_transactions, _sharedSettings, DateTime.now());
 
   /// Remembers that [account] has bank data up to [date].
@@ -4624,7 +4624,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                         accountTypeLabel(classifyAccount(account)),
                         style: TextStyle(color: Colors.blueGrey.shade600),
                       ),
-                      if (_staleBankAccounts[account] case final date?) ...[
+                      if (_staleBankAccounts.containsKey(account)) ...[
                         const SizedBox(height: 6),
                         Chip(
                           avatar: const Icon(
@@ -4634,8 +4634,10 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                           ),
                           backgroundColor: const Color(0xFFFFF1E0),
                           label: Text(
-                            'Χωρίς ενημέρωση από την τράπεζα από '
-                            '${_dateFormat.format(date)}',
+                            _staleBankText(
+                              _staleBankAccounts[account],
+                              _dateFormat,
+                            ),
                             style: const TextStyle(
                               color: _kPendingColor,
                               fontWeight: FontWeight.w700,

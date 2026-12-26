@@ -77,7 +77,7 @@ part 'ui/updates.dart';
 part 'ui/view_options.dart';
 part 'ui/watchlist.dart';
 
-const appVersion = 'v2.2.7';
+const appVersion = 'v2.2.8';
 const seedExportDate = '2026-08-27 14:24';
 
 Future<void> main() async {

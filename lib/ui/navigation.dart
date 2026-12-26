@@ -21,8 +21,8 @@ class _Navigation extends StatelessWidget {
   final int selected;
   final int scheduledDue;
 
-  /// Accounts with no bank data for long, with the date of the last.
-  final Map<String, DateTime> staleAccounts;
+  /// Accounts with no bank data for long (see [staleBankAccounts]).
+  final Map<String, DateTime?> staleAccounts;
   final String? selectedAccount;
   final Map<AccountType, List<MapEntry<String, double>>> balances;
   final Set<AccountType> collapsedGroups;
@@ -221,7 +221,7 @@ class _NavAccountGroup extends StatelessWidget {
     required this.staleAccounts,
   });
 
-  final Map<String, DateTime> staleAccounts;
+  final Map<String, DateTime?> staleAccounts;
   final AccountType type;
   final List<MapEntry<String, double>> entries;
   final bool collapsed;
@@ -280,7 +280,12 @@ class _NavAccountGroup extends StatelessWidget {
             (entry) => _NavAccountItem(
               name: entry.key,
               balance: entry.value,
-              staleSince: staleAccounts[entry.key],
+              stale: staleAccounts.containsKey(entry.key)
+                  ? _staleBankText(
+                      staleAccounts[entry.key],
+                      DateFormat('d/M/yyyy'),
+                    )
+                  : null,
               selected: selectedAccount == entry.key,
               onTap: () => onAccountSelect(entry.key),
             ),
@@ -290,16 +295,21 @@ class _NavAccountGroup extends StatelessWidget {
   }
 }
 
+String _staleBankText(DateTime? last, DateFormat format) => last == null
+    ? 'Δεν έχει ενημερωθεί ποτέ από την τράπεζα'
+    : 'Χωρίς ενημέρωση από την τράπεζα από ${format.format(last)}';
+
 class _NavAccountItem extends StatelessWidget {
   const _NavAccountItem({
     required this.name,
     required this.balance,
     required this.selected,
     required this.onTap,
-    this.staleSince,
+    this.stale,
   });
 
-  final DateTime? staleSince;
+  /// Why the account is marked, if it is.
+  final String? stale;
   final String name;
   final double balance;
   final bool selected;
@@ -329,12 +339,10 @@ class _NavAccountItem extends StatelessWidget {
               ),
             ),
           ),
-          if (staleSince != null) ...[
+          if (stale != null) ...[
             const SizedBox(width: 6),
             Tooltip(
-              message:
-                  'Χωρίς ενημέρωση από την τράπεζα από '
-                  '${DateFormat('d/M/yyyy').format(staleSince!)}',
+              message: stale!,
               child: const Icon(
                 Icons.update,
                 size: 16,

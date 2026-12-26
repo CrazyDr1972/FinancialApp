@@ -28,10 +28,23 @@ DateTime bankFileDate(String text, DateTime latest, DateTime today) {
   return date.isAfter(today) ? today : date;
 }
 
-/// The accounts whose bank data is older than [bankStaleDays] days, with its
-/// date. Only accounts that have had a bank file count: by the stored date
-/// ([settings]) or by a row the bank numbered (not one of KYZ's).
-Map<String, DateTime> staleBankAccounts(
+/// Whether the account is one at a bank (by its name), not cash or a loan.
+bool isBankAccount(String account) {
+  final name = account.toLowerCase();
+  return const [
+    'πειραι',
+    'εθνικ',
+    'alpha',
+    'viva',
+    'revolut',
+  ].any(name.contains);
+}
+
+/// The accounts to mark: those whose bank data is older than [bankStaleDays]
+/// days (with its date), and bank accounts that never had any (null). A date
+/// is the stored one ([settings]) or that of a row the bank numbered (not one
+/// of KYZ's). Inactive accounts are not marked.
+Map<String, DateTime?> staleBankAccounts(
   Iterable<Transaction> transactions,
   Map<String, String> settings,
   DateTime today,
@@ -56,6 +69,11 @@ Map<String, DateTime> staleBankAccounts(
   }
   final day = DateTime.utc(today.year, today.month, today.day);
   return {
+    for (final t in transactions)
+      if (!last.containsKey(t.account) &&
+          isBankAccount(t.account) &&
+          classifyAccount(t.account) != AccountType.inactive)
+        t.account: null,
     for (final entry in last.entries)
       if (classifyAccount(entry.key) != AccountType.inactive &&
           day
