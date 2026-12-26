@@ -483,6 +483,45 @@ void main() {
     );
   });
 
+  desktopTest('a pending scheduled one is listed on its account', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => FinanceRepository(db).saveScheduled(
+        upserts: [
+          ScheduledTransaction(
+            account: 'Πορτοφόλι',
+            payee: 'Πάγιο',
+            category: 'Έξοδα',
+            categoryGroup: 'Τράπεζες',
+            memo: '',
+            outflowCents: 80,
+            inflowCents: 0,
+            flag: '',
+            frequency: Frequency.monthly,
+            nextDate: DateTime(2020, 1, 1),
+          ),
+        ],
+      ),
+    );
+    await pumpDesktop(tester, split);
+    expect(
+      find.text('Μελλοντικές συναλλαγές · 1 προς καταχώρηση'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Μηνιαία · προς καταχώρηση'), findsOneWidget);
+    await tester.tap(find.text('Πάγιο'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter Now'));
+    await tester.pumpAndSettle();
+    expect(
+      (await stored(tester)).where((t) => t.payee == 'Πάγιο'),
+      hasLength(1),
+    );
+    // The next one is still overdue: the date is far in the past.
+    expect(find.textContaining('1 προς καταχώρηση'), findsOneWidget);
+  });
+
   desktopTest('a split can be made repeating and entered again', (
     tester,
   ) async {

@@ -1746,7 +1746,8 @@ class _FinanceHomePageState extends State<FinanceHomePage>
   void _goToTransaction(Transaction target) {
     final key = _splitKeyOf(target);
     // A target in a closed future group would not be on screen.
-    if (target.date.isAfter(DateTime.now()) && _futureTransactionsCollapsed) {
+    if ((target.date.isAfter(DateTime.now()) || _isScheduledRow(target)) &&
+        _futureTransactionsCollapsed) {
       _setFutureTransactionsCollapsed(false);
     }
     setState(() {
@@ -1792,18 +1793,16 @@ class _FinanceHomePageState extends State<FinanceHomePage>
     return null;
   }
 
-  /// The next occurrence of each scheduled transaction that lies ahead, as
-  /// rows for the future group of the lists (honouring the filters), with
-  /// how often each repeats.
+  /// The next occurrence of each scheduled transaction, as rows for the top
+  /// group of the lists (honouring the search), with how often each repeats.
+  /// One whose date has come is pending: it waits there to be entered.
   ({List<Transaction> rows, Map<String, String> labels})
   _upcomingScheduledRows() {
-    final now = DateTime.now();
     final query = _searchController.text.trim().toLowerCase();
     final rows = <Transaction>[];
     final labels = <String, String>{};
     final groups = ScheduledTransaction.groups(_scheduled);
     for (final item in [for (final parts in groups.values) ...parts]) {
-      if (!item.nextDate.isAfter(now)) continue;
       // In the account a scheduled transfer goes to, show its other side.
       final otherSide =
           _selectedAccount != null &&
@@ -1845,6 +1844,29 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       labels[row.id] = item.frequency.label;
     }
     return (rows: rows, labels: labels);
+  }
+
+  /// The View options cover the scheduled rows that lie ahead; a pending one
+  /// is shown whatever they are.
+  List<Transaction> _shownScheduledRows(List<Transaction> rows) {
+    final now = DateTime.now();
+    final ahead = _view
+        .apply(rows.where((row) => row.date.isAfter(now)).toList(), now)
+        .toSet();
+    return [
+      for (final row in rows)
+        if (!row.date.isAfter(now) || ahead.contains(row)) row,
+    ];
+  }
+
+  String _futureTitle(List<Transaction> rows) {
+    final now = DateTime.now();
+    final pending = _countTransactions(
+      rows.where((row) => _isScheduledRow(row) && !row.date.isAfter(now)),
+    );
+    return pending == 0
+        ? 'Μελλοντικές συναλλαγές'
+        : 'Μελλοντικές συναλλαγές · $pending προς καταχώρηση';
   }
 
   /// [future] with the upcoming scheduled rows added, latest date first
@@ -4157,7 +4179,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       transactions
           .where((transaction) => transaction.date.isAfter(now))
           .toList(),
-      _view.apply(upcoming.rows, now),
+      _shownScheduledRows(upcoming.rows),
     );
     final hidden = _hiddenColumns;
     final pastTransactions = transactions
@@ -4194,7 +4216,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (futureTransactions.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: _TransactionGroupHeader(
-            title: 'Μελλοντικές συναλλαγές',
+            title: _futureTitle(futureTransactions),
             count: _countTransactions(futureTransactions, _transferMerges),
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
@@ -4432,7 +4454,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       transactions
           .where((transaction) => transaction.date.isAfter(now))
           .toList(),
-      _view.apply(upcoming.rows, now),
+      _shownScheduledRows(upcoming.rows),
     );
     final hidden = _hiddenColumns;
     final balances = _runningBalances;
@@ -4500,7 +4522,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
       if (future.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: _TransactionGroupHeader(
-            title: 'Μελλοντικές συναλλαγές',
+            title: _futureTitle(future),
             count: _countTransactions(future),
             collapsed: _futureTransactionsCollapsed,
             onToggle: () =>
@@ -4963,7 +4985,7 @@ class _FinanceHomePageState extends State<FinanceHomePage>
                   if (future.isNotEmpty) ...[
                     SliverToBoxAdapter(
                       child: _TransactionGroupHeader(
-                        title: 'Μελλοντικές συναλλαγές',
+                        title: _futureTitle(future),
                         count: _countTransactions(future),
                         collapsed: _futureTransactionsCollapsed,
                         onToggle: () => _setFutureTransactionsCollapsed(

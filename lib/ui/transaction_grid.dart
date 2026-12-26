@@ -557,7 +557,11 @@ class _TransactionTable extends StatelessWidget {
                 columnWidths: columnWidths,
                 hidden: hiddenColumns,
                 balance: balances == null ? null : _balanceCell(entry.balance),
-                account: showAccount ? _CellText(entry.account) : null,
+                account: !showAccount
+                    ? null
+                    : source?.isPending ?? false
+                    ? _pendingText(_CellText(entry.account))
+                    : _CellText(entry.account),
                 accountWidth: columnWidths[_kAccountColumn],
                 defaultColor: _stripeColor(entry.stripe, scheduled),
                 onClick: () => _handleRowClick(entries, index),

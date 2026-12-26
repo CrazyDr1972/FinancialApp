@@ -14,6 +14,10 @@ class _TransactionDisplayRow {
   /// Set for a scheduled transaction's upcoming row: how often it repeats.
   final String? repeatLabel;
 
+  /// A scheduled row whose date has come: it waits to be entered.
+  bool get isPending =>
+      repeatLabel != null && !transaction.date.isAfter(DateTime.now());
+
   /// The inflow side of a transfer shown on this (outflow) row.
   final Transaction? mergedWith;
   final Transaction transaction;
@@ -225,7 +229,7 @@ class _TransactionDisplayRow {
       );
     }
 
-    return DataRow(
+    final row = DataRow(
       color: MaterialStateProperty.resolveWith((states) {
         if (editing || highlightEditing) {
           return const Color(0xFFDAD9FF);
@@ -304,11 +308,15 @@ class _TransactionDisplayRow {
                       if (repeatLabel != null && !isChild) ...[
                         const SizedBox(width: 6),
                         Tooltip(
-                          message: repeatLabel!,
-                          child: const Icon(
+                          message: isPending
+                              ? '${repeatLabel!} · προς καταχώρηση'
+                              : repeatLabel!,
+                          child: Icon(
                             Icons.repeat,
                             size: 16,
-                            color: Color(0xFF52667A),
+                            color: isPending
+                                ? _kPendingColor
+                                : const Color(0xFF52667A),
                           ),
                         ),
                       ],
@@ -448,8 +456,23 @@ class _TransactionDisplayRow {
         ),
       ],
     );
+    if (!isPending) return row;
+    return DataRow(
+      color: row.color,
+      selected: row.selected,
+      onSelectChanged: row.onSelectChanged,
+      cells: [for (final cell in row.cells) DataCell(_pendingText(cell.child))],
+    );
   }
 }
+
+const _kPendingColor = Color(0xFFB25E09);
+
+/// A pending row's text: italic, and orange where it has no colour of its own.
+Widget _pendingText(Widget child) => DefaultTextStyle.merge(
+  style: const TextStyle(fontStyle: FontStyle.italic, color: _kPendingColor),
+  child: child,
+);
 
 /// The payee cell of an edited row: lists the earlier payees that contain
 /// what is typed.
